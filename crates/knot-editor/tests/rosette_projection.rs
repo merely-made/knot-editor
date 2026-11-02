@@ -7,8 +7,7 @@
 use chirograph::{CapabilityProfile, PresentationCapability, ProjectionSession};
 use graphshell_host::view::{ProjectionLayoutView, ProjectionReceiptView, render_projection_receipt};
 use graphshell_client::RetainedEndpointSession;
-use graphshell_endpoint::ResumableProjectionSource;
-use graphshell_endpoint::local::LocalCarrier;
+use graphshell_endpoint::local::InProcessCarrier;
 use knot_editor::{KnotEndpoint, KnotRosetteConfig, RosetteConfig};
 use tempfile::tempdir;
 
@@ -31,15 +30,12 @@ fn two_real_knot_documents_mount_and_render_as_independent_rosettes() {
             },
             max_source_bytes: 64 * 1024,
         });
-    let carrier = LocalCarrier::new(endpoint, |endpoint, request| endpoint.resume(request));
-    let mut retained = RetainedEndpointSession::over(
-        Box::new(carrier),
-        CapabilityProfile::new([
-            PresentationCapability::PortableCard,
-            PresentationCapability::NativeGlyph,
-        ]),
-    )
-    .unwrap();
+    let profile = CapabilityProfile::new([
+        PresentationCapability::PortableCard,
+        PresentationCapability::NativeGlyph,
+    ]);
+    let carrier = InProcessCarrier::new(endpoint, profile.clone());
+    let mut retained = RetainedEndpointSession::over(Box::new(carrier), profile).unwrap();
 
     let rosettes = retained
         .descriptor()

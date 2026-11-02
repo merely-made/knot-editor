@@ -40,8 +40,8 @@ use chirograph::{
     ResourceResponse, ResumeReply, ResumeRequest, SaveTextV1, SemanticRole, TextEncoding,
 };
 use graphshell_endpoint::{
-    IntentSink, PresentationSource, ProjectionCatalog, ProjectionNoticeSource, ProjectionSource,
-    ResumableProjectionSource,
+    IntentSink, NoticeBell, PULL_CADENCE, PresentationSource, ProjectionCatalog,
+    ProjectionNoticeSource, ProjectionSource, ResumableProjectionSource,
 };
 use inker::{
     BlockEvaluators, DocumentTrustState, Engine, EngineDocument, EngineInput, EvaluationPolicy,
@@ -536,6 +536,9 @@ pub struct KnotEndpoint {
     rosette_snapshots: BTreeMap<ProjectionSession, ProjectionSnapshot>,
     rosette_resources: BTreeMap<ProjectionSession, BTreeMap<ContentHash, Vec<u8>>>,
     rosette_last_announced: BTreeMap<ProjectionSession, Revision>,
+    /// Changes are found by refreshing from the source, so the bell declares
+    /// a cadence (Mere capability door D24).
+    bell: NoticeBell,
     rosette_document_ids: BTreeMap<ProjectionSession, String>,
 }
 
@@ -604,6 +607,7 @@ impl KnotEndpoint {
             rosette_snapshots: BTreeMap::new(),
             rosette_resources: BTreeMap::new(),
             rosette_last_announced: BTreeMap::new(),
+            bell: NoticeBell::every(PULL_CADENCE),
             rosette_document_ids: BTreeMap::new(),
         })
     }
@@ -667,6 +671,7 @@ impl KnotEndpoint {
             rosette_snapshots: BTreeMap::new(),
             rosette_resources: BTreeMap::new(),
             rosette_last_announced: BTreeMap::new(),
+            bell: NoticeBell::every(PULL_CADENCE),
             rosette_document_ids: BTreeMap::new(),
         }
     }
@@ -705,6 +710,7 @@ impl KnotEndpoint {
             rosette_snapshots: BTreeMap::new(),
             rosette_resources: BTreeMap::new(),
             rosette_last_announced: BTreeMap::new(),
+            bell: NoticeBell::every(PULL_CADENCE),
             rosette_document_ids: BTreeMap::new(),
         }
     }
@@ -754,6 +760,12 @@ impl KnotEndpoint {
     }
 
     /// Configure the Rosette scene before serving projection requests.
+    /// Refresh for notices every `cadence` while a client waits.
+    pub fn with_notice_cadence(mut self, cadence: std::time::Duration) -> Self {
+        self.bell = NoticeBell::every(cadence);
+        self
+    }
+
     pub fn with_rosette_config(mut self, config: KnotRosetteConfig) -> Self {
         self.rosette_config = config;
         self
@@ -2613,6 +2625,10 @@ impl ProjectionNoticeSource for KnotEndpoint {
             epoch: SceneEpoch(1),
             revision,
         }))
+    }
+
+    fn notice_bell(&self) -> NoticeBell {
+        self.bell.clone()
     }
 }
 

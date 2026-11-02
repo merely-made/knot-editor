@@ -340,11 +340,8 @@ fn main() {
              <resolve-mode> <run-mode> <schemes> <languages> <max-depth> <max-ops>"
         ),
     };
-    graphshell_endpoint::stdio::serve_resumable_notifying(
-        &mut endpoint,
-        std::io::stdin(),
-        std::io::stdout().lock(),
-        Duration::from_millis(100),
+    graphshell_endpoint::stdio::serve_process(
+        endpoint.with_notice_cadence(Duration::from_millis(100)),
     )
     .expect("Knot Graphshell endpoint failed");
 }

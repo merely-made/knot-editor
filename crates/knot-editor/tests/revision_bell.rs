@@ -8,12 +8,12 @@ use std::ffi::OsStr;
 use std::fs;
 
 use chirograph::{
-    CapabilityProfile, CarrierRequestBody, CarrierResponseBody, IntentResult,
+    CapabilityProfile, Carrier, CarrierRequestBody, CarrierResponseBody, IntentResult,
     PresentationCapability, ResumeReply, ResumeRequest, SaveTextV1,
 };
 use graphshell_client::ResolvedContent;
 use graphshell_host::sessions::spawn_endpoint_session;
-use graphshell_endpoint::stdio::StdioCarrier;
+use graphshell_endpoint::stdio::ChildCarrier;
 use tempfile::tempdir;
 
 #[test]
@@ -21,9 +21,10 @@ fn a_real_knot_process_rings_and_resumes_after_a_disk_edit() {
     let root = tempdir().unwrap();
     let path = root.path().join("field.knot");
     fs::write(&path, "one").unwrap();
-    let mut carrier = StdioCarrier::spawn(
+    let mut carrier = ChildCarrier::spawn(
         env!("CARGO_BIN_EXE_knot_endpoint"),
         [root.path().as_os_str()],
+        CapabilityProfile::new([PresentationCapability::PortableCard]),
     )
     .unwrap();
 

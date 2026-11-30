@@ -5723,32 +5723,26 @@ fn client_titlebar(state: &DesktopState) -> DesktopView {
         )
         .attr("class", "knot-titlebar-actions"),
     );
+    product_titlebar(state, Box::new(span(title).attr("class", "knot-client-titlebar-title").attr("aria-label", "Document title")), actions)
+}
+
+pub(crate) fn product_titlebar(state: &DesktopState, title: DesktopView, actions: DesktopView) -> DesktopView {
     let captions = cambium_genet_winit_host::caption_controls_for_frame(
         &state.window,
         &crate::theme_session::caption_labels(),
         WindowFrame::App,
     );
-    let mark: DesktopView = if cambium_genet_winit_host::platform_window_frame()
-        == WindowFrame::App
-    {
-        Box::new(
-            span("K")
-                .attr("class", "knot-titlebar-mark")
-                .attr("aria-label", "Knot"),
-        )
-    } else {
-        Box::new(el("div", ()))
-    };
+    let mark: DesktopView = Box::new(
+        span("K")
+            .attr("class", "knot-titlebar-mark")
+            .attr("aria-label", "Knot"),
+    );
     Box::new(
         el(
             "div",
             cambium::title_bar(
                 mark,
-                Box::new(
-                    span(title)
-                        .attr("class", "knot-client-titlebar-title")
-                        .attr("aria-label", "Document title"),
-                ),
+                title,
                 actions,
                 captions,
             ),

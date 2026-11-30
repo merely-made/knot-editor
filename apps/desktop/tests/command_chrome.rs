@@ -77,6 +77,8 @@ fn default_command_chrome_matches_the_platform_frame() {
         WindowFrame::App => CommandChrome::ClientTitlebar,
     };
     assert_eq!(CommandChrome::default(), expected);
+    #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
+    assert_eq!(expected, CommandChrome::ClientTitlebar);
 }
 
 fn node(h: &DesktopHarness, selector: &Selector) -> genet_scripted_dom::NodeId {
@@ -234,11 +236,7 @@ fn full_menu_actions_end_before_caption_controls_at_user_selected_widths() {
 #[test]
 fn title_is_draggable_but_menu_and_document_are_not() {
     let h = harness(CommandChrome::ClientTitlebar, 1400.0);
-    assert_eq!(
-        h.resolve(&Selector::class("knot-titlebar-mark")).is_some(),
-        platform_window_frame() == WindowFrame::App,
-        "the Knot mark belongs only in an app-owned titlebar"
-    );
+    assert!(h.resolve(&Selector::class("knot-titlebar-mark")).is_some());
     let title = h
         .resolve(&Selector::class("knot-client-titlebar-title"))
         .expect("title");

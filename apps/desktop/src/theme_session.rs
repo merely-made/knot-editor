@@ -21,7 +21,7 @@ use tabard::theme::{
 use tabard::{Theme, ThemePresentation, resolve_theme_choice};
 use tabard_workshop::{
     GRAPH_LEAF_KEY, PreviewScene, READER_LEAF_KEY, ReaderSpecimen, STYLESHEET_LEAF_KEY,
-    StylesheetSpecimen, WorkshopState, workshop_stylesheet, workshop_view_with_captions,
+    StylesheetSpecimen, WorkshopState, embedded_workshop_view, workshop_stylesheet,
 };
 
 pub const DEFAULT_THEME: &str = "knot:default";
@@ -249,9 +249,10 @@ const EDITOR_CSS: &str = ".desktop-frame { display:flex;flex-direction:column;he
 pub fn stylesheet(state: &DesktopState) -> String {
     if state.theme_session.workshop_open {
         return format!(
-            "{}{}{}",
+            "{}{}{}{}",
             workshop_stylesheet(),
             cambium::TITLE_BAR_CSS,
+            UI_CSS,
             EDITOR_CSS
         );
     }
@@ -322,14 +323,15 @@ pub fn workshop_screen(state: &DesktopState) -> DesktopView {
                 .attr("class", "knot-theme-notice"),
         ));
     }
-    let commands = state.window_commands();
+    if state.command_chrome == crate::workspace::CommandChrome::ClientTitlebar {
+        rows.insert(0, crate::workspace::product_titlebar(
+            state,
+            Box::new(span("Knot")),
+            Box::new(String::new()),
+        ));
+    }
     rows.push(Box::new(lens(
-        move |workshop: &mut WorkshopState| {
-            workshop_view_with_captions(
-                workshop,
-                cambium_genet_winit_host::platform_caption_controls(&commands, &caption_labels()),
-            )
-        },
+        |workshop: &mut WorkshopState| embedded_workshop_view(workshop),
         |state: &mut DesktopState| {
             state
                 .theme_session

@@ -21,6 +21,7 @@ mod mere_overlay;
 mod link_workflow;
 pub mod navigator;
 pub mod preferences;
+mod placement;
 pub mod readings;
 pub mod recovery;
 mod recovery_runtime;
@@ -180,6 +181,20 @@ pub fn run_desktop_with_targets_and_relations(
     let mut hooks = host_hooks();
     let lane_config = LaneConfig::from_env("KNOT");
     let receipt = lane_config.is_some();
+    // Window placement follows the user across documents and working directories.
+    let placement_path = if receipt || preferences_path.is_none() {
+        None
+    } else {
+        directories::BaseDirs::new().map(|dirs| dirs.data_local_dir().join("Knot/window.json"))
+    };
+    let initial_geometry = placement_path.as_deref().and_then(placement::load);
+    if let Some(path) = placement_path {
+        hooks = hooks.save_window_placement_on_exit(move |geometry| {
+            if let Err(error) = placement::save(&path, geometry) {
+                eprintln!("Knot could not save its window placement: {error}");
+            }
+        });
+    }
     if let Some(config) = lane_config {
         let initial_grace = scenario_startup::initial_presentation_grace(
             true,
@@ -221,6 +236,7 @@ pub fn run_desktop_with_targets_and_relations(
     run(
         HostOptions {
             title: "Knot".into(),
+            initial_geometry,
             window_frame: cambium_genet_winit_host::platform_window_frame(),
             maximize_control_label: "Maximize window".into(),
             initial_logical_size: (1100.0, 700.0),

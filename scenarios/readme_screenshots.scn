@@ -1,0 +1,13 @@
+# README screenshots: the source beside its live preview, then with the
+# Outline and the Readings panel. Launch with scenarios/fixtures/field_notes.djot.
+log knot readme: launched
+click role:button Show following Preview
+settle 3
+capture 01_source_beside_preview
+click role:button Outline
+settle 3
+capture 02_outline
+click role:button Readings
+settle 3
+capture 03_readings
+log knot readme: done

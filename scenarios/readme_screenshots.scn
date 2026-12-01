@@ -1,5 +1,7 @@
 # README screenshots: the source beside its live preview, then with the
-# Outline and the Readings panel. Launch with scenarios/fixtures/field_notes.djot.
+# Outline and the Readings panel. Launch with scenarios/fixtures/field_notes.djot
+# and KNOT_TEST_WIDTH=1280 KNOT_TEST_HEIGHT=752: below 1150 wide the title row
+# folds these actions into its compact menu.
 log knot readme: launched
 click role:button Show following Preview
 settle 3

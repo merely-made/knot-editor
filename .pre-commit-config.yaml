@@ -21,21 +21,21 @@ repos:
         language: system
         files: '(^|/)(Cargo\.toml|rust-toolchain\.toml|[^/]+\.rs)$'
         pass_filenames: false
-      - id: dependency-bans
-        name: dependency bans
-        entry: cargo deny --workspace --all-features check -D unmatched-skip bans
+      - id: convergence
+        name: convergence
+        entry: house convergence
         language: system
         pass_filenames: false
         always_run: true
-      - id: dependency-bans-crates-knot-document
-        name: dependency bans crates/knot-document
-        entry: cargo deny --manifest-path crates/knot-document/Cargo.toml --workspace --all-features --config crates/knot-document/deny.toml check -D unmatched-skip bans
+      - id: convergence-crates-knot-document
+        name: convergence crates/knot-document
+        entry: house convergence --manifest crates/knot-document/Cargo.toml
         language: system
         pass_filenames: false
         always_run: true
-      - id: dependency-bans-crates-mora
-        name: dependency bans crates/mora
-        entry: cargo deny --manifest-path crates/mora/Cargo.toml --workspace --all-features --config crates/mora/deny.toml check -D unmatched-skip bans
+      - id: convergence-crates-mora
+        name: convergence crates/mora
+        entry: house convergence --manifest crates/mora/Cargo.toml
         language: system
         pass_filenames: false
         always_run: true

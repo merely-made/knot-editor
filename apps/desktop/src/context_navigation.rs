@@ -170,10 +170,6 @@ pub(crate) struct ContextAnchor {
     pub(crate) source_scroll: Option<ContextScrollAnchor>,
     #[serde(default)]
     pub(crate) preview_scroll: Option<ContextScrollAnchor>,
-    /// The previous one-slot wire value. It is read for migration and omitted
-    /// on the next save so the two independent view anchors become canonical.
-    #[serde(default, rename = "scroll", skip_serializing)]
-    legacy_scroll: Option<ContextScrollAnchor>,
     /// A same-process optimization only. Persistent history resolves its peer
     /// view by kind and the live open document address.
     #[serde(skip)]
@@ -199,34 +195,8 @@ impl ContextAnchor {
                 byte: snapshot.selection.focus.byte,
             }),
             preview_scroll: None,
-            legacy_scroll: None,
             active_tile,
         }
-    }
-
-    /// Move the previous single scroll value into its view-specific slot.
-    /// Old Preview visits were active visits, so their pane was present; this
-    /// inference does not reopen a Preview from a scroll value in a new-format
-    /// visit whose explicit `preview_present` bit is false.
-    pub(crate) fn migrate_legacy_scroll(&mut self) {
-        let mut legacy_preview = false;
-        if let Some(scroll) = self.legacy_scroll.take() {
-            match scroll {
-                scroll @ ContextScrollAnchor::SourceByte { .. } => {
-                    self.source_scroll.get_or_insert(scroll);
-                },
-                scroll @ (ContextScrollAnchor::PreviewTextByte { .. }
-                | ContextScrollAnchor::PreviewBlock { .. }
-                | ContextScrollAnchor::PreviewHeading { .. }) => {
-                    self.preview_scroll.get_or_insert(scroll);
-                    legacy_preview = true;
-                },
-            }
-        }
-        if self.preview_present.is_none() {
-            self.preview_present = Some(legacy_preview || self.view == ContextView::Preview);
-        }
-        self.source_present = true;
     }
 
     pub(crate) fn preview_is_present(&self) -> bool {
@@ -337,8 +307,8 @@ mod tests {
     }
 
     #[test]
-    fn legacy_single_scroll_migrates_to_its_pane_and_closed_preview_stays_closed() {
-        let legacy = serde_json::json!({
+    fn the_old_single_scroll_is_dropped_and_closed_preview_stays_closed() {
+        let old = serde_json::json!({
             "document_address": "file:///notes.knot",
             "source_digest": vec![0; 32],
             "selection": {
@@ -348,14 +318,14 @@ mod tests {
             "view": "Source",
             "scroll": { "SourceByte": { "byte": 88 } }
         });
-        let mut source: ContextAnchor = serde_json::from_value(legacy.clone()).unwrap();
-        source.migrate_legacy_scroll();
-        assert_eq!(source.source_scroll, Some(ContextScrollAnchor::SourceByte { byte: 88 }));
+        let source: ContextAnchor = serde_json::from_value(old).unwrap();
+        assert_eq!(source.source_scroll, None);
+        assert_eq!(source.preview_scroll, None);
         assert!(!source.preview_is_present());
         let saved = serde_json::to_value(&source).unwrap();
         assert!(saved.get("scroll").is_none());
 
-        let mut preview: ContextAnchor = serde_json::from_value(serde_json::json!({
+        let preview: ContextAnchor = serde_json::from_value(serde_json::json!({
             "document_address": "file:///notes.knot",
             "source_digest": vec![0; 32],
             "selection": {
@@ -367,7 +337,6 @@ mod tests {
             "preview_present": false,
             "preview_scroll": { "PreviewTextByte": { "byte": 500, "rendered_digest": vec![0; 32] } }
         })).unwrap();
-        preview.migrate_legacy_scroll();
         assert!(!preview.preview_is_present(), "new-format false presence is authoritative");
         assert!(preview.preview_scroll.is_some());
     }

@@ -1,3 +1,7 @@
+# Knot Editor design documents
+
+This is the index that [DOC_POLICY](DOC_POLICY.md) §6 names (its Knot Editor addendum says so). Documents archived on 2026-11-02 are listed once, under the two Archived sections at the end, each with its landing commits or cut note in its own header. Run receipts are outside the repository, in `Code/testing/knot-editor/`, and are cited as paths.
+
 Lexical source ownership (2026-11-04): Mora, CMUdict and Reference Data are
 separate crates in Knot; the [Readings record](2026-09-30_knot_composition_readings.md#lexical-source-homes-2026-11-04)
 names source preservation, the corpus/license boundary and receiving gates.
@@ -8,10 +12,6 @@ model is `gemot-site`. Knot retains authoring controls and the `knot_site`
 client. The donor standalone workspace and its source-size exception are gone.
 Canonical scope: `gemot/design_docs/2026-11-04_site_extraction_plan.md`; the
 namespace/agreed-work design remains optional community composition.
-
-# Knot Editor design documents
-
-This is the index that [DOC_POLICY](DOC_POLICY.md) §6 names (its Knot Editor addendum says so). Documents archived on 2026-11-02 are listed once, under the two Archived sections at the end, each with its landing commits or cut note in its own header. Run receipts are outside the repository, in `Code/testing/knot-editor/`, and are cited as paths.
 
 ## Working principles
 
@@ -50,7 +50,7 @@ Open work lives in these plans, each cut on 2026-11-02 from a longer plan that i
 - [Native small-web authoring: open work](2026-11-02_small_web_authoring_plan.md): Micron fidelity, multi-segment responses, Go multipart interoperability, independent preview scrolling, the persistent-serving gates, and the limits carried from the Scroll site and NomadNet records.
 - [Composition in Knot's mere: open work](2026-11-02_composition_mere_retention_plan.md): The ownership decision, personal-custody acceptance, the persona chooser, the codex handoff's tasks 2 and 3 (the pending-merge capture and the full-suite re-run), the overmap qualification gaps and the dynamics-adoption gates.
 - [Workspace after slice 1: open work](2026-11-02_workspace_slice1_plan.md): User-created splits and the side-by-side command, pointer dragging, automatic session restoration, and the follow-ups carried from the native review, document-links and context-navigation records.
-- [Predicates, inference and scripted readings: open work](2026-11-02_predicates_inference_scripting_plan.md): E2 related passages with hybrid search, E3 suggestions, E4 inference (gated), the rest of the rhai reading lane, and E1's headed receipt.
+- [Predicates, inference and scripted readings: open work](2026-11-02_predicates_inference_scripting_plan.md): E2 related passages with hybrid search, E3 suggestions, E4 inference (gated), the rest of the reading lane (Lua since 2026-11-23, formerly Rhai), and E1's headed receipt.
 
 Live documents:
 

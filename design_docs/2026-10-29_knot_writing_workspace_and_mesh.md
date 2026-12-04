@@ -55,7 +55,8 @@ The [document links plan](archive_docs/2026-11-02/2026-09-29_knot_document_links
 
 ## Separate edit profile
 
-The [Rhai reading lane](archive_docs/2026-11-02/2026-09-15_knot_predicates_inference_scripting_plan.md)
+The [reading lane](archive_docs/2026-11-02/2026-09-15_knot_predicates_inference_scripting_plan.md)
+(Rhai when this was written; Lua on didgeridoo since 2026-11-23)
 stays read-only, labelled and suggestion-producing. Its prohibition on script
 writes continues to apply to readings and automatic execution. A separate
 writer-invoked macro is a bounded writer command: the host admits the edit
@@ -87,7 +88,8 @@ provides immutable source witnesses, stale refusal, one captured-selection
 replacement, an ordinary undo step and an application receipt. It explicitly
 refuses multi-range batches. General macros and project-wide rename still
 need a batch transaction, undo and failure contract. Existing command-producing
-Rhai fences derive requests without enacting them; they are not this profile.
+fences (Rhai when written, `lua-command` since 2026-11-23) derive requests without
+enacting them; they are not this profile.
 
 Narrow edit grants can limit documents or sites. Existing search grants
 demonstrate access-before-computation, but currently distinguish disk and

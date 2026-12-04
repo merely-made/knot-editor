@@ -43,7 +43,7 @@ H3 receiving is qualified in software on Mere `c9033723b64`: desktop library 342
 
 ### O2. Hest H4: native presentation and assistive-technology review
 
-H4 receiving is qualified in software: three receiving tests plus the consent/freshness and budget cases pass against the actual writable endpoint and derived document, with the opt-in `rhai-command` evaluator producing request data and authored bytes exact (archived lines 780-801; the tests at line 793). The plan leaves "native presentation/human AT, MSRV and backend publication" separate, and actual command enactment is Graphshell's host gate, owned by Mere.
+H4 receiving is qualified in software: three receiving tests plus the consent/freshness and budget cases pass against the actual writable endpoint and derived document, with the opt-in `rhai-command` evaluator (replaced by `lua-command` on 2026-11-23; this software qualification predates the switch and has not been re-run on Lua) producing request data and authored bytes exact (archived lines 780-801; the tests at line 793). The plan leaves "native presentation/human AT, MSRV and backend publication" separate, and actual command enactment is Graphshell's host gate, owned by Mere.
 
 **Done when:** a native run shows the command-producing fence's run action working for a consenting writer and absent for an excluded language, with a human assistive-technology review, plus an MSRV (1.97.1) check of the receiving tests. Mere's Graphshell host gate stays Mere's.
 

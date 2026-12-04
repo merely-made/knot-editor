@@ -6,6 +6,12 @@ how far Knot is from an IDE, then turned the comparison toward writing.
 Analysis, vocabulary alignment and prior art are added here.
 **Status:** direction only. Nothing is scheduled. The ruling that Knot is not an IDE
 stands.
+**Scripting note (2026-12-04):** Lua on didgeridoo replaced Rhai across the family on
+2026-11-23 (Inker's Lua evaluator plan), Knot's readings and command lane included. Rhai below
+means the lane as it was when this brief was written; Mark's quote is kept as spoken. Graphshell's
+[command packs plan](https://github.com/merely-made/graphshell/blob/main/design_docs/graphshell_docs/implementation_strategy/2026-11-24_command_packs_plan.md)
+has since landed the manifest, grant and palette mechanism the macro profile below describes,
+with Turnstone as its first host; Knot is not yet a host.
 **Grounded against:** Knot `main` at `bdb1ff4`.
 **Anchors:**
 [Pelt/Knot direction](https://github.com/merely-made/genet/blob/main/docs/2026-07-24_pelt_knot_direction.md)
@@ -105,7 +111,7 @@ profile." No new term is needed:
 
 The profile is a pack's grant plus how the script runs:
 
-1. **Reading lane, unchanged.** Rhai readings stay read-only and labelled with what
+1. **Reading lane, unchanged.** Lua readings (Rhai until 2026-11-23) stay read-only and labelled with what
    produced them, as the predicates plan rules.
 2. **Writer-invoked macros.** A command from a pack, run by the writer, returns a
    `mere-source-edit` proposal. Knot rechecks it against the document revision, can
@@ -158,7 +164,7 @@ Site folders are the existing small project model. A general one can grow from t
    kept intact.
 2. **Find and replace**: a document command first, then project-wide replace as a
    batch of source-edit proposals with one preview.
-3. **Invoked-macro proof**: one Rhai pack command that returns a source-edit proposal
+3. **Invoked-macro proof**: one Lua command-pack command (`lua-command`) that returns a source-edit proposal
    through the adapter Knot's link workflow already uses.
 4. **Project record**: choose nested graph versus manifest; settle the Finder
    representation and whether site folders become one kind of project.

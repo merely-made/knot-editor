@@ -140,7 +140,7 @@ The three reading surfaces share a selection but do not share authority:
 
 | Concern | Owner | Retention |
 | --- | --- | --- |
-| Reference editions, source choices, lexical entries and connections | Mere `reference-data` | Local, versioned data packs and enabled-source choices |
+| Reference editions, source choices, lexical entries and connections | Knot `reference-data` (moved from Mere 2026-11-04, see Lexical source homes) | Local, versioned data packs and enabled-source choices |
 | Sound analysis and scripted readings | `knot-readings`, using Mora and CMUdict | Derived results; retained only by explicit collection |
 | Personally selected passages, senses and analysis notes | `knot-composition` | A separate authored collection, independent of open tabs and reference installation |
 
@@ -223,6 +223,15 @@ range-mapping and conflict policy rather than independently coloring source
 text from each analyzer. Plain text labels remain necessary alongside color.
 
 ## Durable collection
+
+> **Superseded storage (noted 2026-12-04).** This section describes the first
+> prototype. The desktop's active collection is now retained in Knot's own mere
+> as signed, sealed `RetainCompositionV1` operations through
+> `CompositionRetainPort` (see the retention correction at the top and
+> [composition in Knot's mere](2026-11-02_composition_mere_retention_plan.md)).
+> `collection.json` survives only as a legacy import source. The anchor and
+> Return-to-source rules below still describe current behaviour; the storage
+> paragraphs do not.
 
 The collection lives beside desktop preferences under
 `composition/collection.json`; reference data lives separately under

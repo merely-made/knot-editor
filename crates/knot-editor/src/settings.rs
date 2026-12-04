@@ -41,6 +41,8 @@ pub enum KnotSettingsError {
     File { path: String, message: String },
     #[error("Knot sync settings: {value:?} is not a 64-character hex key")]
     NotHex { value: String },
+    #[error("{0}")]
+    OldForm(String),
 }
 
 /// How this persona's devices reach and admit each other.
@@ -53,9 +55,6 @@ pub struct KnotSyncSettings {
     /// and the transport node id dialled to reach that device. Knot binds its
     /// transport with the writer seed, so the two cannot drift apart the way
     /// they can in the personal graph.
-    ///
-    /// Older settings files stored this as a flat list of hex strings and
-    /// still load: see [`PairedWriter`].
     pub paired_writers: Vec<PairedWriter>,
     /// iroh relay urls. Empty leaves this device LAN-only, since p2panda
     /// registers no relay by default.
@@ -90,10 +89,18 @@ impl KnotSettings {
                 });
             }
         };
-        serde_json::from_str(&text).map_err(|error| KnotSettingsError::File {
+        let fail = |error: serde_json::Error| KnotSettingsError::File {
             path: path.display().to_string(),
             message: error.to_string(),
-        })
+        };
+        let value: serde_json::Value = serde_json::from_str(&text).map_err(fail)?;
+        if bare_writer_keys(&value) {
+            return Err(KnotSettingsError::OldForm(crate::old_form::refusal(
+                path.display(),
+                "paired writers as bare hex keys, before dial hints",
+            )));
+        }
+        serde_json::from_value(value).map_err(fail)
     }
 
     /// Write by rename, so a crash mid-write leaves the previous file rather
@@ -125,7 +132,8 @@ impl KnotSettings {
 /// hint is a route that was true once. A stale hint costs a failed dial
 /// candidate, never a wrong belief about who someone is, which is why a hint
 /// that fails to parse or dial is skipped rather than fatal.
-#[derive(Clone, Debug, Serialize, PartialEq, Eq)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
 pub struct PairedWriter {
     /// The device's writer key, 64-hex. Both what it may write and what is
     /// dialled to reach it.
@@ -146,26 +154,13 @@ impl PairedWriter {
     }
 }
 
-/// Accepts both the flat `"hex"` form written before dial hints existed and
-/// the `{ "key": … }` form written since, so an existing settings file keeps
-/// loading and is upgraded the next time it is saved.
-impl<'de> Deserialize<'de> for PairedWriter {
-    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        #[derive(Deserialize)]
-        #[serde(untagged)]
-        enum Repr {
-            Bare(String),
-            Full {
-                key: String,
-                #[serde(default)]
-                last_endpoint: Option<String>,
-            },
-        }
-        Ok(match Repr::deserialize(deserializer)? {
-            Repr::Bare(key) => Self::new(key),
-            Repr::Full { key, last_endpoint } => Self { key, last_endpoint },
-        })
-    }
+/// Whether the file lists a paired writer as a bare hex string, the form
+/// written before dial hints existed.
+fn bare_writer_keys(value: &serde_json::Value) -> bool {
+    value
+        .pointer("/sync/paired_writers")
+        .and_then(serde_json::Value::as_array)
+        .is_some_and(|writers| writers.iter().any(serde_json::Value::is_string))
 }
 
 impl KnotSyncSettings {
@@ -340,17 +335,24 @@ mod tests {
     }
 
     #[test]
-    fn an_older_flat_writer_list_still_loads() {
-        // The form written before dial hints existed. Refusing it would
-        // silently unpair every device on upgrade.
-        let json = r#"{"sync":{"paired_writers":["6161616161616161616161616161616161616161616161616161616161616161","6262626262626262626262626262626262626262626262626262626262626262"],"relay_urls":[],"device_label":""}}"#;
-        let settings: KnotSettings = serde_json::from_str(json).unwrap();
-        let sync = settings.sync.unwrap();
+    fn an_older_flat_writer_list_is_refused_by_name() {
+        // The form written before dial hints existed: named, never read as
+        // unpaired, and left as it is.
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("knot.json");
+        let json = r#"{"sync":{"paired_writers":["6161616161616161616161616161616161616161616161616161616161616161"],"relay_urls":[],"device_label":""}}"#;
+        std::fs::write(&path, json).unwrap();
 
-        assert_eq!(sync.paired_writers.len(), 2);
-        assert_eq!(sync.paired_writers[0].key, "61".repeat(32));
-        assert_eq!(sync.paired_writers[0].last_endpoint, None);
-        assert_eq!(sync.paired_writer_keys().unwrap().len(), 2);
+        let error = KnotSettings::load(&path).unwrap_err().to_string();
+        assert!(
+            error.starts_with(&format!(
+                "{} is in an old form this build does not read",
+                path.display()
+            )),
+            "{error}"
+        );
+        assert!(error.contains("bare hex keys"), "{error}");
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), json);
     }
 
     #[test]

@@ -2981,6 +2981,35 @@ mod tests {
         assert_eq!(rebuilt, projection);
     }
 
+    /// Admission gates arrivals, not what is stored: a writer no longer
+    /// admitted (Knot's writer from before device derivation) keeps the
+    /// operations it already stored, and a peer's copy is refused at accept.
+    #[tokio::test]
+    async fn stored_operations_still_fold_after_their_writer_leaves_admission() {
+        let roots = tempdir().unwrap();
+        let database = roots.path().join("admission.redb");
+        let (alice, bob) = identities();
+        let both = [
+            alice.master_public_key().to_bytes(),
+            bob.master_public_key().to_bytes(),
+        ];
+        let vault = KnotVault::open(roots.path().join("vault"), VAULT_KEY).unwrap();
+        let store = KnotSyncFileStore::open(&database, SPACE, both).unwrap();
+        let older = KnotSyncEvent::Put(doc("older", "Written by the older writer"));
+        let operation = store
+            .author(&bob.master_keypair().to_seed(), &vault, &older)
+            .await
+            .unwrap();
+        drop(store);
+
+        let alice_only = [alice.master_public_key().to_bytes()];
+        let reopened = KnotSyncFileStore::open(&database, SPACE, alice_only).unwrap();
+        let projection = reopened.projection(&vault).await.unwrap();
+        assert!(projection.documents.iter().any(|document| document.id == "older"));
+        let peer = KnotSyncStore::in_memory(SPACE, alice_only);
+        assert!(peer.accept(&operation).await.is_err());
+    }
+
     #[tokio::test]
     async fn communal_relation_history_holds_all_relation_epochs_after_a_checkpoint() {
         let storage_directory = tempdir().unwrap();

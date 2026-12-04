@@ -24,6 +24,7 @@ mod endpoint;
 mod file_revision;
 #[cfg(feature = "peers")]
 mod mark;
+pub mod old_form;
 #[cfg(feature = "mere-overlay")]
 pub mod mere_overlay;
 mod publish;

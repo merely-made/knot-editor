@@ -14,7 +14,7 @@ use cambium_genet_winit_host::HostWake;
 use knot_composition::retention::{
     CompositionRetainPort, OrganizeComposition, RetainedCompositionItem,
 };
-use knot_composition::{CollectionItem, CollectionItemExt, CollectionStore, DocumentAnchor, ItemKind, PackSource};
+use knot_composition::{CollectionItem, CollectionItemExt, DocumentAnchor, ItemKind, PackSource};
 use knot_readings::sound::{self, SoundLayers, SoundReading};
 use reference_data::{LexicalEntry, LookupQuery, ReferenceId, SourceKey, SourceRegistry};
 use std::{
@@ -253,7 +253,8 @@ impl CompositionState {
                 let items = if legacy {
                     let path = path.ok_or("No legacy collection path is configured.")?;
                     if !path.is_file() { return Err("No legacy collection file exists.".to_owned()); }
-                    CollectionStore::open(path).map_err(|error| error.to_string())?.items().to_vec()
+                    // Graphshell long-runs D77, D81: the old file is named, never read.
+                    return Err(format!("{} is in an old form this build does not read (a collection kept outside Knot's mere); it is left as it is", path.display()));
                 } else { items };
                 for item in items {
                     let id = item.id.clone();
@@ -1430,7 +1431,7 @@ fn collection_view(state: &DesktopState) -> DesktopView {
                 if !state.composition.retry_items.is_empty() { state.composition.request(state.composition.retry_items.clone(), false); }
             }).attr("aria-disabled", state.composition.retry_items.is_empty().to_string()),
             button("Import legacy collection into selected mere", |state: &mut DesktopState, _| state.composition.request(Vec::new(), true)),
-            span("Legacy import is explicit, preserves item IDs for safe retries, and never modifies or deletes collection.json."),
+            span("A collection.json from before Knot's mere is no longer imported; this names it and leaves it as it is."),
             el("label", (span("Search collection"), lens(|input: &mut TextInput| text_field_typed(input), |state: &mut DesktopState| &mut state.composition.collection_search))),
             button("Include archived items", |state: &mut DesktopState, _| state.composition.show_archived = !state.composition.show_archived)
                 .attr("aria-pressed", state.composition.show_archived.to_string()),
@@ -1534,6 +1535,7 @@ pub(crate) fn view(state: &DesktopState, key: DocKey) -> DesktopView {
 mod tests {
     use super::*;
     use cambium_genet_winit_host::{Harness, WindowCommands};
+    use knot_composition::CollectionStore;
     use genet_scripted_dom::{NodeId, ScriptedDom};
     use knot_document::KnotDocumentSession;
     use layout_dom_api::LayoutDom;
@@ -3228,53 +3230,32 @@ mod tests {
     }
 
     #[test]
-    fn legacy_import_is_explicit_read_only_and_idempotent() {
+    fn an_old_collection_is_refused_by_name_and_left_alone() {
         let root = tempfile::tempdir().unwrap();
         let path = root.path().join("collection.json");
-        let mut legacy = CollectionStore::open(&path).unwrap();
-        legacy
-            .collect(CollectionItem::new(
-                ItemKind::Note,
-                "Legacy",
-                "kept quotation",
-            ))
-            .unwrap();
-        drop(legacy);
-        let before = std::fs::read(&path).unwrap();
         let mut state = state("cat");
         state.composition = CompositionState::configured(Some(root.path().into()));
         let port = attach_fake(&mut state);
-        assert!(port.items.lock().unwrap().is_empty());
         state.composition.request(Vec::new(), true);
         settle_collection(&mut state);
-        assert_eq!(state.composition.retained.len(), 1);
-        state.composition.request(Vec::new(), true);
-        settle_collection(&mut state);
-        assert_eq!(state.composition.retained.len(), 1);
-        assert_eq!(port.items.lock().unwrap().len(), 1);
-        assert_eq!(std::fs::read(path).unwrap(), before);
-    }
+        let notice = state.composition.notice.clone().unwrap();
+        assert!(notice.contains("No legacy collection file exists"), "{notice}");
 
-    #[test]
-    fn malformed_legacy_import_does_not_write_to_authority_or_reset_source() {
-        let root = tempfile::tempdir().unwrap();
-        let path = root.path().join("collection.json");
-        std::fs::write(&path, b"broken").unwrap();
-        let mut state = state("cat");
-        state.composition = CompositionState::configured(Some(root.path().into()));
-        let port = attach_fake(&mut state);
-        state.composition.request(Vec::new(), true);
-        settle_collection(&mut state);
-        assert!(port.items.lock().unwrap().is_empty());
-        assert!(
-            state
-                .composition
-                .notice
-                .as_ref()
-                .unwrap()
-                .contains("could not be confirmed")
-        );
-        assert_eq!(std::fs::read(path).unwrap(), b"broken");
+        let mut old = CollectionStore::open(&path).unwrap();
+        old.collect(CollectionItem::new(ItemKind::Note, "Old", "kept quotation"))
+            .unwrap();
+        drop(old);
+        for bytes in [std::fs::read(&path).unwrap(), b"broken".to_vec()] {
+            std::fs::write(&path, &bytes).unwrap();
+            state.composition.request(Vec::new(), true);
+            settle_collection(&mut state);
+            let notice = state.composition.notice.clone().unwrap();
+            assert!(notice.contains(&path.display().to_string()), "{notice}");
+            assert!(notice.contains("a collection kept outside Knot's mere"), "{notice}");
+            assert!(port.items.lock().unwrap().is_empty(), "nothing is submitted");
+            assert!(state.composition.retained.is_empty());
+            assert_eq!(std::fs::read(&path).unwrap(), bytes, "left as it is");
+        }
     }
 
     #[test]

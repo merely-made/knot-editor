@@ -328,7 +328,7 @@ where
         .clone();
     let mut deltas = Vec::<GraphDelta>::with_capacity(captures.len());
     for capture in captures {
-        let delta = capture.replay().into_write().map_err(|why| {
+        let delta = capture.replay_as(&author).into_write().map_err(|why| {
             refuse(format!(
                 "Knot intake produced a non-replayable graph capture: {why}"
             ))

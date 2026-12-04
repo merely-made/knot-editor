@@ -30,7 +30,7 @@ fn file_store_is_content_addressed_and_idempotent() {
             .starts_with(chirograph::Sha256NamedInformation::PREFIX)
     );
     assert_eq!(
-        first.portable_content().unwrap().transport.to_string(),
+        first.portable_content().transport.to_string(),
         first.digest
     );
 }
@@ -38,16 +38,12 @@ fn file_store_is_content_addressed_and_idempotent() {
 #[test]
 fn djot_provenance_yields_deduplicated_validated_references() {
     let bytes = b"portable evidence";
-    let digest = blake3::hash(bytes).to_hex().to_string();
-    let reference = KnotClipEvidenceRef {
-        content_uri: format!("urn:blake3:{digest}"),
-        digest,
-        byte_size: bytes.len() as u64,
+    let reference = KnotClipEvidenceRef::portable(&KnotClipArtifactV1 {
+        role: KnotClipArtifactRoleV1::SourceResponse,
         media_type: "text/plain".into(),
         canonical_uri: "https://example.test/evidence".into(),
-        role: KnotClipArtifactRoleV1::SourceResponse,
-        portable: None,
-    };
+        bytes: bytes.to_vec(),
+    });
     let provenance = serde_json::json!({
         "schema": "knot.clip.insert/v2",
         "evidence": [reference.clone(), reference.clone()]
@@ -58,8 +54,35 @@ fn djot_provenance_yields_deduplicated_validated_references() {
     );
     let decoded = clip_evidence_references(source.as_bytes()).unwrap();
     assert_eq!(decoded, vec![reference]);
-    assert!(decoded[0].portable_content().is_none());
     decoded[0].verify_bytes(bytes).unwrap();
+}
+
+#[test]
+fn a_bare_blake3_reference_is_refused_by_name() {
+    let bytes = b"evidence before portable content";
+    let digest = blake3::hash(bytes).to_hex().to_string();
+    let provenance = serde_json::json!({
+        "schema": "knot.clip.insert/v2",
+        "evidence": [{
+            "content_uri": format!("urn:blake3:{digest}"),
+            "digest": digest,
+            "byte_size": bytes.len(),
+            "media_type": "text/plain",
+            "canonical_uri": "https://example.test/evidence",
+            "role": KnotClipArtifactRoleV1::SourceResponse,
+        }]
+    });
+    let source = format!(
+        "# Note\n\n```knot.clip.provenance\n{}\n```\n",
+        serde_json::to_string(&provenance).unwrap()
+    );
+    let error = clip_evidence_references(source.as_bytes()).unwrap_err();
+    assert!(
+        error.starts_with(&format!(
+            "clip evidence urn:blake3:{digest} is in an old form this build does not read"
+        )),
+        "{error}"
+    );
 }
 
 #[test]

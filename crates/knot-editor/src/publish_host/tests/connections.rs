@@ -73,18 +73,18 @@ async fn a_prior_noise_session_hello_cannot_read_a_publication_after_reconnect()
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn p2panda_loopback_uses_the_real_noise_and_notochord_path() {
+async fn iroh_loopback_uses_the_real_noise_and_notochord_path() {
     let fixture = host_and_publication().await;
-    let server = P2pandaTransport::builder_from_seed(holder().master_keypair().to_seed())
+    let server = IrohTransport::builder(holder().master_keypair())
         .alpns(vec![publish_alpn()])
         .bind()
         .await
-        .expect("holder P2panda transport binds");
-    let client = P2pandaTransport::builder_from_seed(reader().master_keypair().to_seed())
+        .expect("holder iroh transport binds");
+    let client = IrohTransport::builder(reader().master_keypair())
         .alpns(vec![publish_alpn()])
         .bind()
         .await
-        .expect("reader P2panda transport binds");
+        .expect("reader iroh transport binds");
     let holder_peer = server.local_peer_id();
     let reader_peer = client.local_peer_id();
     assert_eq!(
@@ -121,7 +121,7 @@ async fn p2panda_loopback_uses_the_real_noise_and_notochord_path() {
                 .await
                 .map_err(|error| error.to_string())?;
         if noise.peer().to_bytes() != holder_peer.to_bytes() {
-            return Err("Noise peer differs from the P2panda holder".into());
+            return Err("Noise peer differs from the iroh holder".into());
         }
         let hello = SessionHello::issue_secure(
             &reader(),
@@ -159,7 +159,7 @@ async fn p2panda_loopback_uses_the_real_noise_and_notochord_path() {
         tokio::join!(server_future, client_future)
     })
     .await
-    .expect("P2panda loopback completed");
+    .expect("iroh loopback completed");
     assert_eq!(
         served.expect("holder server outcome"),
         KnotPublishServeOutcome::Responded
@@ -169,7 +169,7 @@ async fn p2panda_loopback_uses_the_real_noise_and_notochord_path() {
         .into_read()
         .expect("document response")
     else {
-        panic!("the admitted P2panda reader must receive the selected source")
+        panic!("the admitted iroh reader must receive the selected source")
     };
     assert_eq!(document.body, b"private source");
     assert!(document.body_digest_matches());

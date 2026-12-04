@@ -5,14 +5,14 @@
 // SPDX-License-Identifier: MPL-2.0
 
 //! The domain-free half of the store: a causal, encrypted operation log over a
-//! backend, its writer admission, authoring, local sealed storage and migration,
-//! and the peer join. It names no domain; a [`SyncDomain`] supplies the event
+//! backend, its writer admission, authoring, local sealed storage, opening an
+//! existing store, and the peer join. It names no domain; a [`SyncDomain`] supplies the event
 //! type, the local validation, the error and the vocabulary of its own strings.
 
 mod cipher;
 mod domain;
 mod error;
-pub(crate) mod migration;
+pub(crate) mod existing_store;
 mod policy;
 mod sealer;
 mod store;

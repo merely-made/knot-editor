@@ -28,7 +28,7 @@ use graphshell_door::blob_door::BlobDoorClient;
 use graphshell_door::blob_door_source::DoorBlobSource;
 use tokio::sync::Mutex;
 use transport::blob_source::SharedBlobSource;
-use transport::{BlobHash, BlobScope, BlobStore, P2pandaTransport, PeerID};
+use transport::{BlobHash, BlobScope, BlobStore, IrohTransport, PeerID};
 
 /// The lease namespace Knot's evidence has always used.
 pub const EVIDENCE_LEASE: &str = "knot.evidence";
@@ -99,21 +99,6 @@ impl DoorEvidence {
             .map_err(|error| error.to_string())
     }
 
-    /// Copy an old per-lane evidence store into the resident's custody under
-    /// `namespace` (the door verifies each blob and never deletes the source).
-    pub async fn migrate_legacy(
-        &self,
-        namespace: &str,
-        source: &str,
-    ) -> Result<(graphshell_door::blob_door::MigrationState, u64), String> {
-        self.custody
-            .lock()
-            .await
-            .migrate_legacy(self.scope.to_bytes(), namespace, source)
-            .await
-            .map_err(|error| error.to_string())
-    }
-
     /// Whether the scope holds a lease on `hash` (the resident has the bytes).
     pub(crate) async fn has(&self, hash: BlobHash) -> Result<bool, String> {
         let leased = self
@@ -139,7 +124,7 @@ impl DoorEvidence {
     /// resident's custody and retain it for serving.
     pub(crate) async fn fetch(
         &self,
-        transport: &P2pandaTransport,
+        transport: &IrohTransport,
         peer: PeerID,
         hash: BlobHash,
     ) -> Result<(), String> {

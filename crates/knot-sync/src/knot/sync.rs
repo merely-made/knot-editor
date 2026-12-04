@@ -221,12 +221,15 @@ pub enum KnotSyncError {
     InvalidFileRevision(String),
     #[error("Knot sync has no durable projection checkpoint")]
     MissingCheckpoint,
-    #[error("Knot checkpoint storage requires authorized closed-store repair before use")]
+    #[error(
+        "Knot checkpoint storage is in an old form this build does not read (before sealed local custody)"
+    )]
     CheckpointMigrationRequired,
     #[error("Knot local storage: {0}")]
     CheckpointStorage(String),
-    #[error("Knot storage replacement committed, but directory durability is unconfirmed: {0}")]
-    CheckpointReplacementDurability(String),
+    /// A named store in a form this build no longer reads, left as it is.
+    #[error("{0}")]
+    OldStorage(String),
     #[error("reviewed Knot epoch proposal is stale")]
     StaleRetentionProposal,
     #[error("Knot epoch proposal is blocked")]
@@ -342,19 +345,17 @@ pub struct KnotAuthorHead {
 pub struct KnotCheckpointSnapshot {
     pub documents: Vec<VaultDocument>,
     pub conflicts: Vec<KnotDocumentConflict>,
-    #[serde(default)]
     pub automatic_merges: Vec<KnotAutomaticTextMerge>,
     pub document_heads: BTreeMap<String, [u8; 32]>,
-    /// Added after document-only checkpoints; old checkpoint snapshots remain readable.
+    /// The relation and predicate fields are written only when non-empty, so
+    /// the checkpoint's blake3 identity does not change with them; their
+    /// defaults read that omission, not an older form.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub relations: Vec<KnotRelationAssertionV1>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub rejected_relations: Vec<KnotRejectedRelationV1>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub unverified_relations: Vec<KnotUnverifiedRelationV1>,
-    /// Appended after the relation fields, and skipped when empty, so a
-    /// checkpoint written before predicates reserializes byte-identically and
-    /// keeps its blake3 identity. The checkpoint version stays 1.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub predicates: Vec<KnotPredicateDefinitionV1>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -370,20 +371,16 @@ pub struct KnotProjectionCheckpoint {
     pub document_digests: Vec<(String, [u8; 32])>,
     pub conflict_ids: Vec<String>,
     pub pending: Vec<([u8; 32], Vec<[u8; 32]>)>,
-    /// Added after the original digest-only checkpoint. Legacy checkpoints
-    /// remain readable but cannot authorize epoch pruning.
-    #[serde(default)]
-    pub snapshot: Option<KnotCheckpointSnapshot>,
+    pub snapshot: KnotCheckpointSnapshot,
 }
 
-/// Evidence of authorized local-state repair. Domain checkpoint identities
-/// hash canonical V1 plaintext, independently of randomized storage envelopes.
+/// The checkpoint an authenticated open found, and the one it leaves. Domain
+/// checkpoint identities hash canonical V1 plaintext, independently of
+/// randomized storage envelopes. A new store has no previous checkpoint.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct KnotCheckpointRepairReceipt {
-    pub rewritten: bool,
     pub previous_checkpoint: Option<[u8; 32]>,
     pub checkpoint: Option<[u8; 32]>,
-    pub preserved_keys: usize,
 }
 
 /// Exact retained tail after a durable checkpoint.
@@ -1465,7 +1462,7 @@ where
                 .into_iter()
                 .map(|pending| (pending.operation, pending.missing))
                 .collect(),
-            snapshot: Some(snapshot),
+            snapshot,
         })
     }
 
@@ -1621,8 +1618,7 @@ where
             let current = self
                 .build_checkpoint_with_cipher(KnotSyncCipher::CommonsData(keys))
                 .await?;
-            let author_continuation_ready = checkpoint.snapshot.is_some()
-                && tail.operations.is_empty()
+            let author_continuation_ready = tail.operations.is_empty()
                 && current == checkpoint;
             let bytes = serde_json::to_vec(&checkpoint)
                 .map_err(|error| KnotSyncError::Payload(error.to_string()))?;
@@ -2572,7 +2568,9 @@ mod tests {
     use personae::{IdentityProvider, InMemoryProvider};
     use tempfile::tempdir;
     #[cfg(feature = "peers")]
-    use transport::{P2pandaTransport, PeerID, sync_overlay_topic};
+    use murm_sync::{IrohOverlay, sync_overlay_topic};
+    #[cfg(feature = "peers")]
+    use transport::{IrohTransport, PeerID};
 
     use super::*;
     use crate::relations::{KnotCorePredicateV1, capture_endpoint_context};
@@ -2967,11 +2965,11 @@ mod tests {
 
         let checkpoint = store.save_checkpoint(&vault).await.unwrap();
         assert_eq!(
-            checkpoint.snapshot.as_ref().unwrap().relations,
+            checkpoint.snapshot.relations,
             projection.relations
         );
         assert_eq!(
-            checkpoint.snapshot.as_ref().unwrap().rejected_relations,
+            checkpoint.snapshot.rejected_relations,
             projection.rejected_relations
         );
         drop(store);
@@ -2979,6 +2977,35 @@ mod tests {
         let reopened = KnotSyncFileStore::open(&database, SPACE, writers).unwrap();
         let rebuilt = reopened.projection(&vault).await.unwrap();
         assert_eq!(rebuilt, projection);
+    }
+
+    /// Admission gates arrivals, not what is stored: a writer no longer
+    /// admitted (Knot's writer from before device derivation) keeps the
+    /// operations it already stored, and a peer's copy is refused at accept.
+    #[tokio::test]
+    async fn stored_operations_still_fold_after_their_writer_leaves_admission() {
+        let roots = tempdir().unwrap();
+        let database = roots.path().join("admission.redb");
+        let (alice, bob) = identities();
+        let both = [
+            alice.master_public_key().to_bytes(),
+            bob.master_public_key().to_bytes(),
+        ];
+        let vault = KnotVault::open(roots.path().join("vault"), VAULT_KEY).unwrap();
+        let store = KnotSyncFileStore::open(&database, SPACE, both).unwrap();
+        let older = KnotSyncEvent::Put(doc("older", "Written by the older writer"));
+        let operation = store
+            .author(&bob.master_keypair().to_seed(), &vault, &older)
+            .await
+            .unwrap();
+        drop(store);
+
+        let alice_only = [alice.master_public_key().to_bytes()];
+        let reopened = KnotSyncFileStore::open(&database, SPACE, alice_only).unwrap();
+        let projection = reopened.projection(&vault).await.unwrap();
+        assert!(projection.documents.iter().any(|document| document.id == "older"));
+        let peer = KnotSyncStore::in_memory(SPACE, alice_only);
+        assert!(peer.accept(&operation).await.is_err());
     }
 
     #[tokio::test]
@@ -3050,7 +3077,7 @@ mod tests {
                 .is_empty()
         );
         assert_eq!(
-            checkpoint.snapshot.as_ref().unwrap().relations[0]
+            checkpoint.snapshot.relations[0]
                 .retractions
                 .len(),
             1
@@ -4179,14 +4206,24 @@ mod tests {
             alice.master_public_key().to_bytes(),
             bob.master_public_key().to_bytes(),
         ];
-        let alice_transport = P2pandaTransport::builder(alice.master_keypair())
+        let alice_transport = IrohOverlay::builder()
             .gossip()
-            .bind()
+            .mount(Arc::new(
+                IrohTransport::builder(alice.master_keypair())
+                    .bind()
+                    .await
+                    .unwrap(),
+            ))
             .await
             .unwrap();
-        let bob_transport = P2pandaTransport::builder(bob.master_keypair())
+        let bob_transport = IrohOverlay::builder()
             .gossip()
-            .bind()
+            .mount(Arc::new(
+                IrohTransport::builder(bob.master_keypair())
+                    .bind()
+                    .await
+                    .unwrap(),
+            ))
             .await
             .unwrap();
         let overlay = sync_overlay_topic(SPACE);

@@ -8,8 +8,8 @@
 //! breaks P2 remainder, ruling 2). Ported from Mere's deleted
 //! `knot_checkpoint_receiving`, which drove the resident's own Knot lane:
 //! here the resident hosts only the door, the real `knot_sync_host` runs as
-//! the supervised child, repairs the legacy checkpoint when it opens the
-//! store, and offers the `knot` route as a projection provider. A viewer
+//! the supervised child, opens the sealed store, and offers the `knot` route
+//! as a projection provider. A viewer
 //! (Turnstone's stand-in) reads and saves through that route.
 
 #![cfg(all(unix, feature = "door-custody"))]
@@ -39,7 +39,6 @@ use mere_resident::resident_blob_door::BlobDoor;
 use mere_resident::resident_blobs::ResidentBlobCustody;
 use mere_resident::settings::{ResidentContentSettings, SupervisedAppSettings};
 use mere_resident::supervisor::AppSupervisor;
-use muniment::Backend;
 use ostiary::app_admission::{AppId, AppRouteId};
 use ostiary::declaration::{AppDeclaration, AppGrant, NamePattern};
 use p2panda_core::Hash;
@@ -235,7 +234,7 @@ async fn visit(endpoint: &str, replacement: Option<&str>) -> String {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn the_supervised_child_repairs_a_legacy_checkpoint_and_serves_the_route() {
+async fn the_supervised_child_serves_the_route() {
     let temp = tempfile::tempdir().unwrap();
     let data_root = temp.path().join("shared");
     std::fs::create_dir_all(&data_root).unwrap();
@@ -248,15 +247,13 @@ async fn the_supervised_child_repairs_a_legacy_checkpoint_and_serves_the_route()
         .save(&knot_settings_path(&data_root, persona()))
         .unwrap();
 
-    // The legacy state, as the old test built it: an earlier checkpoint shape
-    // over a later signed source.
+    // An earlier checkpoint under a later signed source.
     let (released, vault_key) = keys(&data_root);
     let startup = StartupUnlockedPersonalVault::open(&data_root, persona(), released, []).unwrap();
     startup.author_document(document(LEGACY_BODY)).unwrap();
     let vault = KnotVault::open(persona_vault_root(&data_root, persona()), *vault_key).unwrap();
     let store = startup.store().clone();
-    let previous = store.save_checkpoint(&vault).await.unwrap();
-    let previous_digest = *blake3::hash(&serde_json::to_vec(&previous).unwrap()).as_bytes();
+    store.save_checkpoint(&vault).await.unwrap();
     startup.author_document(document(CURRENT_BODY)).unwrap();
     let projection = store.projection(&vault).await.unwrap();
     let current_head = projection.document_heads[DOCUMENT];
@@ -267,31 +264,9 @@ async fn the_supervised_child_repairs_a_legacy_checkpoint_and_serves_the_route()
         .unwrap()
         .unwrap();
     let current_seq = current.header.seq_num;
-    let raw = store.sync_store();
-    let suffix = knot_editor::hex32(&store.space_id());
-    raw.backend()
-        .put(
-            &format!("knot-sync/checkpoint/{suffix}"),
-            &serde_json::to_vec(&previous).unwrap(),
-        )
-        .await
-        .unwrap();
-    raw.backend()
-        .delete(&format!("knot-sync/sealed-storage/{suffix}"))
-        .await
-        .unwrap();
-    assert!(store.load_checkpoint(&vault).await.is_err());
-    drop(raw);
     drop(store);
     drop(vault);
     drop(startup);
-    let before = std::fs::read(database(&data_root)).unwrap();
-    assert!(
-        before
-            .windows(TITLE.len())
-            .any(|window| window == TITLE.as_bytes()),
-        "legacy plaintext before-control"
-    );
 
     // The resident: only the door, custody for the child, and the owner's
     // permission for the viewer to reach Knot's offered route.
@@ -355,8 +330,8 @@ async fn the_supervised_child_repairs_a_legacy_checkpoint_and_serves_the_route()
     assert!(supervisor.start(&endpoint).unwrap());
     wait_offer(&catalog, true, "the supervised child never offered the knot route").await;
 
-    // The child opened the legacy store, repaired it and serves the signed
-    // source, not the stale checkpoint's.
+    // The child opened the store and serves the signed source, not the
+    // earlier checkpoint's.
     assert_eq!(visit(&endpoint, None).await, CURRENT_BODY);
     assert_sealed(&database(&data_root));
 
@@ -367,25 +342,7 @@ async fn the_supervised_child_repairs_a_legacy_checkpoint_and_serves_the_route()
     let (released, vault_key) = keys(&data_root);
     let authority =
         StartupUnlockedPersonalVault::open(&data_root, persona(), released, []).unwrap();
-    assert!(
-        !authority.checkpoint_repair().rewritten,
-        "the child already completed storage replacement"
-    );
     let vault = KnotVault::open(persona_vault_root(&data_root, persona()), *vault_key).unwrap();
-    let repaired = authority
-        .store()
-        .load_checkpoint(&vault)
-        .await
-        .unwrap()
-        .unwrap();
-    assert_ne!(
-        *blake3::hash(&serde_json::to_vec(&repaired).unwrap()).as_bytes(),
-        previous_digest
-    );
-    assert_eq!(
-        repaired.snapshot.as_ref().unwrap().document_heads[DOCUMENT],
-        current_head
-    );
     assert_eq!(
         authority.store().projection(&vault).await.unwrap(),
         projection
@@ -404,7 +361,6 @@ async fn the_supervised_child_repairs_a_legacy_checkpoint_and_serves_the_route()
     let (released, vault_key) = keys(&data_root);
     let authority =
         StartupUnlockedPersonalVault::open(&data_root, persona(), released, []).unwrap();
-    assert!(!authority.checkpoint_repair().rewritten);
     let vault = KnotVault::open(persona_vault_root(&data_root, persona()), *vault_key).unwrap();
     let projection = authority.store().projection(&vault).await.unwrap();
     assert_eq!(projection.documents[0].body, CHILD_BODY.as_bytes());

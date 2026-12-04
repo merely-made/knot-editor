@@ -78,7 +78,7 @@ mere-overlay = ["dep:mere-overmap", "dep:mere-view"]
 # publish carrier, client and host, `KnotSyncStore::join`, the resident sync host,
 # the iroh-backed clip-evidence store (`BlobClipEvidenceStore`,
 # `content_blob_store`), and the bins' mere-fetch. Off by default, so the library
-# links no iroh, quinn, p2panda-net or reqwest: Knot is an offline application
+# links no iroh, quinn, murm-overlay or reqwest: Knot is an offline application
 # unless a consumer opts in by name (Djinn, Turnstone). `tools/check_profile.py
 # library` keeps the default honest.
 # The native `knot_endpoint` binary also offers a read-only directory through
@@ -139,8 +139,8 @@ notify = "8"
 notochord = { workspace = true, features = ["tokio"] }
 insigne.workspace = true
 personae.workspace = true
-p2panda-core = { package = "p2mere-core", version = "0.12.1" }
-p2panda-store = { package = "p2mere-store", version = "0.12.1", default-features = false }
+p2panda-core = { package = "p2mere-core", version = ">=0.13.0" }
+p2panda-store = { package = "p2mere-store", version = ">=0.13.0", default-features = false }
 pollster = "1"
 postcard = { version = "1", features = ["alloc"] }
 proofs.workspace = true
@@ -204,17 +204,9 @@ gemot.workspace = true
 graphshell-endpoint = { workspace = true, features = ["local"] }
 rcgen = "0.14"
 taproot = { workspace = true }
-# The residue test's baselines (iroh alone, p2panda-net alone), built as
-# mere-transport's seed residue test builds them.
+# The residue test's iroh-alone baseline, built as mere-transport's seed
+# residue test builds it.
 iroh = "1.0.3"
-p2panda-net = { package = "p2mere-net", version = "0.12.1", default-features = false, features = [
-    "address_book",
-    "iroh_endpoint",
-    "iroh_mdns",
-    "discovery",
-    "gossip",
-    "sync",
-] }
 tempfile = "3"
 armillary = { git = "https://github.com/merely-made/armillary.git", branch = "main", features = ["tokio"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "time"] }

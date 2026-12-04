@@ -262,7 +262,7 @@ impl StartupUnlockedPersonalVault {
             signing_seed: keys.signing_seed,
             checkpoint_repair,
         };
-        authority.migrate_unsynced_vault()?;
+        authority.refuse_unsynced_vault()?;
         Ok(authority)
     }
 
@@ -352,18 +352,20 @@ impl StartupUnlockedPersonalVault {
         ))
     }
 
-    fn migrate_unsynced_vault(&self) -> Result<(), String> {
+    /// Documents in the vault with no signed history behind them are the form
+    /// written before the vault synced. They are refused, not authored again.
+    fn refuse_unsynced_vault(&self) -> Result<(), String> {
         let projection = pollster::block_on(self.store.projection(&self.vault))
             .map_err(|error| format!("could not inspect Knot persona sync store: {error}"))?;
-        if !projection.documents.is_empty()
-            || !projection.conflicts.is_empty()
-            || !projection.pending.is_empty()
+        if projection.documents.is_empty()
+            && projection.conflicts.is_empty()
+            && projection.pending.is_empty()
+            && self.vault.documents().next().is_some()
         {
-            return Ok(());
-        }
-        let documents = self.vault.documents().cloned().collect::<Vec<_>>();
-        for document in documents {
-            self.author_document(document)?;
+            return Err(crate::old_form::refusal(
+                self.vault.root().join(crate::vault::INDEX_PATH).display(),
+                "vault documents with no signed history",
+            ));
         }
         Ok(())
     }
@@ -513,6 +515,39 @@ mod tests {
             found_cleartext |= bytes.windows(clear.len()).any(|window| window == clear);
         }
         assert!(!found_cleartext, "persona truth must remain opaque at rest");
+    }
+
+    #[test]
+    fn vault_documents_without_signed_history_are_refused_by_name() {
+        let root = tempdir().unwrap();
+        let persona = PersonaId::new();
+        let keys = fixture_keys(1, 2);
+        let vault_root = persona_vault_root(root.path(), persona);
+        let mut vault = KnotVault::open(&vault_root, *keys.vault_key).unwrap();
+        vault
+            .put(VaultDocument {
+                id: "before-sync".into(),
+                title: "Before sync".into(),
+                body: b"written before the vault synced".to_vec(),
+                media_type: "text/vnd.knot".into(),
+            })
+            .unwrap();
+        drop(vault);
+        let index = vault_root.join(crate::vault::INDEX_PATH);
+        let before = fs::read(&index).unwrap();
+
+        let error = match StartupUnlockedPersonalVault::open(root.path(), persona, keys, []) {
+            Ok(_) => panic!("unsynced vault documents must be refused"),
+            Err(error) => error,
+        };
+        assert!(
+            error.starts_with(&format!(
+                "{} is in an old form this build does not read",
+                index.display()
+            )),
+            "{error}"
+        );
+        assert_eq!(fs::read(&index).unwrap(), before, "the vault is left as it is");
     }
 
     fn walk_files(root: &Path) -> Vec<PathBuf> {

@@ -168,7 +168,7 @@ impl KnotSyncHost {
     ) -> Result<Self, KnotSyncHostError> {
         validate_authority_source(store.encryption_profile(), config.authority.source())?;
         // Borrowed into the builder's one cleared copy (Mere vault lock ruling 49).
-        let mut builder = P2pandaTransport::builder_from_seed_ref(signing_seed).gossip();
+        let mut builder = IrohTransport::builder_from_seed_ref(signing_seed);
         if let Some(evidence) = &evidence {
             builder = match &evidence.store {
                 EvidenceStore::Local { blobs, readers } => {
@@ -178,12 +178,13 @@ impl KnotSyncHost {
                 EvidenceStore::Door(door) => builder.scoped_source(door.source(), evidence.scope),
             };
         }
-        let network = P2pandaOverlayHost::bind(
+        let network = OverlayHost::bind(
             builder,
+            IrohOverlay::builder().gossip(),
             sync_overlay_topic(store.space_id()),
-            &P2pandaHostPolicy {
+            &HostPolicy {
                 relay_urls: config.relay_urls,
-                ..P2pandaHostPolicy::default()
+                ..HostPolicy::default()
             },
         )
         .await
@@ -212,7 +213,7 @@ impl KnotSyncHost {
         }
 
         let (endpoint, gossip) = network
-            .transport()
+            .overlay()
             .sync_parts()
             .ok_or_else(|| KnotSyncHostError::Transport("gossip is unavailable".into()))?;
         let joined = store.join(endpoint, gossip).await?;
@@ -448,7 +449,7 @@ impl KnotSyncHost {
             .map_err(|error| KnotSyncHostError::EvidenceBlob(error.to_string()))?;
         let tag = evidence_tag(self.space_id, reference);
         evidence
-            .fetch(self.network.transport(), peer, hash, &tag)
+            .fetch(self.network.carrier(), peer, hash, &tag)
             .await
             .map_err(KnotSyncHostError::EvidenceBlob)?;
         if let Err(error) = self.read_evidence(reference).await {

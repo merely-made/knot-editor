@@ -12,12 +12,12 @@ library that never links one. `--metadata` still reads a saved metadata file.
 The graph is read, never built. The offline profile is `knot-desktop --no-default-features`: no peer
 transport, no HTTP client, no Reticulum, no p2p stack may be reachable from it.
 The library profile is `knot-editor` at its default features, which leave `peers`
-off: the library alone links no iroh, quinn, p2panda-net or reqwest.
+off: the library alone links no iroh, quinn, murm-overlay or reqwest.
 
     tools/check_profile.py offline
     tools/check_profile.py offline --features retinue --expect retinue
     tools/check_profile.py library
-    tools/check_profile.py library --features peers --expect mere-p2panda-net
+    tools/check_profile.py library --features peers --expect murm-overlay
     tools/check_profile.py offline --metadata saved.json
 
 `--expect NAME` is the positive control: it checks only that NAME is reachable,
@@ -42,6 +42,7 @@ FORBIDDEN = {
     "peer transport (mere-transport)": [
         "mere-transport",
         "mere-p2panda-net",
+        "murm-overlay",  # p2panda-net's networking since p2mere 0.13
         "p2panda-sync",
         "p2panda-discovery",
         "iroh",
@@ -95,7 +96,7 @@ PROFILES = {
     # The library at its own defaults. `peers` is off, so mark, publish, resident
     # sync and the iroh blob store are not compiled. Stickleback is allowed: with
     # its `net` feature off it is the local half (store, causal index, group
-    # crypto), which holds no p2panda-net. What must stay out is the network
+    # crypto), which holds no murm-overlay. What must stay out is the network
     # itself, and the p2panda crates that carry it.
     "library": {
         "package": "knot-editor",
@@ -115,7 +116,7 @@ KNOWN_INCLUSIONS = [
     "rustls",
     "errand",
     # The signed-operation, local-store and group-crypto crates stickleback and
-    # knot-editor build on. They hold no sockets; p2panda-net does, and is
+    # knot-editor build on. They hold no sockets; murm-overlay does, and is
     # forbidden above.
     "p2panda-core",
     "p2panda-store",

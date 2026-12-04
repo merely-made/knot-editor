@@ -28,7 +28,7 @@ use graphshell_door::blob_door::BlobDoorClient;
 use graphshell_door::blob_door_source::DoorBlobSource;
 use tokio::sync::Mutex;
 use transport::blob_source::SharedBlobSource;
-use transport::{BlobHash, BlobScope, BlobStore, P2pandaTransport, PeerID};
+use transport::{BlobHash, BlobScope, BlobStore, IrohTransport, PeerID};
 
 /// The lease namespace Knot's evidence has always used.
 pub const EVIDENCE_LEASE: &str = "knot.evidence";
@@ -139,7 +139,7 @@ impl DoorEvidence {
     /// resident's custody and retain it for serving.
     pub(crate) async fn fetch(
         &self,
-        transport: &P2pandaTransport,
+        transport: &IrohTransport,
         peer: PeerID,
         hash: BlobHash,
     ) -> Result<(), String> {

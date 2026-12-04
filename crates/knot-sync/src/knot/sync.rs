@@ -2572,7 +2572,9 @@ mod tests {
     use personae::{IdentityProvider, InMemoryProvider};
     use tempfile::tempdir;
     #[cfg(feature = "peers")]
-    use transport::{P2pandaTransport, PeerID, sync_overlay_topic};
+    use murm_sync::{IrohOverlay, sync_overlay_topic};
+    #[cfg(feature = "peers")]
+    use transport::{IrohTransport, PeerID};
 
     use super::*;
     use crate::relations::{KnotCorePredicateV1, capture_endpoint_context};
@@ -4179,14 +4181,24 @@ mod tests {
             alice.master_public_key().to_bytes(),
             bob.master_public_key().to_bytes(),
         ];
-        let alice_transport = P2pandaTransport::builder(alice.master_keypair())
+        let alice_transport = IrohOverlay::builder()
             .gossip()
-            .bind()
+            .mount(Arc::new(
+                IrohTransport::builder(alice.master_keypair())
+                    .bind()
+                    .await
+                    .unwrap(),
+            ))
             .await
             .unwrap();
-        let bob_transport = P2pandaTransport::builder(bob.master_keypair())
+        let bob_transport = IrohOverlay::builder()
             .gossip()
-            .bind()
+            .mount(Arc::new(
+                IrohTransport::builder(bob.master_keypair())
+                    .bind()
+                    .await
+                    .unwrap(),
+            ))
             .await
             .unwrap();
         let overlay = sync_overlay_topic(SPACE);

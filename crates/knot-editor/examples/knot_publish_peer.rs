@@ -40,10 +40,11 @@ use knot_editor::{
     KnotShareRecipient, KnotSyncEvent, KnotSyncStore, KnotVault, decode_share_ticket,
     encode_share_ticket, fetch_published_document, publish_alpn, publish_policy, revoke_share,
 };
+use murm_sync::IrohOverlay;
+use murm_sync::overlay::MdnsDiscoveryMode;
 use notochord::{NetworkId, ProfileRef, TrustedRoot};
 use personae::{IdentityProvider, InMemoryProvider};
-use transport::p2panda_transport::{MdnsDiscoveryMode, P2pandaTransport};
-use transport::{PeerID, Transport};
+use transport::{IrohTransport, PeerID, Transport};
 
 const ROOT_AUTHORITY: [u8; 32] = [7; 32];
 /// Bounded time for mDNS to populate the ticket-bound holder's address.
@@ -104,12 +105,17 @@ async fn hold(revoke_after_first_fetch: bool) -> Result<(), String> {
     let reader = env_key("KNOT_PUBLISH_READER_PUBLIC")?;
     let holder = InMemoryProvider::from_seed(seed);
     let network = network()?;
-    let carrier = P2pandaTransport::builder_from_seed(seed)
-        .alpns(vec![publish_alpn()])
+    let carrier = IrohOverlay::builder()
         .mdns(MdnsDiscoveryMode::Active)
-        .bind()
+        .mount(Arc::new(
+            IrohTransport::builder_from_seed_ref(&seed)
+                .alpns(vec![publish_alpn()])
+                .bind()
+                .await
+                .map_err(|error| format!("bind holder carrier: {error}"))?,
+        ))
         .await
-        .map_err(|error| format!("bind holder carrier: {error}"))?;
+        .map_err(|error| format!("mount holder overlay: {error}"))?;
     if carrier.local_peer_id().to_bytes() != holder.master_public_key().to_bytes() {
         return Err("holder carrier and Personae identity differ".into());
     }
@@ -217,12 +223,17 @@ async fn visit(encoded_ticket: &str, route: PeerRoute) -> Result<(), String> {
     let reader = InMemoryProvider::from_seed(reader_seed);
     let ticket =
         decode_share_ticket(encoded_ticket).map_err(|error| format!("share ticket: {error}"))?;
-    let carrier = P2pandaTransport::builder_from_seed(reader_seed)
-        .alpns(vec![publish_alpn()])
+    let carrier = IrohOverlay::builder()
         .mdns(MdnsDiscoveryMode::Active)
-        .bind()
+        .mount(Arc::new(
+            IrohTransport::builder_from_seed_ref(&reader_seed)
+                .alpns(vec![publish_alpn()])
+                .bind()
+                .await
+                .map_err(|error| format!("bind reader carrier: {error}"))?,
+        ))
         .await
-        .map_err(|error| format!("bind reader carrier: {error}"))?;
+        .map_err(|error| format!("mount reader overlay: {error}"))?;
     if carrier.local_peer_id().to_bytes() != reader.master_public_key().to_bytes() {
         return Err("reader carrier and Personae identity differ".into());
     }
@@ -237,14 +248,10 @@ async fn visit(encoded_ticket: &str, route: PeerRoute) -> Result<(), String> {
             return Err("endpoint ticket identity does not match the share ticket".into());
         }
     } else {
-        // mDNS starts asynchronously. Force the endpoint now, then retry the
-        // identity-only dial while the discovery actor fills its address book.
-        // The share ticket is still required below for Notochord delegation;
-        // it simply contributes no carrier address in this branch.
-        carrier
-            .ticket()
-            .await
-            .map_err(|error| format!("start local discovery: {error}"))?;
+        // mDNS started when the overlay mounted. Retry the identity-only dial
+        // while the discovery actor fills its address book. The share ticket
+        // is still required below for Notochord delegation; it simply
+        // contributes no carrier address in this branch.
         println!(
             "  waiting for mDNS to resolve holder {}",
             short(&ticket.publisher)

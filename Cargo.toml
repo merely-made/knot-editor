@@ -181,7 +181,6 @@ finger-protocol = { git = "https://github.com/merely-made/errand.git", branch = 
 gemot = { git = "https://github.com/merely-made/gemot.git", branch = "main" }
 gopher-protocol = { git = "https://github.com/merely-made/errand.git", branch = "main" }
 guppy-protocol = { git = "https://github.com/merely-made/errand.git", branch = "main" }
-luggage = { git = "https://github.com/merely-made/eidetic.git", branch = "main" }
 mere-proofs = { git = "https://github.com/merely-made/eidetic.git", branch = "main" }
 mien = { git = "https://github.com/merely-made/gemot.git", branch = "main" }
 misfin = { git = "https://github.com/merely-made/errand.git", branch = "main" }

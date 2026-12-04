@@ -345,19 +345,17 @@ pub struct KnotAuthorHead {
 pub struct KnotCheckpointSnapshot {
     pub documents: Vec<VaultDocument>,
     pub conflicts: Vec<KnotDocumentConflict>,
-    #[serde(default)]
     pub automatic_merges: Vec<KnotAutomaticTextMerge>,
     pub document_heads: BTreeMap<String, [u8; 32]>,
-    /// Added after document-only checkpoints; old checkpoint snapshots remain readable.
+    /// The relation and predicate fields are written only when non-empty, so
+    /// the checkpoint's blake3 identity does not change with them; their
+    /// defaults read that omission, not an older form.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub relations: Vec<KnotRelationAssertionV1>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub rejected_relations: Vec<KnotRejectedRelationV1>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub unverified_relations: Vec<KnotUnverifiedRelationV1>,
-    /// Appended after the relation fields, and skipped when empty, so a
-    /// checkpoint written before predicates reserializes byte-identically and
-    /// keeps its blake3 identity. The checkpoint version stays 1.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub predicates: Vec<KnotPredicateDefinitionV1>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -373,10 +371,7 @@ pub struct KnotProjectionCheckpoint {
     pub document_digests: Vec<(String, [u8; 32])>,
     pub conflict_ids: Vec<String>,
     pub pending: Vec<([u8; 32], Vec<[u8; 32]>)>,
-    /// Added after the original digest-only checkpoint. Legacy checkpoints
-    /// remain readable but cannot authorize epoch pruning.
-    #[serde(default)]
-    pub snapshot: Option<KnotCheckpointSnapshot>,
+    pub snapshot: KnotCheckpointSnapshot,
 }
 
 /// The checkpoint an authenticated open found, and the one it leaves. Domain
@@ -1467,7 +1462,7 @@ where
                 .into_iter()
                 .map(|pending| (pending.operation, pending.missing))
                 .collect(),
-            snapshot: Some(snapshot),
+            snapshot,
         })
     }
 
@@ -1623,8 +1618,7 @@ where
             let current = self
                 .build_checkpoint_with_cipher(KnotSyncCipher::CommonsData(keys))
                 .await?;
-            let author_continuation_ready = checkpoint.snapshot.is_some()
-                && tail.operations.is_empty()
+            let author_continuation_ready = tail.operations.is_empty()
                 && current == checkpoint;
             let bytes = serde_json::to_vec(&checkpoint)
                 .map_err(|error| KnotSyncError::Payload(error.to_string()))?;
@@ -2969,11 +2963,11 @@ mod tests {
 
         let checkpoint = store.save_checkpoint(&vault).await.unwrap();
         assert_eq!(
-            checkpoint.snapshot.as_ref().unwrap().relations,
+            checkpoint.snapshot.relations,
             projection.relations
         );
         assert_eq!(
-            checkpoint.snapshot.as_ref().unwrap().rejected_relations,
+            checkpoint.snapshot.rejected_relations,
             projection.rejected_relations
         );
         drop(store);
@@ -3081,7 +3075,7 @@ mod tests {
                 .is_empty()
         );
         assert_eq!(
-            checkpoint.snapshot.as_ref().unwrap().relations[0]
+            checkpoint.snapshot.relations[0]
                 .retractions
                 .len(),
             1

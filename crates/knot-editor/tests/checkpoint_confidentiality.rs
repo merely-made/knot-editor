@@ -185,7 +185,7 @@ async fn personal_sealing_preserves_domain_and_tail_identity_and_refuses_wrong_k
     let checkpoint = store.save_checkpoint(&vault).await.unwrap();
     assert_eq!(checkpoint.version, 1);
     assert_eq!(
-        checkpoint.snapshot.as_ref().unwrap().relations[0].id,
+        checkpoint.snapshot.relations[0].id,
         assertion
     );
     let first = raw_checkpoint(&store).await;

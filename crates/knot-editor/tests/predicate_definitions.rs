@@ -233,7 +233,7 @@ async fn a_predicate_is_minted_renamed_and_retired_under_one_iri() {
 
     // The definition and its assertions survive a checkpoint and a reopen.
     let checkpoint = store.save_checkpoint(&vault).await.unwrap();
-    let snapshot = checkpoint.snapshot.as_ref().unwrap();
+    let snapshot = &checkpoint.snapshot;
     assert_eq!(snapshot.predicates.len(), 3);
     assert!(snapshot.rejected_predicates.is_empty());
     drop(vault);

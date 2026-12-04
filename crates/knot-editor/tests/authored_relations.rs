@@ -336,9 +336,9 @@ async fn authored_relations_retain_authorship_retraction_replay_and_visibility()
     );
 
     let checkpoint = store.save_checkpoint(&vault).await.unwrap();
-    assert_eq!(checkpoint.snapshot.as_ref().unwrap().relations.len(), 2);
+    assert_eq!(checkpoint.snapshot.relations.len(), 2);
     assert_eq!(
-        checkpoint.snapshot.as_ref().unwrap().document_heads,
+        checkpoint.snapshot.document_heads,
         document_heads_before
     );
     drop(vault);
@@ -364,7 +364,6 @@ async fn authored_relations_retain_authorship_retraction_replay_and_visibility()
             .unwrap()
             .unwrap()
             .snapshot
-            .unwrap()
             .relations,
         after_retraction.relations
     );
@@ -483,7 +482,7 @@ async fn retraction_times_survive_file_replay_checkpoint_and_reopen() {
 
     let checkpoint = store.save_checkpoint(&vault).await.unwrap();
     assert_eq!(
-        checkpoint.snapshot.as_ref().unwrap().relations,
+        checkpoint.snapshot.relations,
         projection.relations
     );
     drop(store);
@@ -497,7 +496,6 @@ async fn retraction_times_survive_file_replay_checkpoint_and_reopen() {
             .unwrap()
             .unwrap()
             .snapshot
-            .unwrap()
             .relations,
         projection.relations
     );
@@ -539,7 +537,7 @@ fn legacy_checkpoint_without_relation_fields_decodes_with_empty_relation_history
     assert!(!encoded_snapshot.contains_key("unverified_relations"));
     assert!(!encoded_snapshot.contains_key("predicates"));
     assert!(!encoded_snapshot.contains_key("rejected_predicates"));
-    let snapshot = checkpoint.snapshot.unwrap();
+    let snapshot = checkpoint.snapshot;
     assert!(snapshot.relations.is_empty());
     assert!(snapshot.rejected_relations.is_empty());
     assert!(snapshot.unverified_relations.is_empty());
@@ -584,7 +582,7 @@ fn a_legacy_core_predicate_checkpoint_keeps_its_bytes_and_its_blake3() {
     let receipt = *blake3::hash(&legacy_bytes).as_bytes();
 
     let checkpoint: KnotProjectionCheckpoint = serde_json::from_slice(&legacy_bytes).unwrap();
-    let relation = &checkpoint.snapshot.as_ref().unwrap().relations[0];
+    let relation = &checkpoint.snapshot.relations[0];
     assert_eq!(
         relation.predicate,
         KnotPredicateRefV1::Core(KnotCorePredicateV1::Supports),

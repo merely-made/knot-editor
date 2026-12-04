@@ -221,12 +221,15 @@ pub enum KnotSyncError {
     InvalidFileRevision(String),
     #[error("Knot sync has no durable projection checkpoint")]
     MissingCheckpoint,
-    #[error("Knot checkpoint storage requires authorized closed-store repair before use")]
+    #[error(
+        "Knot checkpoint storage is in an old form this build does not read (before sealed local custody)"
+    )]
     CheckpointMigrationRequired,
     #[error("Knot local storage: {0}")]
     CheckpointStorage(String),
-    #[error("Knot storage replacement committed, but directory durability is unconfirmed: {0}")]
-    CheckpointReplacementDurability(String),
+    /// A named store in a form this build no longer reads, left as it is.
+    #[error("{0}")]
+    OldStorage(String),
     #[error("reviewed Knot epoch proposal is stale")]
     StaleRetentionProposal,
     #[error("Knot epoch proposal is blocked")]
@@ -376,14 +379,13 @@ pub struct KnotProjectionCheckpoint {
     pub snapshot: Option<KnotCheckpointSnapshot>,
 }
 
-/// Evidence of authorized local-state repair. Domain checkpoint identities
-/// hash canonical V1 plaintext, independently of randomized storage envelopes.
+/// The checkpoint an authenticated open found, and the one it leaves. Domain
+/// checkpoint identities hash canonical V1 plaintext, independently of
+/// randomized storage envelopes. A new store has no previous checkpoint.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct KnotCheckpointRepairReceipt {
-    pub rewritten: bool,
     pub previous_checkpoint: Option<[u8; 32]>,
     pub checkpoint: Option<[u8; 32]>,
-    pub preserved_keys: usize,
 }
 
 /// Exact retained tail after a durable checkpoint.

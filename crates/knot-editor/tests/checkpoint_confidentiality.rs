@@ -6,16 +6,15 @@
 #[allow(unused_imports)]
 use knot_editor::{KnotFileStoreExt as _, KnotMemoryStoreExt as _};
 use std::collections::BTreeMap;
-use std::path::Path;
 
 use knot_editor::{
     KnotCorePredicateV1, KnotOfflineMemberRecovery, KnotPredicateRefV1, KnotProjectionCheckpoint,
-    KnotRelationEndpointV1, KnotRelationPositionV1, KnotResidentSource, KnotSyncCipher,
-    KnotSyncEvent, KnotSyncFileStore, KnotSyncStore, KnotVault, VaultDocument,
+    KnotRelationEndpointV1, KnotRelationPositionV1, KnotSyncCipher,
+    KnotSyncEvent, KnotSyncFileStore, KnotVault, VaultDocument,
     capture_endpoint_context,
 };
 use muniment::{Backend, RedbBackend};
-use p2panda_core::{Body, SigningKey, Topic};
+use p2panda_core::SigningKey;
 use proofs::Digest;
 use serde_json::Value;
 use stickleback::DataKeyring;
@@ -176,18 +175,6 @@ async fn legacy_checkpoint(store: &KnotSyncFileStore, checkpoint: &KnotProjectio
     raw.backend().delete(&key("sealed-storage")).await.unwrap();
 }
 
-fn empty_legacy_checkpoint() -> KnotProjectionCheckpoint {
-    KnotProjectionCheckpoint {
-        version: 1,
-        space_id: SPACE,
-        heads: Vec::new(),
-        document_digests: Vec::new(),
-        conflict_ids: Vec::new(),
-        pending: Vec::new(),
-        snapshot: None,
-    }
-}
-
 #[tokio::test]
 async fn personal_sealing_preserves_domain_and_tail_identity_and_refuses_wrong_keys() {
     let root = tempfile::tempdir().unwrap();
@@ -312,44 +299,8 @@ async fn local_envelope_rejects_tampered_context_version_kind_and_ciphertext() {
     assert_eq!(store.load_checkpoint(&vault).await.unwrap(), Some(expected));
 }
 
-#[test]
-#[ignore = "launched by the repaired signed-history test in a separate process"]
-fn checkpoint_confidentiality_child_reopen() {
-    let root = std::env::var_os("KNOT_CHECKPOINT_CONFIDENTIALITY_ROOT").expect("child root");
-    let (last, seq, checkpoint, assertion): ([u8; 32], u32, [u8; 32], [u8; 32]) =
-        serde_json::from_str(
-            &std::env::var("KNOT_CHECKPOINT_CONFIDENTIALITY_EXPECTED").expect("child public facts"),
-        )
-        .unwrap();
-    pollster::block_on(async {
-        let root = Path::new(&root);
-        let vault = KnotVault::open(root.join("vault"), VAULT_KEY).unwrap();
-        let store = KnotSyncFileStore::open(root.join("sync.redb"), SPACE, [writer()]).unwrap();
-        let loaded = store.load_checkpoint(&vault).await.unwrap().unwrap();
-        assert_eq!(checkpoint_id(&loaded), checkpoint);
-        assert_eq!(
-            store.projection(&vault).await.unwrap().relations[0].id,
-            assertion
-        );
-        let next = store
-            .author(&SEED, &vault, &KnotSyncEvent::Put(document("child-note")))
-            .await
-            .unwrap();
-        assert_eq!(next.header.seq_num, seq + 1);
-        assert_eq!(
-            next.header.backlink.as_ref().map(|hash| *hash.as_bytes()),
-            Some(last)
-        );
-        assert_eq!(
-            store.tail_receipt(&vault).await.unwrap().operations,
-            vec![*next.hash.as_bytes()]
-        );
-        println!("authenticated checkpoint reopened and author continued");
-    });
-}
-
 #[tokio::test]
-async fn communal_legacy_keyring_is_resealed_with_checkpoint_after_authenticated_regeneration() {
+async fn a_store_from_before_sealed_custody_is_refused_by_name_and_left_as_it_is() {
     let root = tempfile::tempdir().unwrap();
     let path = root.path().join("commons.redb");
     let vault = KnotVault::open(root.path().join("vault"), VAULT_KEY).unwrap();
@@ -359,72 +310,6 @@ async fn communal_legacy_keyring_is_resealed_with_checkpoint_after_authenticated
     author_fixture(&store, KnotSyncCipher::CommonsData(&keys)).await;
     let checkpoint = store.save_communal_checkpoint(&keys, &vault).await.unwrap();
     legacy_checkpoint(&store, &checkpoint).await;
-    let raw_keys = keys.to_bytes().unwrap();
-    store
-        .sync_store()
-        .backend()
-        .put(&key("commons-keyring"), &raw_keys)
-        .await
-        .unwrap();
-    let mut refused = DataKeyring::new();
-    assert!(
-        store
-            .restore_communal_keyring(&mut refused, &vault)
-            .await
-            .is_err()
-    );
-    assert_eq!(refused.epoch_count(), 0);
-    drop(store);
-    let (repaired, receipt) = KnotSyncFileStore::open_with_checkpoint_repair(
-        &path,
-        SPACE,
-        [writer()],
-        KnotSyncCipher::CommonsData(&keys),
-        &vault,
-    )
-    .await
-    .unwrap();
-    assert!(receipt.rewritten);
-    assert_eq!(receipt.previous_checkpoint, receipt.checkpoint);
-    assert!(
-        repaired
-            .restore_communal_keyring(&mut refused, &vault)
-            .await
-            .unwrap()
-    );
-    assert_eq!(keyring_value(&refused), keyring_value(&keys));
-    assert_eq!(
-        repaired.load_checkpoint(&vault).await.unwrap(),
-        Some(checkpoint)
-    );
-    drop(repaired);
-    let bytes = std::fs::read(&path).unwrap();
-    assert_private(&bytes);
-    assert_keys_private(&bytes, &keyring_secrets(&keys));
-    assert!(
-        !contains(&bytes, &raw_keys),
-        "legacy raw epoch secrets must not survive in replacement pages"
-    );
-}
-
-#[tokio::test]
-async fn unavailable_legacy_epoch_refuses_repair_without_changing_logical_values() {
-    let root = tempfile::tempdir().unwrap();
-    let path = root.path().join("commons.redb");
-    let vault = KnotVault::open(root.path().join("vault"), VAULT_KEY).unwrap();
-    let mut keys = DataKeyring::new();
-    let erased = keys.rotate_random().unwrap().id();
-    let store = KnotSyncFileStore::open_commons(&path, SPACE, [writer()]).unwrap();
-    store
-        .author_communal(&SEED, &keys, &KnotSyncEvent::Put(document("private-note")))
-        .await
-        .unwrap();
-    let checkpoint = store.save_communal_checkpoint(&keys, &vault).await.unwrap();
-    for _ in 0..9 {
-        keys.rotate_random().unwrap();
-    }
-    assert!(keys.forget_authorized(&erased));
-    legacy_checkpoint(&store, &checkpoint).await;
     store
         .sync_store()
         .backend()
@@ -433,7 +318,7 @@ async fn unavailable_legacy_epoch_refuses_repair_without_changing_logical_values
         .unwrap();
     let expected = logical(store.sync_store().backend()).await;
     drop(store);
-    let failure = KnotSyncFileStore::open_with_checkpoint_repair(
+    let error = KnotSyncFileStore::open_with_checkpoint_repair(
         &path,
         SPACE,
         [writer()],
@@ -442,124 +327,17 @@ async fn unavailable_legacy_epoch_refuses_repair_without_changing_logical_values
     )
     .await
     .err()
-    .expect("missing source epoch must refuse regeneration");
-    assert!(failure.to_string().contains("epoch"), "{failure}");
-    let reopened = RedbBackend::open(&path).unwrap();
-    assert_eq!(logical(&reopened).await, expected);
-}
-
-#[tokio::test]
-async fn incomplete_or_body_mismatched_signed_history_cannot_be_blessed_by_repair() {
-    let root = tempfile::tempdir().unwrap();
-    let vault = KnotVault::open(root.path().join("vault"), VAULT_KEY).unwrap();
-    let second_seed = [0xd5; 32];
-    let second_writer = *SigningKey::from_bytes(&second_seed)
-        .verifying_key()
-        .as_bytes();
-    let donor = KnotSyncStore::in_memory(SPACE, [writer(), second_writer]);
-    donor
-        .author(&SEED, &vault, &KnotSyncEvent::Put(document("parent")))
-        .await
-        .unwrap();
-    let child = donor
-        .author(&second_seed, &vault, &KnotSyncEvent::Put(document("child")))
-        .await
-        .unwrap();
-    for missing_parent in [true, false] {
-        let path = root.path().join(if missing_parent {
-            "pending.redb"
-        } else {
-            "body.redb"
-        });
-        let store = KnotSyncFileStore::open(&path, SPACE, [writer(), second_writer]).unwrap();
-        if missing_parent {
-            store.accept(&child).await.unwrap();
-            assert_eq!(store.projection(&vault).await.unwrap().pending.len(), 1);
-        } else {
-            let clean = KnotSyncStore::in_memory(SPACE, [writer()]);
-            let mut bad = clean
-                .author(&SEED, &vault, &KnotSyncEvent::Put(document("bad-body")))
-                .await
-                .unwrap();
-            // Bypass normal ingress only to model a corrupted old database:
-            // preserve its valid signed header while substituting body bytes.
-            bad.body = Some(Body::from_bytes(b"not the header's committed ciphertext"));
-            store
-                .sync_store()
-                .insert_indexed_operation(&Topic::from(SPACE), &bad, &0_u64)
-                .await
-                .unwrap();
-        }
-        legacy_checkpoint(&store, &empty_legacy_checkpoint()).await;
-        let expected = logical(store.sync_store().backend()).await;
-        drop(store);
-        assert!(
-            KnotSyncFileStore::open_with_checkpoint_repair(
-                &path,
-                SPACE,
-                [writer(), second_writer],
-                KnotSyncCipher::Personal(&vault),
-                &vault,
-            )
-            .await
-            .is_err()
-        );
-        let reopened = RedbBackend::open(&path).unwrap();
-        assert_eq!(
-            logical(&reopened).await,
-            expected,
-            "failed repair must preserve source logical state"
-        );
-    }
-}
-
-#[tokio::test]
-async fn orphaned_signed_log_rows_cannot_be_migrated_as_an_empty_store() {
-    let root = tempfile::tempdir().unwrap();
-    let path = root.path().join("orphan.redb");
-    let vault = KnotVault::open(root.path().join("vault"), VAULT_KEY).unwrap();
-    let store = KnotSyncFileStore::open(&path, SPACE, [writer()]).unwrap();
-    store
-        .author(
-            &SEED,
-            &vault,
-            &KnotSyncEvent::Put(document("orphaned-note")),
-        )
-        .await
-        .unwrap();
-    let raw = store.sync_store();
-    assert!(!raw.backend().list("log/").await.unwrap().is_empty());
-    let topics = raw.backend().list("topic/").await.unwrap();
-    assert!(!topics.is_empty());
-    for topic in topics {
-        raw.backend().delete(&topic).await.unwrap();
-    }
-    assert!(raw.backend().list("topic/").await.unwrap().is_empty());
+    .expect("a store from before sealed custody must be refused");
     assert!(
-        raw.backend()
-            .get(&key("checkpoint"))
-            .await
-            .unwrap()
-            .is_none()
-    );
-    let expected = logical(raw.backend()).await;
-    drop(raw);
-    drop(store);
-    assert!(
-        KnotSyncFileStore::open_with_checkpoint_repair(
-            &path,
-            SPACE,
-            [writer()],
-            KnotSyncCipher::Personal(&vault),
-            &vault,
-        )
-        .await
-        .is_err(),
-        "missing topic indexes must not hide signed log rows during regeneration"
+        error.to_string().starts_with(&format!(
+            "{} is in an old form this build does not read",
+            path.display()
+        )),
+        "{error}"
     );
     let reopened = RedbBackend::open(&path).unwrap();
-    assert_eq!(logical(&reopened).await, expected);
+    assert_eq!(logical(&reopened).await, expected, "the store is left as it is");
 }
 
-#[path = "checkpoint_confidentiality/rotation_repair.rs"]
-mod rotation_repair;
+#[path = "checkpoint_confidentiality/rotation.rs"]
+mod rotation;

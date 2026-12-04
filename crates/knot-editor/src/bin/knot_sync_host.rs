@@ -28,7 +28,7 @@
 //! personas are told plainly rather than guessed among, and a scratch root or
 //! explicit persona still overrides, which is what the tests and receipts use.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use dramatis::view::VaultLockView;
 use ostiary::app_admission::AppId;
@@ -40,32 +40,9 @@ use knot_editor::{
 
 const PAIRING_POLL: std::time::Duration = std::time::Duration::from_secs(5);
 
-#[cfg_attr(test, derive(Debug))]
-struct Args {
-    data_root: PathBuf,
-    persona: personae::PersonaId,
-    label: String,
-    log_file: Option<PathBuf>,
-    pair: Option<String>,
-    unpair: Option<String>,
-    pairing_facts: bool,
-    /// Keep evidence in the resident's custody through its blob door instead
-    /// of a store in this process (cycle breaks P2 step 3).
-    door_custody: bool,
-    /// An old per-persona evidence store to copy into the resident's custody.
-    evidence_root: Option<PathBuf>,
-    max_artifact_bytes: u64,
-    /// Write this host's bootstrap ticket here once it listens, for a peer
-    /// that cannot discover it (tests, receipts).
-    ticket_file: Option<PathBuf>,
-    /// The route the supervised host offers Knot's projection on, through the
-    /// door's projection-provider route (cycle breaks P2 remainder, ruling 2).
-    /// `None` offers nothing. Only meaningful with `--door-custody`.
-    offer_route: Option<String>,
-}
-
-/// The route Knot's editor lane has always been served on.
-const DEFAULT_OFFER_ROUTE: &str = "knot";
+#[path = "knot_sync_host/args.rs"]
+mod args;
+use args::{Args, parse_args};
 
 fn main() {
     // Before the runtime's threads start.
@@ -322,11 +299,6 @@ async fn open_door_host(
     let store = authority.store().clone();
     let scope = BlobScope::new(store.space_id());
     let door = std::sync::Arc::new(DoorEvidence::open(custody, serving, scope).await?);
-    if let Some(root) = &args.evidence_root {
-        let source = root.display().to_string();
-        let (state, blobs) = door.migrate_legacy("legacy.knot", &source).await?;
-        tracing::info!(source = %source, ?state, blobs, "Knot's old evidence store, through the door");
-    }
     let source = authority.into_resident_source()?;
     source.grant_content_retention(KnotContentRetentionPort::open_door(
         door.clone(),
@@ -432,146 +404,6 @@ async fn until_locked() -> String {
     }
 }
 
-fn parse_args() -> Result<Args, String> {
-    parse_from(std::env::args().skip(1).collect())
-}
-
-fn parse_from(args: Vec<String>) -> Result<Args, String> {
-    // Up to two leading positionals: a data root, a persona UUID, or both in
-    // that order. A UUID cannot be mistaken for a path in practice, so one
-    // positional is read as whichever it parses as. Omitted, the family
-    // answers: the shared root, and the sole persona wallet under it.
-    let positional: Vec<&String> = args
-        .iter()
-        .take_while(|arg| !arg.starts_with("--"))
-        .collect();
-    let parse_persona = |value: &str| {
-        value
-            .parse::<uuid::Uuid>()
-            .map(personae::PersonaId::from_uuid)
-            .map_err(|error| format!("persona must be a UUID: {error}"))
-    };
-    let (data_root, persona) = match positional.as_slice() {
-        [] => (None, None),
-        [one] => match one.parse::<uuid::Uuid>() {
-            Ok(uuid) => (None, Some(personae::PersonaId::from_uuid(uuid))),
-            Err(_) => (Some(PathBuf::from(one.as_str())), None),
-        },
-        [root, persona] => (
-            Some(PathBuf::from(root.as_str())),
-            Some(parse_persona(persona)?),
-        ),
-        _ => return Err(usage()),
-    };
-    let data_root = data_root.unwrap_or_else(pandect::shared_root::shared_root);
-    let persona = match persona {
-        Some(persona) => persona,
-        // Resolving rather than guessing: personas are real cryptographic
-        // identities, and syncing the wrong one is not a recoverable oops.
-        None => {
-            let personas = sporran::wallet_store::list_personas(&data_root).map_err(|error| {
-                format!(
-                    "could not list personas under {}: {error}",
-                    data_root.display()
-                )
-            })?;
-            match personas.as_slice() {
-                [only] => *only,
-                [] => {
-                    return Err(format!(
-                        "no persona wallet exists under {} yet; pair this device first, or \
-                         name a persona explicitly\n{}",
-                        data_root.display(),
-                        usage()
-                    ));
-                }
-                several => {
-                    return Err(format!(
-                        "several personas live under {}; name one of: {}\n{}",
-                        data_root.display(),
-                        several
-                            .iter()
-                            .map(|persona| persona.as_uuid().to_string())
-                            .collect::<Vec<_>>()
-                            .join(", "),
-                        usage()
-                    ));
-                }
-            }
-        }
-    };
-    let mut argv = args.iter().skip(positional.len()).cloned();
-    let mut label = "knot".to_string();
-    let mut log_file = None;
-    let mut pair = None;
-    let mut unpair = None;
-    let mut pairing_facts = false;
-    let mut door_custody = false;
-    let mut ticket_file = None;
-    let mut evidence_root = None;
-    let mut max_artifact_bytes = 64 * 1024 * 1024u64;
-    let mut offer_route = Some(DEFAULT_OFFER_ROUTE.to_string());
-    while let Some(arg) = argv.next() {
-        match arg.as_str() {
-            "--label" => label = argv.next().ok_or("--label needs a value")?,
-            "--log-file" => {
-                log_file = Some(PathBuf::from(
-                    argv.next().ok_or("--log-file needs a value")?,
-                ))
-            }
-            "--pair-writer" => pair = Some(argv.next().ok_or("--pair-writer needs a value")?),
-            "--unpair-writer" => unpair = Some(argv.next().ok_or("--unpair-writer needs a value")?),
-            "--pairing-facts" => pairing_facts = true,
-            "--door-custody" => door_custody = true,
-            "--offer-route" => offer_route = Some(argv.next().ok_or("--offer-route needs a value")?),
-            "--no-offer" => offer_route = None,
-            "--ticket-file" => {
-                ticket_file = Some(PathBuf::from(
-                    argv.next().ok_or("--ticket-file needs a value")?,
-                ))
-            }
-            "--evidence-root" => {
-                evidence_root = Some(PathBuf::from(
-                    argv.next().ok_or("--evidence-root needs a value")?,
-                ))
-            }
-            "--max-artifact-bytes" => {
-                max_artifact_bytes = argv
-                    .next()
-                    .ok_or("--max-artifact-bytes needs a value")?
-                    .parse()
-                    .map_err(|error| format!("--max-artifact-bytes: {error}"))?
-            }
-            other => return Err(format!("unknown argument: {other}")),
-        }
-    }
-    Ok(Args {
-        data_root,
-        persona,
-        label,
-        log_file,
-        pair,
-        unpair,
-        pairing_facts,
-        door_custody,
-        evidence_root,
-        max_artifact_bytes,
-        ticket_file,
-        offer_route,
-    })
-}
-
-fn usage() -> String {
-    "usage: knot_sync_host [<data-root>] [<persona-uuid>] [--label <name>] \
-     [--log-file <path>] [--door-custody [--evidence-root <path>] \
-     [--max-artifact-bytes <n>] [--offer-route <route> | --no-offer]] \
-     [--ticket-file <path>]\n\
-     omitted, the family answers: the shared root (MERE_ROOT or the platform \
-     data dir), and the sole persona wallet under it\n\
-     pair and exit: --pair-writer <64-hex> | --unpair-writer <64-hex>\n\
-     what the others need: --pairing-facts"
-        .to_string()
-}
 
 fn init_logging(path: Option<&Path>) -> Result<(), std::io::Error> {
     match path {
@@ -595,6 +427,3 @@ fn init_logging(path: Option<&Path>) -> Result<(), std::io::Error> {
     }
     Ok(())
 }
-
-#[cfg(test)]
-mod tests;

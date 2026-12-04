@@ -1,10 +1,10 @@
 // Copyright 2026 Mark Alan Boykin
 // SPDX-License-Identifier: MPL-2.0
 
-//! Authorized regeneration before a file store is exposed to other handles.
+//! Authenticated opening before a file store is exposed to other handles.
 use super::*;
+use crate::generic::existing_store::{self, StoreForm, StoreScope};
 use crate::generic::{SyncError, storage};
-use crate::generic::migration::{self as checkpoint_migration, MigrationDecision, MigrationScope};
 
 fn checkpoint_digest(value: &KnotProjectionCheckpoint) -> Result<[u8; 32], KnotSyncError> {
     let bytes = Zeroizing::new(
@@ -13,12 +13,26 @@ fn checkpoint_digest(value: &KnotProjectionCheckpoint) -> Result<[u8; 32], KnotS
     Ok(*blake3::hash(&bytes).as_bytes())
 }
 
+/// Whether a protected record opens under local custody. Plaintext is the
+/// form written before sealed local custody.
+fn sealed(
+    replica: &KnotSyncStore<MemoryBackend>,
+    storage_vault: &dyn SyncSealer,
+    kind: RecordKind,
+    bytes: &[u8],
+) -> Result<Option<Zeroizing<Vec<u8>>>, KnotSyncError> {
+    match replica.open_local(storage_vault, kind, bytes) {
+        Ok(value) => Ok(Some(value)),
+        Err(SyncError::CheckpointMigrationRequired) => Ok(None),
+        Err(error) => Err(error.into()),
+    }
+}
+
 impl KnotSyncStore<RedbBackend> {
-    /// Open local state under explicitly released custody. Legacy files are
-    /// rebuilt from authenticated retained history into a verified fresh file.
-    /// No store handle may already be alive. A prior checkpoint can advance;
-    /// its old/new canonical identities are returned, never inferred from the
-    /// randomized storage bytes. Missing history/epochs require recovery.
+    /// Open local state under explicitly released custody. A missing store is
+    /// created with its first sealed checkpoint; an existing one must carry the
+    /// sealed marker, checkpoint and keyring, or it is refused by name and left
+    /// as it is. No store handle may already be alive.
     pub async fn open_with_checkpoint_repair_validated(
         path: impl AsRef<Path>,
         space_id: [u8; 32],
@@ -48,10 +62,8 @@ impl KnotSyncStore<RedbBackend> {
                 return Ok((
                     store,
                     KnotCheckpointRepairReceipt {
-                        rewritten: false,
                         previous_checkpoint: None,
                         checkpoint: Some(checkpoint_digest(&checkpoint)?),
-                        preserved_keys: 0,
                     },
                 ));
             },
@@ -61,7 +73,7 @@ impl KnotSyncStore<RedbBackend> {
         let checkpoint_slot = checkpoint_key(space_id);
         let keyring_slot = communal_keyring_key(space_id);
         let marker_slot = storage::marker_key::<KnotDomain>(space_id);
-        let scope = MigrationScope {
+        let scope = StoreScope {
             managed_prefixes: vec![
                 "knot-sync/checkpoint/".into(),
                 "knot-sync/commons-keyring/".into(),
@@ -74,127 +86,70 @@ impl KnotSyncStore<RedbBackend> {
             ]),
         };
         let observed = Arc::new(std::sync::Mutex::new(None));
-        let observed_prepare = observed.clone();
-        let prepare_writers = writers.clone();
-        let prepare_domain = KnotDomain::new(recipes.clone());
-        let closed = checkpoint_migration::open_or_rewrite(path, &scope, |entries| async move {
-            let prepare = async {
-                let memory = MemoryBackend::new();
-                // Never copy a legacy projection/keyring into another disk
-                // backend, even briefly. Replay only the opaque source records.
-                let writes: Vec<_> = entries.iter().filter(|(key, _)|
-                    *key != &checkpoint_slot && *key != &keyring_slot && *key != &marker_slot)
-                    .map(|(key, value)| WriteOp::Put { key: key.clone(), value: value.clone() }).collect();
-                memory.apply(&writes).await?;
+        let observed_check = observed.clone();
+        let check_writers = writers.clone();
+        let check_domain = KnotDomain::new(recipes.clone());
+        let backend = existing_store::open_existing(path, &scope, |entries| async move {
+            let check = async {
                 let replica = KnotSyncStore::from_backend(
-                    memory,
+                    MemoryBackend::new(),
                     space_id,
-                    prepare_writers,
+                    check_writers,
                     profile,
-                    prepare_domain,
+                    check_domain,
                     true,
                 );
-                let mut current = false;
-                if let Some(bytes) = entries.get(&marker_slot) {
-                    let marker = replica.open_local(storage_vault, RecordKind::StorageMarker, bytes)?;
-                    if marker.as_slice() != KnotDomain::VOCABULARY.storage_marker {
-                        return Err(KnotSyncError::CheckpointStorage("invalid clean storage marker".into()));
-                    }
-                    current = true;
+                let Some(bytes) = entries.get(&marker_slot) else {
+                    return Ok(StoreForm::Old);
+                };
+                let Some(marker) = sealed(&replica, storage_vault, RecordKind::StorageMarker, bytes)?
+                else {
+                    return Ok(StoreForm::Old);
+                };
+                if marker.as_slice() != KnotDomain::VOCABULARY.storage_marker {
+                    return Err(KnotSyncError::CheckpointStorage("invalid clean storage marker".into()));
                 }
-                let old = if let Some(bytes) = entries.get(&checkpoint_slot) {
-                    let plaintext = match replica.open_local(storage_vault, RecordKind::Checkpoint, bytes) {
-                        Ok(value) => value,
-                        Err(SyncError::CheckpointMigrationRequired) => {
-                            current = false; Zeroizing::new(bytes.clone())
-                        },
-                        Err(error) => return Err(error.into()),
+                let mut previous = None;
+                if let Some(bytes) = entries.get(&checkpoint_slot) {
+                    let Some(plaintext) = sealed(&replica, storage_vault, RecordKind::Checkpoint, bytes)?
+                    else {
+                        return Ok(StoreForm::Old);
                     };
                     let value: KnotProjectionCheckpoint = serde_json::from_slice(&plaintext)
-                        .map_err(|_| KnotSyncError::CheckpointStorage("invalid legacy checkpoint; original retained for recovery".into()))?;
-                    if value.version != 1 || value.space_id != space_id {
-                        return Err(KnotSyncError::CheckpointStorage("legacy checkpoint version or space mismatch".into()));
-                    }
-                    Some(value)
-                } else { None };
-                let previous = old.as_ref().map(checkpoint_digest).transpose()?;
-                let mut existing_keyring = None;
+                        .map_err(|error| KnotSyncError::CheckpointStorage(error.to_string()))?;
+                    previous = Some(checkpoint_digest(&value)?);
+                }
                 if let Some(bytes) = entries.get(&keyring_slot) {
-                    if profile != KnotEncryptionProfile::CommonsDataV1 { return Err(KnotSyncError::WrongEncryptionProfile); }
-                    let plaintext = match replica.open_local(storage_vault, RecordKind::CommunalKeyring, bytes) {
-                        Ok(value) => value,
-                        Err(SyncError::CheckpointMigrationRequired) => {
-                            current = false; Zeroizing::new(bytes.clone())
-                        },
-                        Err(error) => return Err(error.into()),
-                    };
-                    existing_keyring = Some(DataKeyring::from_bytes(&plaintext)?);
-                }
-                if current {
-                    *observed_prepare.lock().unwrap() = Some((previous, previous));
-                    return Ok(MigrationDecision::Current);
-                }
-                if let Some(legacy_keys) = existing_keyring {
-                    let KnotSyncCipher::CommonsData(keys) = cipher else { return Err(KnotSyncError::WrongEncryptionProfile); };
-                    if !storage::keyrings_match(keys, &legacy_keys)? {
-                        return Err(KnotSyncError::CheckpointStorage(
-                            "legacy group keyring differs from independently authorized keys; recover/reconcile through the membership owner".into()));
+                    if profile != KnotEncryptionProfile::CommonsDataV1 {
+                        return Err(KnotSyncError::WrongEncryptionProfile);
+                    }
+                    if sealed(&replica, storage_vault, RecordKind::CommunalKeyring, bytes)?.is_none() {
+                        return Ok(StoreForm::Old);
                     }
                 }
-                let records = replica.load_operations().await?;
-                if let Some(old) = &old {
-                    for head in &old.heads {
-                        if !records.iter().any(|record| record.log_id == head.log_id
-                            && record.operation.header.seq_num == head.seq_num
-                            && record.operation.header.verifying_key.as_bytes() == &head.author
-                            && record.operation.hash.as_bytes() == &head.operation) {
-                            return Err(KnotSyncError::CheckpointStorage("legacy checkpoint head is absent from retained signed history; recover history before repair".into()));
-                        }
-                    }
-                    if records.is_empty() && (!old.heads.is_empty() || !old.document_digests.is_empty()
-                        || !old.conflict_ids.is_empty() || !old.pending.is_empty()
-                        || old.snapshot.as_ref().is_some_and(|snapshot| snapshot != &KnotCheckpointSnapshot::default())) {
-                        return Err(KnotSyncError::CheckpointStorage("legacy material has no retained signed history; recovery required".into()));
-                    }
-                }
-                let rebuilt = replica.build_checkpoint_with_cipher(cipher).await?;
-                if !rebuilt.pending.is_empty() {
-                    return Err(KnotSyncError::CheckpointStorage("retained history is causally incomplete; recover missing operations before repair".into()));
-                }
-                let next = checkpoint_digest(&rebuilt)?;
-                let plaintext = Zeroizing::new(serde_json::to_vec(&rebuilt)
-                    .map_err(|error| KnotSyncError::Payload(error.to_string()))?);
-                let mut replacements = BTreeMap::from([
-                    (checkpoint_slot, Some(replica.seal_local(storage_vault, RecordKind::Checkpoint, &plaintext)?)),
-                    (marker_slot, Some(replica.seal_local(storage_vault, RecordKind::StorageMarker, KnotDomain::VOCABULARY.storage_marker)?)),
-                    (keyring_slot.clone(), None),
-                ]);
-                if let KnotSyncCipher::CommonsData(keys) = cipher {
-                    let plaintext = Zeroizing::new(keys.to_bytes()?);
-                    replacements.insert(keyring_slot, Some(replica.seal_local(storage_vault, RecordKind::CommunalKeyring, &plaintext)?));
-                }
-                *observed_prepare.lock().unwrap() = Some((previous, Some(next)));
-                Ok(MigrationDecision::Rewrite { replacements })
-            }.await;
-            prepare.map_err(|error: KnotSyncError| error.to_string())
-        }).await.map_err(|error| {
-            if error.replacement_committed() { KnotSyncError::CheckpointReplacementDurability(error.to_string()) }
-            else { KnotSyncError::CheckpointStorage(error.to_string()) }
+                *observed_check.lock().unwrap() = Some(previous);
+                Ok(StoreForm::Current)
+            }
+            .await;
+            check.map_err(|error: KnotSyncError| error.to_string())
+        })
+        .await
+        .map_err(|error| match error {
+            existing_store::OpenError::OldForm(_) => KnotSyncError::OldStorage(error.to_string()),
+            error => KnotSyncError::CheckpointStorage(error.to_string()),
         })?;
-        let (previous_checkpoint, checkpoint) = observed
+        let previous_checkpoint = observed
             .lock()
             .unwrap()
             .take()
-            .ok_or_else(|| KnotSyncError::CheckpointStorage("repair receipt missing".into()))?;
+            .ok_or_else(|| KnotSyncError::CheckpointStorage("open receipt missing".into()))?;
         let receipt = KnotCheckpointRepairReceipt {
-            rewritten: closed.receipt.rewritten,
             previous_checkpoint,
-            checkpoint,
-            preserved_keys: closed.receipt.preserved_key_count,
+            checkpoint: previous_checkpoint,
         };
         Ok((
             Self::from_backend(
-                closed.backend,
+                backend,
                 space_id,
                 writers,
                 profile,

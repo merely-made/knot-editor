@@ -99,10 +99,13 @@ mod tests {
         }
         assert_eq!(declaration.custody.epoch.len(), PersonalVaultKeys::requests().len());
         assert!(
-            !declaration.custody.epoch.iter().any(|used| used.context == crate::SIGNING_KEY_CONTEXT
-                && !used.device_bound
-                && used.secret),
-            "only the legacy writer's public key is declared"
+            declaration
+                .custody
+                .epoch
+                .iter()
+                .filter(|used| used.context == crate::SIGNING_KEY_CONTEXT)
+                .all(|used| used.device_bound && used.secret),
+            "the writer is declared only device-bound"
         );
         assert!(declaration.declares_route(&AppRouteId::new("mere/notes").unwrap()));
         assert!(!declaration.declares_route(&AppRouteId::new("reservoir").unwrap()));

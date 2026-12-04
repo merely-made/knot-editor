@@ -93,6 +93,13 @@ impl DesktopPreferences {
         };
         let mut preferences: Self =
             serde_json::from_str(&text).map_err(|error| format!("{}: {error}", path.display()))?;
+        if preferences.appearance.other.contains_key("wide") {
+            return Err(format!(
+                "{} is in an old form this build does not read (the wide appearance key, before \
+                 measure); it is left as it is",
+                path.display()
+            ));
+        }
         let appearance = &mut preferences.appearance.known;
         preferences.recovery_days = preferences.recovery_days.clamp(1, 90);
         preferences.collapse.normalize();

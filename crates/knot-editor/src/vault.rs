@@ -18,7 +18,7 @@ use knot_sync::{SyncSealer, VaultDocument};
 
 use crate::embedding::KnotIndexIdentity;
 
-const INDEX_PATH: &str = "knot/documents.json";
+pub(crate) const INDEX_PATH: &str = "knot/documents.json";
 pub(crate) const SEARCH_INDEX_PATH: &str = "knot/search-index.json";
 const DERIVED_CACHE_PATH_CONTEXT: &str = "mere.knot.derived-cache-path.v1";
 const DERIVED_CACHE_VERSION: u64 = 1;

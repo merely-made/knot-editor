@@ -23,10 +23,10 @@
 //! ```
 //!
 //! Both positionals are optional. Omitted, the family answers: the shared
-//! root ([`pandect::shared_root`]), and the sole persona wallet under
-//! it — the ordinary machine runs `knot_sync_host` bare. Zero or several
-//! personas are told plainly rather than guessed among, and a scratch root or
-//! explicit persona still overrides, which is what the tests and receipts use.
+//! root ([`pandect::shared_root`]), and the persona of the profile djinn has
+//! open, so the ordinary machine runs `knot_sync_host` bare. A locked or
+//! absent djinn is told plainly rather than guessed around, and a scratch root
+//! or explicit persona still overrides, which is what the tests and receipts use.
 
 use std::path::Path;
 
@@ -42,7 +42,7 @@ const PAIRING_POLL: std::time::Duration = std::time::Duration::from_secs(5);
 
 #[path = "knot_sync_host/args.rs"]
 mod args;
-use args::{Args, parse_args};
+use args::Args;
 
 fn main() {
     // Before the runtime's threads start.
@@ -55,7 +55,12 @@ fn main() {
 }
 
 async fn host() {
-    let args = match parse_args() {
+    let argv: Vec<String> = std::env::args().skip(1).collect();
+    let open_profile = match args::names_no_persona(&argv) {
+        true => Some(open_profile_persona().await),
+        false => None,
+    };
+    let args = match args::parse_from(argv, open_profile) {
         Ok(args) => args,
         Err(message) => {
             eprintln!("{message}");
@@ -381,6 +386,26 @@ async fn offer_projection_until_ended(
         Ok(()) => "the provider session closed".into(),
         Err(error) => error.to_string(),
     }
+}
+
+/// The persona of the profile djinn has open: its UUID follows from the
+/// profile's master key (persona document D23, D32). No wallet file is read.
+async fn open_profile_persona() -> Result<personae::PersonaId, String> {
+    let ask = async {
+        let mut client = CustodyClient::open_declared(
+            AppId::new(knot_editor::KNOT_APP_ID),
+            knot_editor::declaration::app_declaration(),
+        )
+        .await?;
+        client.status().await
+    };
+    let status = ask
+        .await
+        .map_err(|error| format!("djinn did not say which persona is open: {error}"))?;
+    status
+        .persona_public_key
+        .map(|master| personae::PersonaId::for_master(&master))
+        .ok_or_else(|| "djinn's vault is locked, so the open persona is not known".into())
 }
 
 /// Answers once djinn locks, or once it can no longer be asked.

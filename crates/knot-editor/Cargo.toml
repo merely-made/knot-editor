@@ -155,7 +155,6 @@ similar = ">=3.2.1"
 script-didge.workspace = true
 servitor.workspace = true
 pandect.workspace = true
-sporran.workspace = true
 esp.workspace = true
 # Stickleback supplies local storage and admission. `peers` adds murm-sync;
 # the store, validation and merge APIs stay available offline.

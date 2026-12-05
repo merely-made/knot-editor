@@ -33,15 +33,26 @@ pub(crate) struct Args {
 /// The route Knot's editor lane has always been served on.
 const DEFAULT_OFFER_ROUTE: &str = "knot";
 
-pub(crate) fn parse_args() -> Result<Args, String> {
-    parse_from(std::env::args().skip(1).collect())
+/// Whether `args` names no persona, so custody's open profile answers.
+pub(crate) fn names_no_persona(args: &[String]) -> bool {
+    let mut positional = args.iter().take_while(|arg| !arg.starts_with("--"));
+    match (positional.next(), positional.next()) {
+        (None, _) => true,
+        (Some(one), None) => one.parse::<uuid::Uuid>().is_err(),
+        _ => false,
+    }
 }
 
-fn parse_from(args: Vec<String>) -> Result<Args, String> {
+/// `open_profile` is the persona of the profile custody has open, asked for
+/// only when [`names_no_persona`].
+pub(crate) fn parse_from(
+    args: Vec<String>,
+    open_profile: Option<Result<personae::PersonaId, String>>,
+) -> Result<Args, String> {
     // Up to two leading positionals: a data root, a persona UUID, or both in
     // that order. A UUID cannot be mistaken for a path in practice, so one
     // positional is read as whichever it parses as. Omitted, the family
-    // answers: the shared root, and the sole persona wallet under it.
+    // answers: the shared root, and the persona of custody's open profile.
     let positional: Vec<&String> = args
         .iter()
         .take_while(|arg| !arg.starts_with("--"))
@@ -67,39 +78,11 @@ fn parse_from(args: Vec<String>) -> Result<Args, String> {
     let data_root = data_root.unwrap_or_else(pandect::shared_root::shared_root);
     let persona = match persona {
         Some(persona) => persona,
-        // Resolving rather than guessing: personas are real cryptographic
-        // identities, and syncing the wrong one is not a recoverable oops.
-        None => {
-            let personas = sporran::wallet_store::list_personas(&data_root).map_err(|error| {
-                format!(
-                    "could not list personas under {}: {error}",
-                    data_root.display()
-                )
-            })?;
-            match personas.as_slice() {
-                [only] => *only,
-                [] => {
-                    return Err(format!(
-                        "no persona wallet exists under {} yet; pair this device first, or \
-                         name a persona explicitly\n{}",
-                        data_root.display(),
-                        usage()
-                    ));
-                }
-                several => {
-                    return Err(format!(
-                        "several personas live under {}; name one of: {}\n{}",
-                        data_root.display(),
-                        several
-                            .iter()
-                            .map(|persona| persona.as_uuid().to_string())
-                            .collect::<Vec<_>>()
-                            .join(", "),
-                        usage()
-                    ));
-                }
-            }
-        }
+        // Custody answers, never a guess among wallet files: a persona is
+        // its profile's master key (persona document D23, D32).
+        None => open_profile
+            .unwrap_or_else(|| Err("no persona is named".into()))
+            .map_err(|error| format!("{error}\n{}", usage()))?,
     };
     let mut argv = args.iter().skip(positional.len()).cloned();
     let mut label = "knot".to_string();
@@ -169,7 +152,7 @@ pub(crate) fn usage() -> String {
      [--max-artifact-bytes <n>] [--offer-route <route> | --no-offer]] \
      [--ticket-file <path>]\n\
      omitted, the family answers: the shared root (MERE_ROOT or the platform \
-     data dir), and the sole persona wallet under it\n\
+     data dir), and the persona of the profile djinn has open\n\
      pair and exit: --pair-writer <64-hex> | --unpair-writer <64-hex>\n\
      what the others need: --pairing-facts"
         .to_string()
@@ -177,9 +160,6 @@ pub(crate) fn usage() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use sporran::wallet_store::{
-        KeyEpochId, PersonaChainRoot, PersonaWalletManifest, save_persona_wallet,
-    };
 
     fn scratch(tag: &str) -> PathBuf {
         let dir =
@@ -189,31 +169,19 @@ mod tests {
         dir
     }
 
-    fn seed_wallet(root: &std::path::Path, uuid: u128) -> personae::PersonaId {
-        let persona = personae::PersonaId::from_uuid(uuid::Uuid::from_u128(uuid));
-        save_persona_wallet(
-            root,
-            &PersonaWalletManifest::new(
-                persona,
-                PersonaChainRoot([7u8; 32]),
-                KeyEpochId(uuid::Uuid::from_u128(0x9999)),
-            ),
-        )
-        .unwrap();
-        persona
-    }
-
     fn args(parts: &[&str]) -> Vec<String> {
         parts.iter().map(|part| part.to_string()).collect()
     }
 
     #[test]
-    fn a_root_alone_resolves_its_sole_persona() {
+    fn a_root_alone_takes_custodys_open_persona() {
         // The ordinary machine: nobody should have to hand-copy a UUID to
-        // sync the only persona they have.
+        // sync the persona they have open.
         let root = scratch("sole");
-        let persona = seed_wallet(&root, 0x42);
-        let parsed = parse_from(args(&[root.to_str().unwrap(), "--label", "study"])).unwrap();
+        let persona = personae::PersonaId::for_master(&[7u8; 32]);
+        let named = args(&[root.to_str().unwrap(), "--label", "study"]);
+        assert!(names_no_persona(&named));
+        let parsed = parse_from(named, Some(Ok(persona))).unwrap();
         assert_eq!(parsed.persona, persona);
         assert_eq!(parsed.data_root, root);
         assert_eq!(parsed.label, "study", "flags still parse after resolution");
@@ -222,7 +190,9 @@ mod tests {
 
     #[test]
     fn a_lone_uuid_reads_as_a_persona_not_a_path() {
-        let parsed = parse_from(args(&["00000000-0000-0000-0000-000000000042"])).unwrap();
+        let named = args(&["00000000-0000-0000-0000-000000000042"]);
+        assert!(!names_no_persona(&named), "custody is not asked");
+        let parsed = parse_from(named, None).unwrap();
         assert_eq!(
             parsed.persona,
             personae::PersonaId::from_uuid(uuid::Uuid::from_u128(0x42))
@@ -235,7 +205,7 @@ mod tests {
         let parsed = parse_from(args(&[
             root.to_str().unwrap(),
             "00000000-0000-0000-0000-000000000011",
-        ]))
+        ]), None)
         .unwrap();
         assert_eq!(parsed.data_root, root);
         assert_eq!(
@@ -246,22 +216,13 @@ mod tests {
     }
 
     #[test]
-    fn zero_and_several_personas_are_told_not_guessed() {
-        let empty = scratch("zero");
-        let error = parse_from(args(&[empty.to_str().unwrap()])).unwrap_err();
-        assert!(error.contains("no persona wallet exists"), "{error}");
-
-        let crowded = scratch("several");
-        let a = seed_wallet(&crowded, 0x21);
-        let b = seed_wallet(&crowded, 0x22);
-        let error = parse_from(args(&[crowded.to_str().unwrap()])).unwrap_err();
-        assert!(error.contains(&a.as_uuid().to_string()), "{error}");
-        assert!(
-            error.contains(&b.as_uuid().to_string()),
-            "names what exists so the fix is a copy, not a hunt: {error}"
-        );
-        let _ = std::fs::remove_dir_all(&empty);
-        let _ = std::fs::remove_dir_all(&crowded);
+    fn an_unanswered_persona_is_told_not_guessed() {
+        let root = scratch("locked");
+        let locked = Some(Err("djinn's vault is locked".to_string()));
+        let error = parse_from(args(&[root.to_str().unwrap()]), locked).unwrap_err();
+        assert!(error.contains("djinn's vault is locked"), "{error}");
+        assert!(error.contains("usage:"), "says how to name one: {error}");
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]
@@ -271,7 +232,7 @@ mod tests {
             "--door-custody",
             "--evidence-root",
             "old-evidence",
-        ]))
+        ]), None)
         .unwrap_err();
         assert!(
             error.starts_with("old-evidence is in an old form this build does not read"),

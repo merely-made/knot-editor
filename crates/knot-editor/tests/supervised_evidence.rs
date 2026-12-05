@@ -47,8 +47,15 @@ use transport::{BlobLease, BlobScope};
 
 const DEVICE: &str = "supervised-evidence";
 
+/// The fixture profile's master; its persona follows from it (persona document D23).
+const MASTER: [u8; 32] = [0x5e; 32];
+
+fn chain_root() -> personae::carry::PersonaChainRoot {
+    personae::carry::PersonaChainRoot(Ed25519Keypair::from_seed(MASTER).public_key().to_bytes())
+}
+
 fn persona() -> PersonaId {
-    PersonaId::from_uuid(uuid::Uuid::from_u128(0x6b6e_6f74_2026_1108))
+    chain_root().persona_id()
 }
 
 /// What the owner granted Knot at the resident: custody for its declared
@@ -66,17 +73,18 @@ fn owner_grant() -> Vec<AppGrant> {
     .unwrap()
 }
 
-fn resident_host() -> Arc<PersonaeHost<InMemoryStorage>> {
+/// The host over the fixture profile, holding the wallet at `wallet` when given.
+fn resident_host(wallet: Option<&std::path::Path>) -> Arc<PersonaeHost<InMemoryStorage>> {
     let profile = Profile::new(
         ProfileId("default".into()),
         "Default",
-        Ed25519Keypair::from_seed([0x5e; 32]),
+        Ed25519Keypair::from_seed(MASTER),
     );
     let storage = InMemoryStorage::new();
     storage.save_profile(&profile).unwrap();
     Arc::new(PersonaeHost::new(
         IdentityVault::with_profile(storage, profile),
-        None,
+        wallet.map(std::path::Path::to_path_buf),
         VaultProtectionView::Ephemeral,
     ))
 }
@@ -131,7 +139,6 @@ fn the_declaration_asks_for_what_the_owner_granted() {
         [
             ("mere.knot.persona-vault.root.v1".to_string(), false, false),
             ("mere.knot.persona-vault.writer.v1".to_string(), true, false),
-            ("mere.knot.persona-vault.writer.v1".to_string(), false, true),
         ]
     );
 }
@@ -144,7 +151,7 @@ async fn a_peer_fetches_evidence_from_the_supervised_child_and_revocation_cuts_i
     // The wallet is opened in this process only: the supervised child gets its
     // keys through the door, so an in-memory store serves (custody D5).
     castellan::custody::os_kek::install_memory_os_kek(&data_root);
-    castellan::custody::wallet::ensure_wallet_state(&data_root, persona(), DEVICE).unwrap();
+    castellan::custody::wallet::ensure_wallet_state(&data_root, chain_root(), DEVICE).unwrap();
 
     // Keys as the resident's custody releases them, the same derivation the
     // child asks for through the door.
@@ -218,11 +225,8 @@ async fn a_peer_fetches_evidence_from_the_supervised_child_and_revocation_cuts_i
         &grants,
         mere_resident::applications::validated(owner_grant()).unwrap(),
     );
-    let endpoint = std::env::temp_dir()
-        .join(format!("knot-supervised-{}.sock", uuid::Uuid::new_v4()))
-        .display()
-        .to_string();
-    let keeper = Arc::new(Keeper::new(resident_host()).with_wallet_root(Some(data_root.clone())));
+    let endpoint = door_endpoint("knot-supervised");
+    let keeper = Arc::new(Keeper::new(resident_host(Some(&data_root))));
     let serving = endpoint.clone();
     let server = tokio::spawn(async move {
         let _ = serve_app_broker(&serving, keeper, grants, 60_000, None, AppEndpointCatalog::new(catalog)).await;
@@ -311,6 +315,16 @@ async fn a_peer_fetches_evidence_from_the_supervised_child_and_revocation_cuts_i
     drop(custody);
 }
 
+/// Where the test's door listens: a named pipe on Windows, a socket path
+/// elsewhere.
+fn door_endpoint(name: &str) -> String {
+    let unique = format!("{name}-{}", uuid::Uuid::new_v4());
+    #[cfg(windows)]
+    return format!(r"\\.\pipe\{unique}");
+    #[cfg(not(windows))]
+    return std::env::temp_dir().join(format!("{unique}.sock")).display().to_string();
+}
+
 async fn wait_for(mut ready: impl FnMut() -> bool, message: &str) {
     tokio::time::timeout(Duration::from_secs(60), async {
         while !ready() {
@@ -366,11 +380,8 @@ async fn the_door_backed_retention_port_retains_into_the_residents_custody() {
         &grants,
         mere_resident::applications::validated(owner_grant()).unwrap(),
     );
-    let endpoint = std::env::temp_dir()
-        .join(format!("knot-retention-{}.sock", uuid::Uuid::new_v4()))
-        .display()
-        .to_string();
-    let keeper = Arc::new(Keeper::new(resident_host()));
+    let endpoint = door_endpoint("knot-retention");
+    let keeper = Arc::new(Keeper::new(resident_host(None)));
     let serving = endpoint.clone();
     let server = tokio::spawn(async move {
         let _ = serve_app_broker(&serving, keeper, grants, 60_000, None, AppEndpointCatalog::new(catalog)).await;

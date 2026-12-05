@@ -54,8 +54,15 @@ const CHILD_BODY: &str = "# Saved through the supervised child's route a65bb21d\
 const VIEWER: &str = "turnstone";
 const ROUTE: &str = "knot";
 
+/// The fixture profile's master; its persona follows from it (persona document D23).
+const MASTER: [u8; 32] = [0x5e; 32];
+
+fn chain_root() -> personae::carry::PersonaChainRoot {
+    personae::carry::PersonaChainRoot(Ed25519Keypair::from_seed(MASTER).public_key().to_bytes())
+}
+
 fn persona() -> PersonaId {
-    PersonaId::from_uuid(uuid::Uuid::from_u128(0xc022_2026_1022))
+    chain_root().persona_id()
 }
 
 /// What the owner granted: Knot its custody, blob custody and the provider
@@ -76,17 +83,18 @@ fn owner_grant() -> Vec<AppGrant> {
     .unwrap()
 }
 
-fn resident_host() -> Arc<PersonaeHost<InMemoryStorage>> {
+/// The host over the fixture profile, holding the wallet at `wallet` when given.
+fn resident_host(wallet: Option<&std::path::Path>) -> Arc<PersonaeHost<InMemoryStorage>> {
     let profile = Profile::new(
         ProfileId("default".into()),
         "Default",
-        Ed25519Keypair::from_seed([0x5e; 32]),
+        Ed25519Keypair::from_seed(MASTER),
     );
     let storage = InMemoryStorage::new();
     storage.save_profile(&profile).unwrap();
     Arc::new(PersonaeHost::new(
         IdentityVault::with_profile(storage, profile),
-        None,
+        wallet.map(std::path::Path::to_path_buf),
         VaultProtectionView::Ephemeral,
     ))
 }
@@ -241,7 +249,7 @@ async fn the_supervised_child_serves_the_route() {
     // The wallet is opened in this process only: the supervised child gets its
     // keys through the door, so an in-memory store serves (custody D5).
     castellan::custody::os_kek::install_memory_os_kek(&data_root);
-    castellan::custody::wallet::ensure_wallet_state(&data_root, persona(), DEVICE).unwrap();
+    castellan::custody::wallet::ensure_wallet_state(&data_root, chain_root(), DEVICE).unwrap();
     // The child refuses to start without a sync section; nobody is paired.
     KnotSettings { sync: Some(KnotSyncSettings::default()) }
         .save(&knot_settings_path(&data_root, persona()))
@@ -304,7 +312,7 @@ async fn the_supervised_child_serves_the_route() {
         .join(format!("knot-route-{}.sock", uuid::Uuid::new_v4()))
         .display()
         .to_string();
-    let keeper = Arc::new(Keeper::new(resident_host()).with_wallet_root(Some(data_root.clone())));
+    let keeper = Arc::new(Keeper::new(resident_host(Some(&data_root))));
     let serving = endpoint.clone();
     let serving_catalog = catalog.clone();
     let server = tokio::spawn(async move {

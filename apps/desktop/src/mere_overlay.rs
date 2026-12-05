@@ -24,6 +24,7 @@ pub(crate) enum OverlayUpdate {
 
 /// The UI side of the overmap worker.
 pub(crate) struct OverlayLink {
+    pub(crate) domain: String,
     requests: Sender<MereViewRequest>,
     updates: Receiver<OverlayUpdate>,
     outstanding: usize,
@@ -43,6 +44,7 @@ impl OverlayLink {
     ) -> Self {
         let (requests, request_receiver) = mpsc::channel::<MereViewRequest>();
         let (update_sender, updates) = mpsc::channel();
+        let linked_domain = domain.clone();
         let spawned = std::thread::Builder::new()
             .name("knot-mere-overlay".into())
             .spawn(move || {
@@ -106,6 +108,7 @@ impl OverlayLink {
             });
         let outstanding = usize::from(spawned.is_ok());
         let link = Self {
+            domain: linked_domain,
             requests,
             updates,
             outstanding,

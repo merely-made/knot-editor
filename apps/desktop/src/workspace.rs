@@ -5724,10 +5724,28 @@ fn client_titlebar(state: &DesktopState) -> DesktopView {
         )
         .attr("class", "knot-titlebar-actions"),
     );
-    product_titlebar(state, Box::new(span(title).attr("class", "knot-client-titlebar-title").attr("aria-label", "Document title")), actions)
+    product_titlebar(
+        state,
+        Box::new(span(title).attr("class", "knot-client-titlebar-title").attr("aria-label", "Document title")),
+        actions,
+        |state| {
+            let tile = state.context_active_tile.or_else(|| {
+                state.docs.graph().filter(|_| state.docs.focused().is_none())
+            })?;
+            match state.docs.role(tile) {
+                Some(TileRole::Graph) => state.graph.mere_focus(),
+                _ => None,
+            }
+        },
+    )
 }
 
-pub(crate) fn product_titlebar(state: &DesktopState, title: DesktopView, actions: DesktopView) -> DesktopView {
+pub(crate) fn product_titlebar(
+    state: &DesktopState,
+    title: DesktopView,
+    actions: DesktopView,
+    focus: fn(&DesktopState) -> Option<cambium::MereFocus>,
+) -> DesktopView {
     let captions = cambium_genet_winit_host::caption_controls_for_frame(
         &state.window,
         &crate::theme_session::caption_labels(),
@@ -5744,7 +5762,10 @@ pub(crate) fn product_titlebar(state: &DesktopState, title: DesktopView, actions
             cambium::title_bar(
                 mark,
                 title,
-                actions,
+                Box::new(el("div", (
+                    cambium_genet_winit_host::mere_button(focus),
+                    actions,
+                )).attr("class", "knot-titlebar-actions")),
                 captions,
             ),
         )

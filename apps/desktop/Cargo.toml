@@ -42,7 +42,7 @@ tabard-workshop.workspace = true
 cambium-rootstock.workspace = true
 directories = "6"
 cambium-desktop.workspace = true
-mere-view.workspace = true
+mere-view = { workspace = true, features = ["front-canvas"] }
 sprigging.workspace = true
 workbench.workspace = true
 platen.workspace = true

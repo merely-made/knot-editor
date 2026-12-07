@@ -28,7 +28,7 @@ use transport::memory::MemoryTransport;
 use transport::noise::{secure_initiator_with_facts, secure_responder_with_facts};
 use transport::{
     AcceptedSession, Alpn, IngressContext, IngressInterfaceId, IrohTransport, OutboundSession,
-    PeerID, Transport, TransportError,
+    PeerID, Transport, TransportError, TransportKind,
 };
 
 const NETWORK: NetworkId = NetworkId([0xa1; 32]);
@@ -153,6 +153,10 @@ impl Transport for LinkCarrier {
             protocol: alpn,
             authenticated_initiator: None,
             shared_link: Some(self.link),
+            context: IngressContext {
+                link: Some(self.link),
+                ..IngressContext::bare(TransportKind::Reticulum)
+            },
         })
     }
 

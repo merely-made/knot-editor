@@ -26,10 +26,9 @@ use personae::{IdentityProvider, InMemoryProvider};
 use tempfile::tempdir;
 use transport::memory::MemoryTransport;
 use transport::noise::{secure_initiator_with_facts, secure_responder_with_facts};
-use transport::p2panda_transport::P2pandaTransport;
 use transport::{
-    AcceptedSession, Alpn, IngressContext, IngressInterfaceId, OutboundSession, PeerID, Transport,
-    TransportError,
+    AcceptedSession, Alpn, IngressContext, IngressInterfaceId, IrohTransport, OutboundSession,
+    PeerID, Transport, TransportError,
 };
 
 const NETWORK: NetworkId = NetworkId([0xa1; 32]);

@@ -40,6 +40,7 @@ pub const MERE_OVERLAY_APP: &str = "knot-editor";
 /// its graph.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct MereOverlayReading {
+    pub mere_id: Option<uuid::Uuid>,
     /// The mere's name, from its card.
     pub title: String,
     pub sessions: Vec<SessionEntry>,
@@ -177,6 +178,7 @@ impl MereOverlay {
         self.archive = reading.archive;
         self.merge = reading.pending_merge;
         Ok(MereOverlayReading {
+            mere_id: model.mere_id,
             title: model.title,
             sessions: model.sessions,
             can_mint: model.can_mint,

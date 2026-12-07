@@ -1,6 +1,5 @@
 #[allow(unused_imports)]
 use knot_editor::{KnotFileStoreExt as _, KnotMemoryStoreExt as _};
-use knot_capture::KnotPersonaDisplayV1;
 use knot_composition::{CollectionItem, CollectionItemExt, ItemKind, retention::CompositionRetainPort};
 use knot_editor::{
     CompositionGrant, KnotResidentCompositionPort, KnotResidentSource, KnotSyncCipher,
@@ -11,28 +10,8 @@ use personae::{IdentityProvider, InMemoryProvider};
 #[path = "../../knot-composition/tests/support/recipe.rs"]
 mod recipe_support;
 
-fn persona() -> KnotPersonaDisplayV1 {
-    KnotPersonaDisplayV1 {
-        stable_id: "persona:test".into(),
-        label: "Test".into(),
-    }
-}
-fn adapter(resident: &KnotResidentSource) -> KnotResidentCompositionPort {
-    KnotResidentCompositionPort::new(
-        persona(),
-        resident
-            .composition_retention(CompositionGrant::new(8192, 20))
-            .unwrap(),
-    )
-    .unwrap()
-}
-fn identity() -> ([u8; 32], [u8; 32]) {
-    let identity = InMemoryProvider::from_seed([51; 32]);
-    (
-        identity.master_keypair().to_seed(),
-        identity.master_public_key().to_bytes(),
-    )
-}
+mod composition_retention_support;
+use composition_retention_support::*;
 
 #[test]
 fn organization_is_encrypted_revision_guarded_reversible_and_reopens_without_rewriting_material() {
@@ -45,7 +24,7 @@ fn organization_is_encrypted_revision_guarded_reversible_and_reopens_without_rew
         CollectionItem::new(ItemKind::Note, "Original label", "Immutable quotation 3489");
     let (receipt, final_revision, final_organization) = {
         let vault = KnotVault::open(&vault_path, [52; 32]).unwrap();
-        let store = KnotSyncFileStore::open(&database, [53; 32], [writer]).unwrap();
+        let store = created(&database, &vault, writer);
         let resident = KnotResidentSource::from_synced_vault(vault, store.clone(), &seed).unwrap();
         let port = adapter(&resident);
         let receipt = port.retain(port.target(), original.clone()).unwrap();
@@ -191,7 +170,7 @@ fn typed_recipe_edits_are_immutable_encrypted_versions_that_reopen() {
     .with_projection_recipe(material);
     let receipts = {
         let vault = KnotVault::open(&vault_path, [52; 32]).unwrap();
-        let store = KnotSyncFileStore::open(&database, [53; 32], [writer]).unwrap();
+        let store = created(&database, &vault, writer);
         let resident = KnotResidentSource::from_synced_vault(vault, store.clone(), &seed).unwrap();
         let port = adapter(&resident);
         let a = port.retain(port.target(), first.clone()).unwrap();
@@ -259,7 +238,7 @@ fn encrypted_reopen_retry_and_no_publishing_exposure() {
     );
     let receipt = {
         let vault = KnotVault::open(root.path().join("vault"), [52; 32]).unwrap();
-        let store = KnotSyncFileStore::open(&path, [53; 32], [writer]).unwrap();
+        let store = created(&path, &vault, writer);
         let read_vault = KnotVault::open(root.path().join("vault"), [52; 32]).unwrap();
         let resident = KnotResidentSource::from_synced_vault(vault, store.clone(), &seed).unwrap();
         let port = adapter(&resident);
@@ -555,7 +534,7 @@ fn typed_metre_versions_reopen_exactly_in_the_sealed_collection() {
     let (seed, writer) = identity();
     {
         let vault = KnotVault::open(&vault_path, [52; 32]).unwrap();
-        let store = KnotSyncFileStore::open(&database, [53; 32], [writer]).unwrap();
+        let store = created(&database, &vault, writer);
         let resident = KnotResidentSource::from_synced_vault(vault, store, &seed).unwrap();
         let port = adapter(&resident);
         port.retain(port.target(), first.clone()).unwrap();

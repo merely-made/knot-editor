@@ -23,10 +23,11 @@
 //! transport: a block, freed or live, whose size is in every host run and in
 //! no baseline run fails. A host block in only some runs, or of a size a
 //! baseline also shows, is listed as unjudged rather than failed: size and
-//! presence cannot attribute it (Q052). The baselines are iroh alone,
-//! p2panda-net alone, and the sync host's own bind and join with the seed
-//! held by this test (ruling 59); their blocks are reported, never failed on (the upstream
-//! candidates ledger, items 10 and 11; ruling 60 for the overlay host's).
+//! presence cannot attribute it (Q052). The baselines are iroh alone, the
+//! carrier with its overlay mounted (gossip), and the sync host's own bind
+//! and join with the seed held by this test (ruling 59); their blocks are
+//! reported, never failed on (the upstream candidates ledger, items 10 and
+//! 11; ruling 60 for the overlay host's).
 //! A block exactly the size of a run's own future is that run's outer frame,
 //! whose size changes with nesting, so it is compared by presence.
 //!
@@ -43,20 +44,18 @@ mod residue_verdict;
 use knot_editor::{KnotFileStoreExt as _, KnotMemoryStoreExt as _};
 use std::future::Future;
 use std::path::{Path, PathBuf};
-use std::pin::Pin;
+use std::sync::Arc;
 
 use knot_editor::{
     KnotCaptureGrant, KnotFileRevisionV1, KnotResidentSource, KnotSyncEvent, KnotSyncFileStore,
     KnotSyncHost, KnotSyncHostConfig, KnotVault, KnotWriteGrant, VaultDocument,
 };
-use muniment::{JsonCodec, MemoryBackend};
+use murm_sync::overlay::HostPolicy;
+use murm_sync::{IrohOverlay, OverlayHost, sync_overlay_topic};
 use p2panda_core::SigningKey;
-use p2panda_net::address_book::AddressBookStoreHandle;
-use p2panda_net::gossip::Gossip;
-use p2panda_net::{AddressBook, Endpoint};
 use residue::*;
 use residue_verdict::{Run, own_blocks, unjudged};
-use murm_sync::MunimentAddressBook;
+use transport::IrohTransport;
 
 const RUNS: usize = 5;
 const SPACE: [u8; 32] = [0x91; 32];
@@ -187,49 +186,25 @@ async fn sync_host(store: KnotSyncFileStore, seed: Seed) {
     drop(store);
 }
 
-// ─── Baselines, as mere-transport's `seed_residue.rs` builds them ────────
+// ─── Baselines, as murm-sync's `seed_residue.rs` builds them ─────────────
 
-/// A connection hook that does nothing, standing in for the transport's.
-#[derive(Clone, Debug)]
-struct NoHook;
-
-impl iroh::endpoint::EndpointHooks for NoHook {}
-
-/// p2panda-net's endpoint spawn, built and boxed in a plain function.
-#[allow(clippy::type_complexity)]
-fn spawn_endpoint(
-    address_book: AddressBook,
-    seed: Seed,
-) -> Pin<Box<impl Future<Output = Result<Endpoint, impl std::fmt::Debug>>>> {
-    Box::pin(
-        Endpoint::builder(address_book)
-            .signing_key(SigningKey::from_bytes(seed))
-            .hooks(NoHook)
-            .spawn(),
-    )
-}
-
-/// Two async layers, as the transport's `bind` and `bind_inner`, with gossip
-/// as Knot's host binds it.
-async fn bind_outer(address_book: AddressBook, seed: Seed) -> (Box<Endpoint>, Box<Gossip>) {
-    bind_like(address_book, seed).await
-}
-
-async fn bind_like(address_book: AddressBook, seed: Seed) -> (Box<Endpoint>, Box<Gossip>) {
-    let endpoint = Box::new(spawn_endpoint(address_book.clone(), seed).await.unwrap());
-    let spawn = Box::pin(Gossip::builder(address_book, (*endpoint).clone()).spawn());
-    (endpoint, Box::new(spawn.await.unwrap()))
-}
-
-async fn p2panda_net(seed: Seed) {
-    let store = AddressBookStoreHandle::new(MunimentAddressBook::<MemoryBackend, JsonCodec>::new(
-        MemoryBackend::new(),
-    ));
-    let address_book = AddressBook::builder().store(store).spawn().await.unwrap();
-    let (endpoint, overlay) = bind_outer(address_book.clone(), seed).await;
-    let iroh = endpoint.endpoint().await.unwrap();
-    iroh.close().await;
-    drop((endpoint, address_book, overlay));
+/// The carrier with the overlay mounted on it, gossip as Knot's host mounts
+/// it, dropped before the carrier closes.
+async fn carrier_and_overlay(seed: Seed) {
+    let carrier = Arc::new(
+        IrohTransport::builder_from_seed_ref(seed)
+            .bind()
+            .await
+            .unwrap(),
+    );
+    let overlay = IrohOverlay::builder()
+        .gossip()
+        .mount(Arc::clone(&carrier))
+        .await
+        .unwrap();
+    drop(overlay);
+    carrier.close().await.unwrap();
+    drop(carrier);
 }
 
 /// Mere's overlay host alone, no Knot, bound as Knot's sync host binds it;
@@ -244,22 +219,23 @@ async fn overlay_alone(seed: Seed, mdns: bool) {
 /// (ruling 59): the store's join never sees the seed.
 async fn joined_alone(store: KnotSyncFileStore, seed: Seed) {
     let host = bind_overlay(seed, store.space_id(), true).await;
-    let (endpoint, gossip) = host.transport().sync_parts().unwrap();
+    let (endpoint, gossip) = host.overlay().sync_parts().unwrap();
     let joined = store.join(endpoint, gossip).await.unwrap();
     joined.leave_and_wait().await.unwrap();
     host.close().await.unwrap();
     drop((host, store));
 }
 
-async fn bind_overlay(seed: Seed, space: [u8; 32], mdns: bool) -> transport::P2pandaOverlayHost {
-    let default = transport::P2pandaHostPolicy::default();
-    let policy = transport::P2pandaHostPolicy {
+async fn bind_overlay(seed: Seed, space: [u8; 32], mdns: bool) -> OverlayHost {
+    let default = HostPolicy::default();
+    let policy = HostPolicy {
         mdns: if mdns { default.mdns.clone() } else { None },
         ..default
     };
-    transport::P2pandaOverlayHost::bind(
-        transport::P2pandaTransport::builder_from_seed_ref(seed).gossip(),
-        transport::sync_overlay_topic(space),
+    OverlayHost::bind(
+        IrohTransport::builder_from_seed_ref(seed),
+        IrohOverlay::builder().gossip(),
+        sync_overlay_topic(space),
         &policy,
     )
     .await
@@ -323,7 +299,9 @@ fn main() {
     );
 
     let iroh = measure(&rt, "iroh endpoint alone", |_| iroh_alone(seed));
-    let net = measure(&rt, "p2panda-net alone, gossip", |_| p2panda_net(seed));
+    let mounted = measure(&rt, "carrier and overlay alone, gossip", |_| {
+        carrier_and_overlay(seed)
+    });
     let overlay = measure(&rt, "overlay host alone, mDNS on", |_| overlay_alone(seed, true));
     let quiet = measure(&rt, "overlay host alone, mDNS off", |_| overlay_alone(seed, false));
     let stores = |kind: &str| {
@@ -342,23 +320,23 @@ fn main() {
     drop(rt);
 
     // Reported, never failed on here: the overlay host's own blocks belong to
-    // mere-transport's `seed_residue.rs` (ruling 60).
+    // murm-sync's `seed_residue.rs` (ruling 60).
     println!(
-        "knot residue overlay host, mDNS on, beyond iroh and p2panda-net {:?}",
-        own_blocks(&overlay, &[&iroh, &net])
+        "knot residue overlay host, mDNS on, beyond iroh and the carrier and overlay {:?}",
+        own_blocks(&overlay, &[&iroh, &mounted])
     );
     println!(
-        "knot residue overlay host, mDNS off, beyond iroh and p2panda-net {:?}",
-        own_blocks(&quiet, &[&iroh, &net])
+        "knot residue overlay host, mDNS off, beyond iroh and the carrier and overlay {:?}",
+        own_blocks(&quiet, &[&iroh, &mounted])
     );
     println!(
-        "knot residue join, beyond iroh, p2panda-net and the overlay host {:?}",
-        own_blocks(&joined, &[&iroh, &net, &overlay])
+        "knot residue join, beyond iroh, the carrier and overlay, and the overlay host {:?}",
+        own_blocks(&joined, &[&iroh, &mounted, &overlay])
     );
 
     // Ruling 59: the sync host against the same bind and join with the seed
     // held by this test, so what is left is Knot's handling of the seed.
-    let baselines: [&[Run]; 3] = [&iroh, &net, &joined];
+    let baselines: [&[Run]; 3] = [&iroh, &mounted, &joined];
     let own = own_blocks(&host, &baselines);
     println!("knot residue sync host: blocks (live, size) beyond the join baseline {own:?}");
     if !own.is_empty() {

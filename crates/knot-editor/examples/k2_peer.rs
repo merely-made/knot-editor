@@ -44,6 +44,7 @@
 //! machines; it proves nothing about how a grant is distributed.
 
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use chirograph::{
@@ -62,11 +63,12 @@ use graphshell_host::network_carrier::{
 use insigne::delegation::{
     CapabilityScope, DelegationCertificate, DelegationParent, SignedDelegationCertificate,
 };
+use murm_sync::IrohOverlay;
+use murm_sync::overlay::MdnsDiscoveryMode;
 use notochord::{NetworkId, ProfileRef, TrustedRoot};
 use personae::delegation::Issue;
 use personae::{IdentityProvider, InMemoryProvider};
-use transport::p2panda_transport::{MdnsDiscoveryMode, P2pandaTransport};
-use transport::{PeerID, Transport};
+use transport::{IrohTransport, PeerID, Transport};
 
 const ROOT_AUTHORITY: [u8; 32] = [7; 32];
 /// How long a dial waits for mDNS to name an address before giving up.
@@ -137,7 +139,7 @@ fn grant(
 /// D6 requires the claimed subject to *be* the peer the carrier authenticated.
 /// If these diverge the failure surfaces far away as `SessionProofInvalid`
 /// during admission, so it is asserted where the cause is visible.
-fn assert_same_key(carrier: &P2pandaTransport, me: &InMemoryProvider) -> Result<(), String> {
+fn assert_same_key(carrier: &IrohOverlay, me: &InMemoryProvider) -> Result<(), String> {
     let carried = carrier.local_peer_id().to_bytes();
     let claimed = me.master_public_key().to_bytes();
     if carried != claimed {
@@ -168,12 +170,17 @@ async fn hold(
     if !root.is_dir() {
         return Err(format!("{} is not a directory", root.display()));
     }
-    let carrier = P2pandaTransport::builder_from_seed(seed)
-        .alpns(vec![graphshell_host::carrier::projection_alpn()])
+    let carrier = IrohOverlay::builder()
         .mdns(MdnsDiscoveryMode::Active)
-        .bind()
+        .mount(Arc::new(
+            IrohTransport::builder_from_seed_ref(&seed)
+                .alpns(vec![graphshell_host::carrier::projection_alpn()])
+                .bind()
+                .await
+                .map_err(|e| format!("bind: {e}"))?,
+        ))
         .await
-        .map_err(|e| format!("bind: {e}"))?;
+        .map_err(|e| format!("mount: {e}"))?;
     assert_same_key(&carrier, &me)?;
 
     let ticket = carrier.ticket().await.map_err(|e| format!("ticket: {e}"))?;
@@ -255,12 +262,17 @@ async fn visit(
     network: NetworkId,
     source: PeerSource,
 ) -> Result<(), String> {
-    let carrier = P2pandaTransport::builder_from_seed(seed)
-        .alpns(vec![graphshell_host::carrier::projection_alpn()])
+    let carrier = IrohOverlay::builder()
         .mdns(MdnsDiscoveryMode::Active)
-        .bind()
+        .mount(Arc::new(
+            IrohTransport::builder_from_seed_ref(&seed)
+                .alpns(vec![graphshell_host::carrier::projection_alpn()])
+                .bind()
+                .await
+                .map_err(|e| format!("bind: {e}"))?,
+        ))
         .await
-        .map_err(|e| format!("bind: {e}"))?;
+        .map_err(|e| format!("mount: {e}"))?;
     assert_same_key(&carrier, &me)?;
 
     println!("k2_peer visit");
@@ -274,10 +286,8 @@ async fn visit(
             peer
         }
         PeerSource::Discovered(peer) => {
-            // Nothing is added to the address book. Asking for our own ticket
-            // forces the endpoint, and with it the mDNS actor, to start now
-            // rather than lazily on the first dial.
-            carrier.ticket().await.map_err(|e| format!("ticket: {e}"))?;
+            // Nothing is added to the address book. The mDNS actor started
+            // when the overlay mounted.
             println!(
                 "  no ticket, no add_peer; waiting for mDNS to resolve {}",
                 hex8(&peer.to_bytes())

@@ -24,7 +24,7 @@ pub enum SyncError {
     Payload(String),
     #[error("sync cipher does not match the space's signed encryption profile")]
     WrongEncryptionProfile,
-    #[error("local storage requires authorized closed-store repair before use")]
+    #[error("local storage is in an old form this build does not read (before sealed local custody)")]
     CheckpointMigrationRequired,
     #[error("local storage: {0}")]
     CheckpointStorage(String),

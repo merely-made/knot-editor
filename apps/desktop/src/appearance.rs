@@ -7,8 +7,8 @@ use serde::{Deserialize, Serialize};
 use tinct::{Seeds, Srgb, derive_palette};
 
 /// Fields missing from a stored file take their defaults.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "kebab-case")]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "kebab-case")]
 pub struct Appearance {
     pub dark: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -71,57 +71,6 @@ impl Measure {
             Self::Wide => Some(90),
             Self::Full => None,
         }
-    }
-}
-
-impl<'de> Deserialize<'de> for Appearance {
-    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        // The former wide toggle meant unrestricted width, not the new 90ch.
-        // An explicit measure wins when a file carries both generations.
-        #[derive(Deserialize)]
-        #[serde(default, rename_all = "kebab-case")]
-        struct Stored {
-            dark: bool,
-            theme_choice: Option<tabard::theme::choice::ThemeChoice>,
-            highlight: bool,
-            font_size: u8,
-            source_face: SourceFace,
-            measure: Option<Measure>,
-            follow_hard_wrap: bool,
-            wide: bool,
-            relaxed: bool,
-        }
-        impl Default for Stored {
-            fn default() -> Self {
-                let defaults = Appearance::default();
-                Self {
-                    dark: defaults.dark,
-                    theme_choice: None,
-                    highlight: defaults.highlight,
-                    font_size: defaults.font_size,
-                    source_face: defaults.source_face,
-                    measure: None,
-                    follow_hard_wrap: defaults.follow_hard_wrap,
-                    wide: false,
-                    relaxed: defaults.relaxed,
-                }
-            }
-        }
-        let stored = Stored::deserialize(deserializer)?;
-        Ok(Self {
-            dark: stored.dark,
-            theme_choice: stored.theme_choice,
-            highlight: stored.highlight,
-            font_size: stored.font_size,
-            source_face: stored.source_face,
-            measure: stored.measure.unwrap_or(if stored.wide {
-                Measure::Full
-            } else {
-                Measure::Medium
-            }),
-            follow_hard_wrap: stored.follow_hard_wrap,
-            relaxed: stored.relaxed,
-        })
     }
 }
 

@@ -1865,8 +1865,9 @@ impl DesktopState {
     pub(crate) fn restore_persisted_context_navigation(&mut self) {
         let rebound = self.context_navigation.try_map(|visit| {
             let mut anchor = visit.anchor.clone();
+            // A restored visit's source view counts as present, as it always has.
             if let Some(anchor) = anchor.as_mut() {
-                anchor.migrate_legacy_scroll();
+                anchor.source_present = true;
             }
             Ok(ScopeVisit {
                 place: self.admit_context_place(&visit.place),
@@ -5723,10 +5724,28 @@ fn client_titlebar(state: &DesktopState) -> DesktopView {
         )
         .attr("class", "knot-titlebar-actions"),
     );
-    product_titlebar(state, Box::new(span(title).attr("class", "knot-client-titlebar-title").attr("aria-label", "Document title")), actions)
+    product_titlebar(
+        state,
+        Box::new(span(title).attr("class", "knot-client-titlebar-title").attr("aria-label", "Document title")),
+        actions,
+        |state| {
+            let tile = state.context_active_tile.or_else(|| {
+                state.docs.graph().filter(|_| state.docs.focused().is_none())
+            })?;
+            match state.docs.role(tile) {
+                Some(TileRole::Graph) => state.graph.mere_focus(),
+                _ => None,
+            }
+        },
+    )
 }
 
-pub(crate) fn product_titlebar(state: &DesktopState, title: DesktopView, actions: DesktopView) -> DesktopView {
+pub(crate) fn product_titlebar(
+    state: &DesktopState,
+    title: DesktopView,
+    actions: DesktopView,
+    focus: fn(&DesktopState) -> Option<cambium::MereFocus>,
+) -> DesktopView {
     let captions = cambium_genet_winit_host::caption_controls_for_frame(
         &state.window,
         &crate::theme_session::caption_labels(),
@@ -5743,7 +5762,10 @@ pub(crate) fn product_titlebar(state: &DesktopState, title: DesktopView, actions
             cambium::title_bar(
                 mark,
                 title,
-                actions,
+                Box::new(el("div", (
+                    cambium_genet_winit_host::mere_button(focus),
+                    actions,
+                )).attr("class", "knot-titlebar-actions")),
                 captions,
             ),
         )
@@ -10703,6 +10725,92 @@ mod tests {
         ));
         next.navigate_context_history(true);
         assert_eq!(next.focused_key(), Some(reopened));
+    }
+
+    /// Save one route to `path`'s Child heading, change every saved anchor with
+    /// `edit`, and reopen it as a fresh launch does.
+    fn reopen_edited_route(edit: fn(&mut serde_json::Map<String, serde_json::Value>)) -> (DesktopState, tempfile::TempDir) {
+        fn anchors(value: &mut serde_json::Value, edit: fn(&mut serde_json::Map<String, serde_json::Value>)) {
+            match value {
+                serde_json::Value::Object(fields) => {
+                    // A visit's anchor, not a selection's.
+                    if let Some(serde_json::Value::Object(anchor)) = fields.get_mut("anchor")
+                        && anchor.contains_key("document_address")
+                    {
+                        edit(anchor);
+                    }
+                    fields.values_mut().for_each(|value| anchors(value, edit));
+                },
+                serde_json::Value::Array(items) => items.iter_mut().for_each(|value| anchors(value, edit)),
+                _ => {},
+            }
+        }
+        let temp = tempdir().unwrap();
+        let path = temp.path().join("restart.djot");
+        let preferences = temp.path().join("preferences.json");
+        std::fs::write(&path, "# Root\n\n## Child\n\nBody.\n").unwrap();
+        let mut first = harness(KnotDocumentSession::open(&path).unwrap());
+        first.update(|state| state.set_preferences_path(Some(preferences.clone())));
+        let key = first.state().focused_key().unwrap();
+        first.update(|state| {
+            let outline = state.live_outline(key).unwrap();
+            let child = state.section_place(key, &outline, 1).unwrap();
+            state.navigate_context_to(child);
+        });
+        drop(first);
+        let mut saved: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&preferences).unwrap()).unwrap();
+        assert!(saved.to_string().contains("\"source_scroll\":{"), "{saved}");
+        anchors(&mut saved, edit);
+        std::fs::write(&preferences, serde_json::to_vec(&saved).unwrap()).unwrap();
+        let mut next = DesktopState::new(
+            KnotDocumentSession::scratch("scratch:startup", "local scratch"),
+            WindowCommands::new(),
+        );
+        next.set_preferences_path(Some(preferences));
+        next.open_behind(vec![KnotDocumentSession::open(&path).unwrap()], &[]);
+        next.restore_persisted_context_navigation();
+        assert!(!next.context_navigation_write_blocked);
+        assert!(
+            !next.message.as_deref().is_some_and(|message| message.contains("Context history")),
+            "{:?}",
+            next.message
+        );
+        assert!(matches!(
+            next.context_navigation.current().map(|visit| &visit.place),
+            Some(context_navigation::ContextPlace::Heading { label, .. }) if label == "Child"
+        ));
+        (next, temp)
+    }
+
+    #[test]
+    fn an_old_single_scroll_opens_its_places_without_the_scroll() {
+        let (next, _temp) = reopen_edited_route(|anchor| {
+            let scroll = anchor.remove("source_scroll").unwrap();
+            anchor.insert("scroll".into(), scroll);
+            for field in ["preview_scroll", "source_present", "preview_present"] {
+                anchor.remove(field);
+            }
+        });
+        let anchors: Vec<_> = next.context_navigation.visits().filter_map(|visit| visit.anchor.as_ref()).collect();
+        assert!(!anchors.is_empty());
+        for anchor in anchors {
+            assert_eq!((&anchor.source_scroll, &anchor.preview_scroll), (&None, &None));
+            assert!(anchor.source_present);
+        }
+    }
+
+    #[test]
+    fn a_saved_source_view_marked_absent_reopens_present() {
+        let (next, _temp) = reopen_edited_route(|anchor| {
+            anchor.insert("source_present".into(), false.into());
+        });
+        let anchors: Vec<_> = next.context_navigation.visits().filter_map(|visit| visit.anchor.as_ref()).collect();
+        assert!(!anchors.is_empty());
+        for anchor in anchors {
+            assert!(anchor.source_present, "restore marks the source view present");
+            assert!(anchor.source_scroll.is_some(), "the current form keeps its scroll");
+        }
     }
 
     #[test]

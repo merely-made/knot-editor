@@ -13,7 +13,7 @@ name the content and protocol, rather than this package.
 ## Features
 
 `default = []`, so the library is an offline authority: it links no iroh, quinn,
-p2panda-net or reqwest. `tools/check_profile.py library` proves it from
+murm-overlay or reqwest. `tools/check_profile.py library` proves it from
 `cargo metadata` edges, with a positive control that finds the stack again when
 `peers` is on.
 
@@ -51,7 +51,7 @@ namespace (Mere's default grants `mere.knot.` epoch contexts).
 | `vault` | `KnotVault`, `VaultDocument`. Sealed document store on `personae::SealedRecordStorage`, with the Sibylla search index sealed in the same store. |
 | `search` | `KnotSearch`, `SearchConfig`, `SearchHit`, `SearchLane` (`Disk`, `Vault`). Sibylla lexical index over both lanes under separate Servitor caps, `knot/search/disk` and `knot/search/vault`. |
 | `sync` | `KnotSyncStore<B>` and its `KnotSyncFileStore` redb alias, `KnotSyncEvent`, `KnotSyncExt`, `KnotSyncCipher`, `KnotSyncError`, `KnotDocumentProjection`, `KnotDocumentVersion`, `KnotDocumentConflict`, `KnotAutomaticTextMerge`, `KnotEncryptionProfile` (`PersonalVaultV1`, `CommonsDataV1`), `KNOT_COMMONS_ENCRYPTION_PROFILE`, `KnotCheckpointSnapshot`, `KnotProjectionCheckpoint`, `KnotEpochExecutionReceipt`, `KnotOfflineMemberEpochHold`, `KnotOfflineMemberRecovery`, `KnotTailReceipt`. Signed causal events over Stickleback and p2panda; the projection reports same-document conflicts and, where two concurrent versions share a base, a clean three-way text merge. |
-| `resident` (`peers`) | `KnotSyncHost`, `KnotSyncHostConfig`, `KnotSyncHostError`. Keeps a persona's space joined over `transport::P2pandaTransport` without serving a projection. |
+| `resident` (`peers`) | `KnotSyncHost`, `KnotSyncHostConfig`, `KnotSyncHostError`. Keeps a persona's space joined over a `transport::IrohTransport` carrier with a `murm_sync::IrohOverlay` mounted, without serving a projection. |
 | `settings` | `KnotSettings`, `KnotSyncSettings`, `KnotSettingsError`, `knot_settings_path`, `hex32`, `parse_hex32`. Per-persona `knot-sync.json` holding paired writer keys, relay urls, and peer hints. |
 | `startup` | `StartupUnlockedPersonalVault`, `local_device_root`, `persona_vault_root`. Recovers the persona epoch through session-runtime's wallet and derives the vault key, space id, and device-distinct writer key. |
 

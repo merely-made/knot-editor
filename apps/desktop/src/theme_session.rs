@@ -328,6 +328,7 @@ pub fn workshop_screen(state: &DesktopState) -> DesktopView {
             state,
             Box::new(span("Knot")),
             Box::new(String::new()),
+            |_| None,
         ));
     }
     rows.push(Box::new(lens(

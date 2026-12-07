@@ -458,7 +458,7 @@ where
     /// Join the real p2panda LogSync lane with the store's admission closure.
     pub async fn join(
         &self,
-        endpoint: murm_sync::Endpoint,
+        endpoint: murm_sync::CarrierHandle,
         gossip: murm_sync::Gossip,
     ) -> Result<murm_sync::JoinedSpace<SyncExt>, stickleback::JoinError> {
         let accept_store = self.clone();

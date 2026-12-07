@@ -40,9 +40,8 @@ use crate::KnotPublishSource;
 /// The epoch derivation of a persona's Knot vault key. djinn's release
 /// policy names it.
 pub const VAULT_KEY_CONTEXT: &str = "mere.knot.persona-vault.root.v1";
-/// The epoch derivation of a Knot writer: device-bound for the writer this
-/// device authors with, unbound for the legacy writer, of which only the
-/// public key is released.
+/// The epoch derivation of a Knot writer, device-bound: each device of a
+/// persona is its own writer.
 pub const SIGNING_KEY_CONTEXT: &str = "mere.knot.persona-vault.writer.v1";
 /// The application Knot calls djinn as.
 pub const KNOT_APP_ID: &str = "knot-editor";
@@ -54,13 +53,10 @@ const KNOT_SYNC_FILE: &str = "knot/sync.redb";
 ///
 /// - the vault key, the same on every device of the persona;
 /// - this device's writer seed, mixed with its device root, so two devices
-///   are two writers and two nodes;
-/// - the public key of the pre-device-scoped writer, admitted so operations
-///   written before the device derivation existed still fold.
+///   are two writers and two nodes.
 pub struct PersonalVaultKeys {
     vault_key: Zeroizing<[u8; 32]>,
     signing_seed: Zeroizing<[u8; 32]>,
-    legacy_writer: [u8; 32],
 }
 
 impl PersonalVaultKeys {
@@ -69,14 +65,13 @@ impl PersonalVaultKeys {
         vec![
             EpochKeyRequest::secret(VAULT_KEY_CONTEXT, false),
             EpochKeyRequest::secret(SIGNING_KEY_CONTEXT, true),
-            EpochKeyRequest::public(SIGNING_KEY_CONTEXT, false),
         ]
     }
 
     /// Take the keys out of a release answering [`Self::requests`].
     pub fn from_released(keys: &[ReleasedEpochKey]) -> Result<Self, String> {
         let requests = Self::requests();
-        let [vault, signing, legacy] = [&requests[0], &requests[1], &requests[2]];
+        let [vault, signing] = [&requests[0], &requests[1]];
         let find = |request: &EpochKeyRequest| {
             keys.iter()
                 .find(|key| key.request == *request)
@@ -86,7 +81,6 @@ impl PersonalVaultKeys {
         Ok(Self {
             vault_key: Zeroizing::new(find(vault)?),
             signing_seed: Zeroizing::new(find(signing)?),
-            legacy_writer: find(legacy)?,
         })
     }
 
@@ -136,7 +130,7 @@ impl PersonalVaultKeys {
     }
 
     fn writers(&self, admitted: impl IntoIterator<Item = [u8; 32]>) -> Vec<[u8; 32]> {
-        let mut writers = vec![self.writer(), self.legacy_writer];
+        let mut writers = vec![self.writer()];
         writers.extend(admitted);
         writers.sort_unstable();
         writers.dedup();
@@ -268,7 +262,7 @@ impl StartupUnlockedPersonalVault {
             signing_seed: keys.signing_seed,
             checkpoint_repair,
         };
-        authority.migrate_unsynced_vault()?;
+        authority.refuse_unsynced_vault()?;
         Ok(authority)
     }
 
@@ -358,18 +352,20 @@ impl StartupUnlockedPersonalVault {
         ))
     }
 
-    fn migrate_unsynced_vault(&self) -> Result<(), String> {
+    /// Documents in the vault with no signed history behind them are the form
+    /// written before the vault synced. They are refused, not authored again.
+    fn refuse_unsynced_vault(&self) -> Result<(), String> {
         let projection = pollster::block_on(self.store.projection(&self.vault))
             .map_err(|error| format!("could not inspect Knot persona sync store: {error}"))?;
-        if !projection.documents.is_empty()
-            || !projection.conflicts.is_empty()
-            || !projection.pending.is_empty()
+        if projection.documents.is_empty()
+            && projection.conflicts.is_empty()
+            && projection.pending.is_empty()
+            && self.vault.documents().next().is_some()
         {
-            return Ok(());
-        }
-        let documents = self.vault.documents().cloned().collect::<Vec<_>>();
-        for document in documents {
-            self.author_document(document)?;
+            return Err(crate::old_form::refusal(
+                self.vault.root().join(crate::vault::INDEX_PATH).display(),
+                "vault documents with no signed history",
+            ));
         }
         Ok(())
     }
@@ -446,7 +442,7 @@ mod existing_attachment_tests {
     fn a_release_missing_a_key_is_refused() {
         let keys = PersonalVaultKeys::requests()
             .into_iter()
-            .take(2)
+            .take(1)
             .map(|request| ReleasedEpochKey {
                 request,
                 key: [3; 32],
@@ -519,6 +515,39 @@ mod tests {
             found_cleartext |= bytes.windows(clear.len()).any(|window| window == clear);
         }
         assert!(!found_cleartext, "persona truth must remain opaque at rest");
+    }
+
+    #[test]
+    fn vault_documents_without_signed_history_are_refused_by_name() {
+        let root = tempdir().unwrap();
+        let persona = PersonaId::new();
+        let keys = fixture_keys(1, 2);
+        let vault_root = persona_vault_root(root.path(), persona);
+        let mut vault = KnotVault::open(&vault_root, *keys.vault_key).unwrap();
+        vault
+            .put(VaultDocument {
+                id: "before-sync".into(),
+                title: "Before sync".into(),
+                body: b"written before the vault synced".to_vec(),
+                media_type: "text/vnd.knot".into(),
+            })
+            .unwrap();
+        drop(vault);
+        let index = vault_root.join(crate::vault::INDEX_PATH);
+        let before = fs::read(&index).unwrap();
+
+        let error = match StartupUnlockedPersonalVault::open(root.path(), persona, keys, []) {
+            Ok(_) => panic!("unsynced vault documents must be refused"),
+            Err(error) => error,
+        };
+        assert!(
+            error.starts_with(&format!(
+                "{} is in an old form this build does not read",
+                index.display()
+            )),
+            "{error}"
+        );
+        assert_eq!(fs::read(&index).unwrap(), before, "the vault is left as it is");
     }
 
     fn walk_files(root: &Path) -> Vec<PathBuf> {

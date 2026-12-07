@@ -322,10 +322,9 @@ fn native_editor_close_returns_to_document_confirmation_and_cancel_is_reusable()
 }
 
 #[test]
-fn legacy_dark_and_wide_migrate_without_an_authored_choice() {
+fn legacy_dark_resolves_without_an_authored_choice() {
     let appearance: Appearance =
-        serde_json::from_str(r#"{"dark":true,"wide":true,"font-size":19}"#).unwrap();
-    assert_eq!(appearance.measure, Measure::Full);
+        serde_json::from_str(r#"{"dark":true,"font-size":19}"#).unwrap();
     assert!(appearance.theme_choice.is_none());
     assert_eq!(
         ThemeSession::default().resolve(&appearance).mode,

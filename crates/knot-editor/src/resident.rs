@@ -28,12 +28,11 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use murm_sync::{JoinedSpace, SyncStatus};
+use murm_sync::overlay::HostPolicy;
+use murm_sync::{IrohOverlay, JoinedSpace, KnownPeer, OverlayHost, SyncStatus, sync_overlay_topic};
 use stickleback::JoinError;
-use transport::p2panda_transport::{KnownPeer, RelayUrl};
 use transport::{
-    BlobPeerAuthorizer, BlobReadAuthorizer, BlobScope, BlobStore, P2pandaHostPolicy,
-    P2pandaOverlayHost, P2pandaTransport, PeerID, sync_overlay_topic,
+    BlobPeerAuthorizer, BlobReadAuthorizer, BlobScope, BlobStore, IrohTransport, PeerID, RelayUrl,
 };
 
 use crate::VaultDocument;
@@ -155,7 +154,7 @@ impl KnotEvidenceHost {
     /// Fetch `hash` from `peer` into custody (`tag` names the claim of a local store).
     async fn fetch(
         &self,
-        transport: &P2pandaTransport,
+        transport: &IrohTransport,
         peer: PeerID,
         hash: transport::BlobHash,
         tag: &str,
@@ -198,7 +197,7 @@ fn writers_to_refresh(peers: &[KnownPeer]) -> Vec<[u8; 32]> {
 /// A bound transport and live LogSync session over one Knot space.
 pub struct KnotSyncHost {
     joined: JoinedSpace<KnotSyncExt>,
-    network: P2pandaOverlayHost,
+    network: OverlayHost,
     store: KnotSyncFileStore,
     space_id: [u8; 32],
     evidence: Option<KnotEvidenceHost>,

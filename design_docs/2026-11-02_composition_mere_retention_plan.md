@@ -5,7 +5,7 @@
 
 ## Rulings in force
 
-The archived plan's Decision section (lines 7-31) is the ownership ruling and stays in force: Knot's own mere is the retained-data home for its domain; the desktop submits copied `CollectionItem` data through a host-issued `CompositionRetainPort` whose explicitly selected target binds persona display identity, space, writer and encryption profile; the resident rechecks live authority, grant bounds and destination, then authors a signed, sealed `RetainCompositionV1` operation through Knot's mutation gate; retention starts neither networking nor publication; the plaintext `collection.json` prototype is a legacy import source only. The archived plan's attach, legacy-import, organization and recipe sections are grandfathered. The overmap contract and rendering records, now archived, keep Mark's "catalog, route as overmap" ruling (`archive_docs/2026-11-02/2026-10-15_knot_mere_overmap_layer.md`, "Ruling"). DOC_POLICY section 11 applies forward from 2026-11-02; new decisions are keyed `composition_mere_retention D<n>`.
+The archived plan's Decision section (lines 7-31) is the ownership ruling and stays in force: Knot's own mere is the retained-data home for its domain; the desktop submits copied `CollectionItem` data through a host-issued `CompositionRetainPort` whose explicitly selected target binds persona display identity, space, writer and encryption profile; the resident rechecks live authority, grant bounds and destination, then authors a signed, sealed `RetainCompositionV1` operation through Knot's mutation gate; retention starts neither networking nor publication; the plaintext `collection.json` prototype is a legacy import source only (overridden for `collection.json` by D5: it is no longer imported). The archived plan's attach, legacy-import, organization and recipe sections are grandfathered. The overmap contract and rendering records, now archived, keep Mark's "catalog, route as overmap" ruling (`archive_docs/2026-11-02/2026-10-15_knot_mere_overmap_layer.md`, "Ruling"). DOC_POLICY section 11 applies forward from 2026-11-02; new decisions are keyed `composition_mere_retention D<n>`.
 
 ## Decisions
 
@@ -32,6 +32,27 @@ Links: area documentation · summary live docs cite main hashes; archived docs k
 Mark, 2026-11-02: "Carry 2-3 into a cut plan, archive". Tasks 2 and 3 of the 2026-10-15 handoff become O3 and O4 below, in this plan because it owns the overmap work; the handoff is archived. Task 1 was done on 2026-10-15 (`7ee24f9`).
 
 Links: area overmap · draws on 2026-10-15_knot_codex_handoff · summary handoff tasks 2 and 3 carried as O3 and O4
+
+### composition_mere_retention D5: an old collection is refused by name, not imported (2026-12-03)
+
+Mark, 2026-12-03: "Go, with a refusal (Recommended)", ruled as `graphshell:long-runs D81` under `graphshell:long-runs D77` (`repos/graphshell/design_docs/graphshell_docs/implementation_strategy/2026-11-28_long_runs_plan.md`). Both override the ruling in force above that kept `collection.json` as a legacy import source. The Collection panel's import button stays. With a `collection.json` present it names the file as an old form this build does not read, submits nothing to the mere and leaves the file as it is; with none it says none exists, as before. `CollectionStore` and its own tests stay.
+
+Links: area collection · amends composition_mere_retention ruling in force · draws on graphshell:long-runs D77, graphshell:long-runs D81 · summary collection.json is refused by name, never imported
+
+### composition_mere_retention D6: Knot's other old forms are refused by name (2026-12-03)
+
+Mark ruled `graphshell:long-runs D88` under D70 and D77 (`repos/graphshell/design_docs/graphshell_docs/implementation_strategy/2026-11-28_long_runs_plan.md`): each further L6 fork takes its recommended answer. In Knot that refuses, names and leaves alone:
+
+- a door evidence store outside the resident's custody (`knot_sync_host --evidence-root`); `DoorEvidence::migrate_legacy` goes;
+- paired writers stored as bare hex keys in the sync settings, before dial hints;
+- vault documents with no signed history (the unsynced-vault import goes);
+- clip evidence holding a bare `content_uri`, before portable content;
+- checkpoint storage from before sealed local custody (the closed-store rewrite goes; an existing store opens only when its marker, checkpoint and keyring open sealed);
+- the `wide` appearance key, before `measure`.
+
+The legacy signing-key writer is no longer released or admitted, with no refusal of its own: stored operations still fold, and arriving ones meet the existing admission refusal. The checkpoint snapshot is no longer optional and `automatic_merges` has no default, since no readable store can hold the older checkpoint. `ContextAnchor::preview_present` stays: it carries forward the anchors D80 kept opening, so it is not old-state code under this ruling.
+
+Links: area sync · area settings · draws on graphshell:long-runs D70, graphshell:long-runs D77, graphshell:long-runs D80, graphshell:long-runs D88 · summary Knot's old sync, settings, evidence and appearance forms are refused by name
 
 ## Open work
 
@@ -77,7 +98,11 @@ The archived plan records these as open: the original physics coordinator's inde
 
 - 2026-11-02: the overmap fixtures and scenarios named in O3 were checked: `scenarios/` has three `overmap_*` scenarios and no merge scenario; `repos/mere/ports/mere-resident/examples/knot_overmap_live_host.rs` exists and has no `branch_at` or conflict seed.
 - 2026-11-02: the receipts this plan cites exist in `Code/testing/knot-editor/receipts/` (checked with the receipts file's existence column).
+- 2026-12-03: the desktop wrote `collection.json` only from 4c9dc98 to 0625ebb (2026-09-30, 16:51 to 17:38); after that `CollectionStore` has no production writer. The refusal is in `apps/desktop/src/composition.rs` (`request_operation`), tested by `an_old_collection_is_refused_by_name_and_left_alone`.
+- 2026-12-03: sealed checkpoint storage arrived at 16a4b48 (2026-10-22); the checkpoint writer wrote `Some(snapshot)` with `automatic_merges` from 5551421 (2026-07-27) at the latest, so a store that opens sealed cannot hold the older checkpoint. `ContextAnchor` gained `preview_present` at 9c34678, 92 minutes after it was born at 36bdcae (2026-10-24).
 
 ## Progress
 
 - 2026-11-02: plan cut from the composition retention plan; decisions D1 to D4 recorded. The evidence index and old-to-main hash table are in `archive_docs/receipts/2026-09-30_composition_mere_retention_receipts.md`.
+- 2026-12-03: D5 landed: the old collection import is replaced by a refusal by name.
+- 2026-12-03: D6 landed: the old forms it lists are refused by name and left as they are.

@@ -301,6 +301,7 @@ fn without_a_resident_the_layer_is_empty_and_the_catalog_graph_shows() {
 fn a_reading_adds_sessions_and_archive_and_keeps_the_catalog_graph() {
     let mut model = catalog_model();
     let reading = MereOverlayReading {
+        mere_id: None,
         title: "Divination".into(),
         sessions: Vec::new(),
         can_mint: true,

@@ -21,10 +21,10 @@ static NEXT_TEMPORARY: AtomicU64 = AtomicU64::new(0);
 
 /// Portable content identity written into clip provenance.
 ///
-/// New references serialize a shared [`PortableContentRefV1`]: RFC 6920
-/// SHA-256 identity beside the BLAKE3 address iroh uses. The public normalized
-/// fields preserve the established Knot API, while deserialization also
-/// accepts the legacy `urn:blake3` record.
+/// References serialize a shared [`PortableContentRefV1`]: RFC 6920 SHA-256
+/// identity beside the BLAKE3 address iroh uses. The public normalized fields
+/// preserve the established Knot API. The bare `urn:blake3` record written
+/// before portable content is refused by name.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct KnotClipEvidenceRef {
     pub content_uri: String,
@@ -33,7 +33,7 @@ pub struct KnotClipEvidenceRef {
     pub media_type: String,
     pub canonical_uri: String,
     pub role: KnotClipArtifactRoleV1,
-    portable: Option<PortableContentRefV1>,
+    portable: PortableContentRefV1,
 }
 
 impl KnotClipEvidenceRef {
@@ -57,35 +57,26 @@ impl KnotClipEvidenceRef {
             media_type: artifact.media_type.clone(),
             canonical_uri: artifact.canonical_uri.clone(),
             role: artifact.role,
-            portable: Some(content),
+            portable: content,
         }
     }
 
-    /// The shared portable reference, absent only for a decoded legacy clip.
-    pub fn portable_content(&self) -> Option<&PortableContentRefV1> {
-        self.portable.as_ref()
+    /// The shared portable reference.
+    pub fn portable_content(&self) -> &PortableContentRefV1 {
+        &self.portable
     }
 
     /// The BLAKE3 address the portable URI names, checked against the
     /// normalized fields.
     fn blake3_address(&self) -> Result<[u8; 32], String> {
-        if let Some(content) = &self.portable {
-            if self.content_uri != content.portable_id.to_string()
-                || self.digest != content.transport.to_string()
-                || self.byte_size != content.byte_size
-            {
-                return Err("clip evidence portable and normalized fields disagree".into());
-            }
-            return Ok(*content.transport.as_bytes());
+        let content = &self.portable;
+        if self.content_uri != content.portable_id.to_string()
+            || self.digest != content.transport.to_string()
+            || self.byte_size != content.byte_size
+        {
+            return Err("clip evidence portable and normalized fields disagree".into());
         }
-        let named = self
-            .content_uri
-            .strip_prefix("urn:blake3:")
-            .ok_or_else(|| "legacy clip evidence URI is not a urn:blake3 reference".to_string())?;
-        if named != self.digest {
-            return Err("legacy clip evidence URI and digest disagree".into());
-        }
-        parse_digest(&self.digest)
+        Ok(*content.transport.as_bytes())
     }
 
     /// Resolve the portable URI into the transport blob hash it names.
@@ -103,12 +94,9 @@ impl KnotClipEvidenceRef {
         if actual.as_bytes() != &self.blake3_address()? {
             return Err("clip evidence bytes do not match their BLAKE3 reference".into());
         }
-        if let Some(content) = &self.portable {
-            content
-                .verify_bytes(bytes)
-                .map_err(|error| error.to_string())?;
-        }
-        Ok(())
+        self.portable
+            .verify_bytes(bytes)
+            .map_err(|error| error.to_string())
     }
 }
 
@@ -153,8 +141,8 @@ impl KnotClipCitation {
 }
 
 /// Decode evidence-bearing clip occurrences from the note itself. Unknown
-/// fields remain forward-compatible; legacy reference-only notes still work
-/// through `clip_evidence_references` without claiming an exact passage.
+/// fields remain forward-compatible; reference-only notes still work through
+/// `clip_evidence_references` without claiming an exact passage.
 pub fn clip_citations(source: &[u8]) -> Result<Vec<KnotClipCitation>, String> {
     provenance_records(source)?
         .into_iter()
@@ -245,22 +233,11 @@ struct PortableEvidenceWire<'a> {
 }
 
 #[derive(Deserialize)]
-#[serde(untagged)]
-enum EvidenceWire {
-    Portable {
-        content: PortableContentRefV1,
-        media_type: String,
-        canonical_uri: String,
-        role: KnotClipArtifactRoleV1,
-    },
-    Legacy {
-        content_uri: String,
-        digest: String,
-        byte_size: u64,
-        media_type: String,
-        canonical_uri: String,
-        role: KnotClipArtifactRoleV1,
-    },
+struct EvidenceWire {
+    content: PortableContentRefV1,
+    media_type: String,
+    canonical_uri: String,
+    role: KnotClipArtifactRoleV1,
 }
 
 impl Serialize for KnotClipEvidenceRef {
@@ -268,33 +245,22 @@ impl Serialize for KnotClipEvidenceRef {
     where
         S: serde::Serializer,
     {
-        if let Some(content) = &self.portable {
-            if self.content_uri != content.portable_id.to_string()
-                || self.digest != content.transport.to_string()
-                || self.byte_size != content.byte_size
-            {
-                return Err(serde::ser::Error::custom(
-                    "clip evidence portable and normalized fields disagree",
-                ));
-            }
-            PortableEvidenceWire {
-                content,
-                media_type: &self.media_type,
-                canonical_uri: &self.canonical_uri,
-                role: self.role,
-            }
-            .serialize(serializer)
-        } else {
-            serde_json::json!({
-                "content_uri": self.content_uri,
-                "digest": self.digest,
-                "byte_size": self.byte_size,
-                "media_type": self.media_type,
-                "canonical_uri": self.canonical_uri,
-                "role": self.role,
-            })
-            .serialize(serializer)
+        let content = &self.portable;
+        if self.content_uri != content.portable_id.to_string()
+            || self.digest != content.transport.to_string()
+            || self.byte_size != content.byte_size
+        {
+            return Err(serde::ser::Error::custom(
+                "clip evidence portable and normalized fields disagree",
+            ));
         }
+        PortableEvidenceWire {
+            content,
+            media_type: &self.media_type,
+            canonical_uri: &self.canonical_uri,
+            role: self.role,
+        }
+        .serialize(serializer)
     }
 }
 
@@ -303,37 +269,30 @@ impl<'de> Deserialize<'de> for KnotClipEvidenceRef {
     where
         D: serde::Deserializer<'de>,
     {
-        Ok(match EvidenceWire::deserialize(deserializer)? {
-            EvidenceWire::Portable {
-                content,
-                media_type,
-                canonical_uri,
-                role,
-            } => Self {
-                content_uri: content.portable_id.to_string(),
-                digest: content.transport.to_string(),
-                byte_size: content.byte_size,
-                media_type,
-                canonical_uri,
-                role,
-                portable: Some(content),
-            },
-            EvidenceWire::Legacy {
-                content_uri,
-                digest,
-                byte_size,
-                media_type,
-                canonical_uri,
-                role,
-            } => Self {
-                content_uri,
-                digest,
-                byte_size,
-                media_type,
-                canonical_uri,
-                role,
-                portable: None,
-            },
+        use serde::de::Error as _;
+        // Clip provenance is JSON inside the note, so the record is read as a
+        // JSON value first to name the old form rather than fail on its shape.
+        let value = serde_json::Value::deserialize(deserializer)?;
+        if let Some(uri) = value.get("content_uri").and_then(serde_json::Value::as_str) {
+            return Err(D::Error::custom(crate::old_form::refusal(
+                format!("clip evidence {uri}"),
+                "a clip reference before portable content",
+            )));
+        }
+        let EvidenceWire {
+            content,
+            media_type,
+            canonical_uri,
+            role,
+        } = serde_json::from_value(value).map_err(D::Error::custom)?;
+        Ok(Self {
+            content_uri: content.portable_id.to_string(),
+            digest: content.transport.to_string(),
+            byte_size: content.byte_size,
+            media_type,
+            canonical_uri,
+            role,
+            portable: content,
         })
     }
 }
@@ -345,33 +304,33 @@ impl<'de> Deserialize<'de> for KnotClipEvidenceRef {
 /// internally inconsistent evidence references fail closed.
 pub fn clip_evidence_references(source: &[u8]) -> Result<Vec<KnotClipEvidenceRef>, String> {
     let mut references = BTreeMap::<String, KnotClipEvidenceRef>::new();
-    let mut identities = BTreeMap::<String, (u64, Option<PortableContentRefV1>)>::new();
+    let mut identities = BTreeMap::<String, (u64, PortableContentRefV1)>::new();
     for value in provenance_records(source)? {
         if let Some(evidence) = value.get("evidence") {
             let entries = evidence
                 .as_array()
                 .ok_or_else(|| "clip provenance evidence must be an array".to_string())?;
             for entry in entries {
-                let reference: KnotClipEvidenceRef = serde_json::from_value(entry.clone())
-                    .map_err(|error| format!("clip evidence reference is malformed: {error}"))?;
+                let reference: KnotClipEvidenceRef =
+                    serde_json::from_value(entry.clone()).map_err(|error| {
+                        let error = error.to_string();
+                        if error.contains("old form this build does not read") {
+                            error
+                        } else {
+                            format!("clip evidence reference is malformed: {error}")
+                        }
+                    })?;
                 reference.blake3_address()?;
                 if let Some((size, portable)) = identities.get(&reference.digest)
-                    && (*size != reference.byte_size
-                        || portable
-                            .as_ref()
-                            .zip(reference.portable.as_ref())
-                            .is_some_and(|(a, b)| a != b))
+                    && (*size != reference.byte_size || *portable != reference.portable)
                 {
                     return Err(
                         "One clip evidence digest carries conflicting content identity.".into(),
                     );
                 }
-                let identity = identities
+                identities
                     .entry(reference.digest.clone())
                     .or_insert((reference.byte_size, reference.portable.clone()));
-                if identity.1.is_none() {
-                    identity.1 = reference.portable.clone();
-                }
                 // A content digest owns bytes. URI, role and media type belong
                 // to each citation, and may legitimately differ for those bytes.
                 let key = serde_json::to_string(&reference).map_err(|e| e.to_string())?;
@@ -477,23 +436,6 @@ impl KnotClipEvidenceStore for FileClipEvidenceStore {
 mod blob;
 #[cfg(feature = "peers")]
 pub use blob::{BlobClipEvidenceStore, KnotContentRetentionPort};
-
-fn parse_digest(value: &str) -> Result<[u8; 32], String> {
-    if value.len() != 64
-        || !value
-            .bytes()
-            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
-    {
-        return Err("clip evidence digest must be 64 lowercase hexadecimal characters".into());
-    }
-    let mut digest = [0u8; 32];
-    for (index, pair) in value.as_bytes().chunks_exact(2).enumerate() {
-        let hex = std::str::from_utf8(pair).expect("ASCII hex was already checked");
-        digest[index] = u8::from_str_radix(hex, 16)
-            .map_err(|_| "clip evidence digest is not hexadecimal".to_string())?;
-    }
-    Ok(digest)
-}
 
 fn write_new(path: &Path, bytes: &[u8]) -> io::Result<()> {
     let mut file = OpenOptions::new().write(true).create_new(true).open(path)?;

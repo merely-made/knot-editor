@@ -3,7 +3,8 @@
 **Retention correction:** [Knot's own mere](archive_docs/2026-11-02/2026-09-30_composition_mere_retention.md)
 is now the collection authority. The plaintext-store description and native
 receipts below record the first prototype, not the corrected storage route.
-The sidecar is retained only as an explicit legacy import source.
+Since 2026-12-03 the sidecar is not imported either: the desktop names it as an
+old form and leaves it alone ([composition_mere_retention D5](2026-11-02_composition_mere_retention_plan.md)).
 
 Status: first implementation slice, with model/integration checks and a scoped
 native sound-and-collection capture. This is not a complete third-party plugin
@@ -224,16 +225,11 @@ text from each analyzer. Plain text labels remain necessary alongside color.
 
 ## Durable collection
 
-> **Superseded storage (noted 2026-12-04).** This section describes the first
-> prototype. The desktop's active collection is now retained in Knot's own mere
-> as signed, sealed `RetainCompositionV1` operations through
-> `CompositionRetainPort` (see the retention correction at the top and
-> [composition in Knot's mere](2026-11-02_composition_mere_retention_plan.md)).
-> `collection.json` survives only as a legacy import source. The anchor and
-> Return-to-source rules below still describe current behaviour; the storage
-> paragraphs do not.
+*Historical (2026-12-03): this section describes the first prototype. The
+collection now lives in Knot's mere, and an old `collection.json` is refused by
+name rather than read.*
 
-The collection lives beside desktop preferences under
+The collection lived beside desktop preferences under
 `composition/collection.json`; reference data lives separately under
 `composition/references`. It is local plaintext, not encrypted or synchronized.
 The collection retains copies, so disabling or removing access to a source does

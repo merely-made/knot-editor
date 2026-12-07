@@ -97,7 +97,7 @@ async fn an_asserted_time_rides_the_signed_header_into_the_projection() {
     assert_eq!(projection.relations[0].asserted_at_ms, Some(TRANSCRIBED));
     let checkpoint = store.save_checkpoint(&vault).await.unwrap();
     assert_eq!(
-        checkpoint.snapshot.unwrap().relations[0].asserted_at_ms,
+        checkpoint.snapshot.relations[0].asserted_at_ms,
         Some(TRANSCRIBED)
     );
 }

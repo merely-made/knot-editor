@@ -44,7 +44,7 @@ connects them; its phases are planned work.
   preview, publishing, or replication dependencies.
 - `crates/knot-capture`: lightweight host-issued retention targets and receipts.
 - `crates/knot-composition`: selected-material schema, host-issued collection
-  capability, legacy import and offline WordNet conversion. Desktop collection
+  capability and offline WordNet conversion. Desktop collection
   records live in Knot's signed, sealed mere, not a separate plaintext store.
 - `crates/knot-readings`: the sandboxed Lua reading lane over typed document
   snapshots, the Mora sound reading and the portable metre scene exporter

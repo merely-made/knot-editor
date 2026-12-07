@@ -259,6 +259,20 @@ impl GraphState {
         self.notice = Some(declined_without_resident(&request));
     }
 
+    pub(crate) fn mere_focus(&self) -> Option<cambium::MereFocus> {
+        #[cfg(feature = "mere-retention")]
+        if let Some(link) = &self.overlay {
+            let session = self.overlay_reading.as_ref().and_then(|reading| reading.sessions.iter()
+                .find(|s| s.attached && !s.trashed).map(|s| s.id.as_uuid().to_string()));
+            return Some(cambium::MereFocus {
+                domain: link.domain.clone(),
+                mere_id: self.overlay_reading.as_ref().and_then(|r| r.mere_id).map(|id| id.to_string()),
+                graph: session,
+            });
+        }
+        None
+    }
+
     pub(super) fn overlay_busy(&self) -> bool {
         #[cfg(feature = "mere-retention")]
         if let Some(link) = &self.overlay {
@@ -511,6 +525,7 @@ impl GraphState {
             format!("Catalog reading {}.{errors}", reading.label)
         });
         let mut model = MereViewModel {
+            mere_id: None,
             title: "Knot graph".to_owned(),
             status,
             sessions: Vec::new(),

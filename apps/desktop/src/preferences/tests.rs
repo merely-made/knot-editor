@@ -30,43 +30,25 @@ fn json(path: &Path) -> Value {
 }
 
 #[test]
-fn legacy_width_migrates_without_losing_newer_preferences() {
-    use crate::appearance::{Measure, SourceFace};
+fn an_old_wide_key_is_refused_by_name_and_left_as_it_is() {
     let root = tempdir().unwrap();
     let path = root.path().join(PREFERENCES_FILE);
-    for (legacy, explicit, expected) in [
-        (true, None, Measure::Full),
-        (false, None, Measure::Medium),
-        (true, Some("narrow"), Measure::Narrow),
-    ] {
-        let mut appearance = serde_json::json!({
-            "wide": legacy,
-            "later-face": { "name": "Future face", "weight": 450 },
-        });
-        if let Some(measure) = explicit {
-            appearance["measure"] = Value::String(measure.into());
-        }
-        let future = appearance["later-face"].clone();
-        std::fs::write(
-            &path,
-            serde_json::json!({ "appearance": appearance }).to_string(),
-        )
-        .unwrap();
-        let mut store = PreferencesStore::open(path.clone());
-        assert_eq!(store.unreadable(), None);
-        assert_eq!(store.preferences().appearance.known.measure, expected);
-        let mut changed = store.preferences().appearance.known.clone();
-        changed.source_face = SourceFace::SystemMonospace;
-        changed.follow_hard_wrap = false;
-        store.save_appearance(&changed).unwrap();
-        let written = json(&path);
-        assert!(written["appearance"].get("wide").is_none());
-        assert_eq!(written["appearance"]["later-face"], future);
-        assert_eq!(
-            DesktopPreferences::load(&path).unwrap().appearance.known,
-            changed
-        );
-    }
+    let text = serde_json::json!({
+        "appearance": { "wide": true, "measure": "narrow", "font-size": 19 },
+    })
+    .to_string();
+    std::fs::write(&path, &text).unwrap();
+    let mut store = PreferencesStore::open(path.clone());
+    let why = store.unreadable().expect("the old key is refused").to_owned();
+    assert!(
+        why.starts_with(&format!(
+            "{} is in an old form this build does not read",
+            path.display()
+        )),
+        "{why}"
+    );
+    assert!(store.save_appearance(&changed()).is_err());
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), text);
 }
 
 #[test]

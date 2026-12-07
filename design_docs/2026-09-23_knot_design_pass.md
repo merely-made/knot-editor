@@ -48,7 +48,7 @@ menu entry shows the same shortcut the palette does.
 
 On Windows and Linux the title bar is client-drawn, using the host
 decorations seam that genet's
-`docs/2026-08-10_window_decorations_brief.md` landed (W0 to W4, headed
+`genet/design_docs/archive_docs/2026-12-07/2026-08-10_window_decorations_brief.md` landed (W0 to W4, headed
 receipts on Windows and both Macs): the bar declares `--app-region: drag` and
 its controls `no-drag`. It carries, in one row: the menus (File, Edit, View,
 Document, Site), the document title in the drag region, Save, the reading
@@ -512,7 +512,7 @@ slice order above:
 - [Application workspace plan](archive_docs/2026-11-02/2026-09-05_knot_application_workspace_plan.md)
 - [Predicates, inference and scripted readings](archive_docs/2026-11-02/2026-09-15_knot_predicates_inference_scripting_plan.md) (E1's index progress string)
 - [Native small-web authoring](archive_docs/2026-11-02/2026-09-11_small_web_authoring_plan.md)
-- `genet/docs/2026-08-10_window_decorations_brief.md`
+- `genet/design_docs/archive_docs/2026-12-07/2026-08-10_window_decorations_brief.md`
 - `repos/mere/design_docs/archive_docs/2026-10-28/2026-07-05_theme_modes_plan.md`
 - `mere/crates/cambium/cambium/src/{command_surface,frisket,workspace,overlay_surface,detail_panel,fold_projection}.rs`
 - `mere/crates/cambium/workbench/lib.rs`

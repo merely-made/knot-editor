@@ -32,6 +32,8 @@ namespace/agreed-work design remains optional community composition.
 
 - [Writer ergonomics brief (October 29)](2026-10-29_knot_writer_ergonomics_brief.md): digests Mark's IDE comparison. Knot stays an authoring browser, not an IDE. Records the correction that the desktop already edits several documents as Workbench tiles, the IDE ergonomics worth borrowing (multi-cursor, find and replace, quick open, rename, peek, problems pane), scripts that edit source through pack grants and `mere-source-edit` proposals, and a project as a signed graph record. Nothing scheduled.
 
+- [Macro packs (December 7)](2026-12-07_macro_packs_plan.md): plan for Knot to host Graphshell's Lua command packs. A writer-invoked pack command requests `knot.source.edit`; Knot rechecks the edits and applies them as one undo step with provenance. Phases MP0 (shared pack host in Graphshell) to MP3 (headed receipt); D1 to D5 ruled. Nothing built.
+
 - [Writing workspace and mesh publication direction](2026-10-29_knot_writing_workspace_and_mesh.md): corrects the desktop multi-document baseline, records separate writer-invoked macro authority and graph-project direction, and proposes full published-site replicas with resident serving, authenticated discovery, measured availability and an independent-device failover gate. This is a design record, with implementation and qualification still separate.
 
 The dated plans record Knot's development while it lived in Mere and its move

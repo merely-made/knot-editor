@@ -11,7 +11,8 @@ stands.
 means the lane as it was when this brief was written; Mark's quote is kept as spoken. Graphshell's
 [command packs plan](https://github.com/merely-made/graphshell/blob/main/design_docs/graphshell_docs/implementation_strategy/2026-11-24_command_packs_plan.md)
 has since landed the manifest, grant and palette mechanism the macro profile below describes,
-with Turnstone as its first host; Knot is not yet a host.
+with Turnstone as its first host. Knot becomes a host under the
+[macro packs plan](2026-12-07_macro_packs_plan.md) (2026-12-07), which carries sidequest 3 below.
 **Grounded against:** Knot `main` at `bdb1ff4`.
 **Anchors:**
 [Pelt/Knot direction](https://github.com/merely-made/genet/blob/main/docs/2026-07-24_pelt_knot_direction.md)

@@ -9,7 +9,7 @@
 //! and why a write to one fails.
 
 use crate::{ReadingInput, ReadingItemKind, hex32};
-use piccolo::{Callback, CallbackReturn, Context, Error, Stack, Table, UserData, Value};
+use didgeridoo::{Callback, CallbackReturn, Context, Error, Stack, Table, UserData, Value};
 use std::fmt;
 use std::sync::Arc;
 
@@ -258,7 +258,7 @@ pub(crate) fn host_of<'gc>(value: Value<'gc>) -> Option<&'gc Host> {
 /// `document:text_in(span)`: the source text under a span, a copy.
 fn text_in<'gc>(
     ctx: Context<'gc>,
-    _: piccolo::Execution<'gc, '_>,
+    _: didgeridoo::Execution<'gc, '_>,
     mut stack: Stack<'gc, '_>,
 ) -> Result<CallbackReturn<'gc>, Error<'gc>> {
     let (Some(Host::Document(input)), Some(Host::Span(range))) =

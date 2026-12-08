@@ -16,7 +16,7 @@ inker.workspace = true
 knot-document = { workspace = true, features = ["engine"] }
 mora.workspace = true
 mora-cmudict.workspace = true
-piccolo.workspace = true
+didgeridoo.workspace = true
 script-didge.workspace = true
 sceno = { workspace = true, optional = true }
 sceno-backdrops = { workspace = true, optional = true }

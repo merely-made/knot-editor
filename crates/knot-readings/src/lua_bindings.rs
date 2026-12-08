@@ -18,7 +18,7 @@
 use knot_document::KnotFoldKindV1;
 use crate::lua_host::{Endpoint, Host, Range, check_range, field, host_of, make, refuse, span};
 use crate::{NOTE_FORMATS, ReadingInput, ReadingItemKind, ReadingNoteV1, ReadingRowV1, hex32};
-use piccolo::{Callback, CallbackReturn, Context, Error, MetaMethod, Stack, Table, Value};
+use didgeridoo::{Callback, CallbackReturn, Context, Error, MetaMethod, Stack, Table, Value};
 use std::sync::Arc;
 
 /// The names a Lua reading may call. `text_in` is a method of a document
@@ -37,7 +37,7 @@ pub const READING_SURFACE: [&str; 10] = [
 ];
 
 /// Charge fuel for host work: one unit per item, at least one.
-fn charge(exec: &mut piccolo::Execution<'_, '_>, units: usize) {
+fn charge(exec: &mut didgeridoo::Execution<'_, '_>, units: usize) {
     exec.fuel()
         .consume(i32::try_from(units.max(1)).unwrap_or(i32::MAX));
 }

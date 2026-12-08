@@ -26,9 +26,9 @@ use crate::{
     ReadingBudget, ReadingError, ReadingInput, ReadingItem, ReadingProvenanceV1, ReadingResult,
     ReadingScript, split_items,
 };
-use piccolo::meta_ops::MetaOperatorError;
-use piccolo::thread::VMError;
-use piccolo::{
+use didgeridoo::meta_ops::MetaOperatorError;
+use didgeridoo::thread::VMError;
+use didgeridoo::{
     Closure, CompilerError, Context, DriveError, DriveLimits, Error, Executor, Lua,
     StashedExecutor, Table, Value,
 };
@@ -166,7 +166,7 @@ fn drive(
         max_ops: Some(budget.max_ops),
         max_heap_bytes: budget.max_heap_bytes,
     };
-    piccolo::drive(lua, executor, limits).map_err(|error| match error {
+    didgeridoo::drive(lua, executor, limits).map_err(|error| match error {
         DriveError::OutOfFuel { max_ops } => over_budget(
             format!("the reading ran past its budget of {max_ops} operations"),
             budget,

@@ -135,7 +135,7 @@ where
             .unwrap_or_default()
     }
 
-    /// Admit one newly paired writer without rebuilding the active LogSync
+    /// Admit one newly paired writer without rebuilding the active space sync
     /// session. Returns whether the materialized policy changed.
     pub fn admit_writer(&self, writer: [u8; 32]) -> bool {
         self.policy
@@ -455,20 +455,20 @@ where
     B: Backend + Clone + Send + Sync + 'static,
     D: SyncDomain,
 {
-    /// Join the real p2panda LogSync lane with the store's admission closure.
+    /// Join the space sync lane with the store's admission closure.
     pub async fn join(
         &self,
-        endpoint: murm_sync::CarrierHandle,
-        gossip: murm_sync::Gossip,
+        host: &murm_sync::SpaceHost,
+        peers: &impl murm_sync::PeerSource,
     ) -> Result<murm_sync::JoinedSpace<SyncExt>, stickleback::JoinError> {
         let accept_store = self.clone();
         murm_sync::JoinedSpace::join::<_, u64, _, _>(
+            host,
+            peers,
             // Scoped to kind AND space: a persona's vault space and any other
             // space on one endpoint would otherwise share a protocol id.
             stickleback::lane_id(D::VOCABULARY.lane_kind, self.policy.space_id),
             self.sync_store(),
-            endpoint,
-            gossip,
             self.policy.space_id,
             move |operation: Operation<SyncExt>| {
                 let store = accept_store.clone();

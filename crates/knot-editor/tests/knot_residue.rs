@@ -219,8 +219,8 @@ async fn overlay_alone(seed: Seed, mdns: bool) {
 /// (ruling 59): the store's join never sees the seed.
 async fn joined_alone(store: KnotSyncFileStore, seed: Seed) {
     let host = bind_overlay(seed, store.space_id(), true).await;
-    let (endpoint, gossip) = host.overlay().sync_parts().unwrap();
-    let joined = store.join(endpoint, gossip).await.unwrap();
+    let (endpoint, gossip) = host.overlay().space_parts().unwrap();
+    let joined = store.join(&endpoint, &gossip).await.unwrap();
     joined.leave_and_wait().await.unwrap();
     host.close().await.unwrap();
     drop((host, store));

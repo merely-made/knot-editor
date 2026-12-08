@@ -4265,10 +4265,10 @@ mod tests {
             .await
             .unwrap();
 
-        let (a_endpoint, a_gossip) = alice_transport.sync_parts().unwrap();
-        let (b_endpoint, b_gossip) = bob_transport.sync_parts().unwrap();
-        let alice_joined = alice_store.join(a_endpoint, a_gossip).await.unwrap();
-        let bob_joined = bob_store.join(b_endpoint, b_gossip).await.unwrap();
+        let (a_endpoint, a_gossip) = alice_transport.space_parts().unwrap();
+        let (b_endpoint, b_gossip) = bob_transport.space_parts().unwrap();
+        let alice_joined = alice_store.join(&a_endpoint, &a_gossip).await.unwrap();
+        let bob_joined = bob_store.join(&b_endpoint, &b_gossip).await.unwrap();
 
         tokio::time::timeout(Duration::from_secs(30), async {
             loop {

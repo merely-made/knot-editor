@@ -194,7 +194,7 @@ fn writers_to_refresh(peers: &[KnownPeer]) -> Vec<[u8; 32]> {
         .collect()
 }
 
-/// A bound transport and live LogSync session over one Knot space.
+/// A bound transport and live space sync session over one Knot space.
 pub struct KnotSyncHost {
     joined: JoinedSpace<KnotSyncExt>,
     network: OverlayHost,

@@ -214,9 +214,9 @@ impl KnotSyncHost {
 
         let (endpoint, gossip) = network
             .overlay()
-            .sync_parts()
+            .space_parts()
             .ok_or_else(|| KnotSyncHostError::Transport("gossip is unavailable".into()))?;
-        let joined = store.join(endpoint, gossip).await?;
+        let joined = store.join(&endpoint, &gossip).await?;
         Ok(Self {
             joined,
             network,
@@ -242,7 +242,7 @@ impl KnotSyncHost {
         self.joined.sync_status()
     }
 
-    /// Leave LogSync and close the transport before a persistent blob store is
+    /// Leave space sync and close the transport before a persistent blob store is
     /// reopened by another resident.
     pub async fn close(self) -> Result<(), KnotSyncHostError> {
         let Self {

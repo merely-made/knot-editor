@@ -4,7 +4,9 @@
 //! Host adapter: proposals do not own a buffer or grant write authority.
 use crate::{KnotDocumentIntentV1, KnotDocumentSession, KnotDocumentWritePostureV1};
 use cambium::{CaretSelection, TextCommand};
-use mere_source_edit::{EditReceipt, Proposal, SourceSnapshot, SourceStamp, TextEdit};
+use mere_source_edit::{
+    ChangedRange, EditReceipt, Proposal, SourceSnapshot, SourceStamp, TextEdit,
+};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 static NEXT_INSTANCE: AtomicU64 = AtomicU64::new(1);
@@ -110,6 +112,44 @@ impl KnotDocumentSession {
         Ok(application.receipt)
     }
 
+    /// Apply every edit of `proposal` as one undo step (Knot macro packs MP1,
+    /// D2): the sorted edits collapse into one replacement of the span from the
+    /// first edit's start to the last one's end, so Undo restores the exact
+    /// prior bytes and selection. The same authority checks as
+    /// [`apply_source_proposal`](Self::apply_source_proposal) run first, and
+    /// the proposal is rechecked against the current stamp and bytes. The
+    /// selection held before the run is mapped through the edits: outside
+    /// every edit it shifts by the preceding length changes; touching the
+    /// inside of one it collapses to that edit's end. No I/O; saving stays the
+    /// host's.
+    ///
+    /// # Errors
+    ///
+    /// Read-only posture or file, an active composition, an empty proposal, or
+    /// a stale or forged base. Each leaves the buffer, selection and undo
+    /// journal unchanged.
+    pub fn apply_source_batch(&mut self, proposal: &Proposal) -> Result<EditReceipt, String> {
+        self.check_proposal_authority()?;
+        let (Some(first), Some(last)) = (proposal.edits().first(), proposal.edits().last()) else {
+            return Err("the proposal makes no edits".into());
+        };
+        let span = first.start..last.end;
+        let application = proposal
+            .application(&self.source_stamp(), self.editor.source())
+            .map_err(|error| error.to_string())?;
+        let ranges = &application.receipt.ranges;
+        let (Some(head), Some(tail)) = (ranges.first(), ranges.last()) else {
+            return Err("the proposal makes no edits".into());
+        };
+        let text = &application.text[head.result_start..tail.result_end];
+        let after = map_selection(self.editor.selection(), ranges);
+        self.editor.input_mut().replace_range(span, text, after);
+        debug_assert_eq!(self.editor.source(), application.text);
+        self.refusal = None;
+        self.source_version.revision = application.receipt.result.revision;
+        Ok(application.receipt)
+    }
+
     fn checked_selection_range(
         &self,
         selection: CaretSelection,
@@ -139,9 +179,54 @@ impl KnotDocumentSession {
     }
 }
 
+/// Where a pre-run selection lands after the batch `ranges` (base and result
+/// coordinates, sorted). A selection reaching into an edit collapses to that
+/// edit's end; otherwise each end moves by the length changes before it.
+fn map_selection(selection: CaretSelection, ranges: &[ChangedRange]) -> CaretSelection {
+    let range = selection_range(selection);
+    let inside = ranges.iter().find(|r| {
+        if range.is_empty() {
+            r.base_start < range.start && range.start < r.base_end
+        } else {
+            range.start < r.base_end && r.base_start < range.end
+        }
+    });
+    if let Some(edit) = inside {
+        let at = cambium::CaretPosition {
+            byte: edit.result_end,
+            affinity: cambium::CaretAffinity::Downstream,
+        };
+        return CaretSelection {
+            anchor: at,
+            focus: at,
+        };
+    }
+    let shift = |position: cambium::CaretPosition| {
+        let delta: isize = ranges
+            .iter()
+            .filter(|r| r.base_end <= position.byte)
+            .map(|r| {
+                (r.result_end - r.result_start) as isize - (r.base_end - r.base_start) as isize
+            })
+            .sum();
+        cambium::CaretPosition {
+            byte: position.byte.saturating_add_signed(delta),
+            affinity: position.affinity,
+        }
+    };
+    CaretSelection {
+        anchor: shift(selection.anchor),
+        focus: shift(selection.focus),
+    }
+}
+
 fn selection_range(selection: CaretSelection) -> std::ops::Range<usize> {
     selection.anchor.byte.min(selection.focus.byte)..selection.anchor.byte.max(selection.focus.byte)
 }
+
+#[cfg(test)]
+#[path = "source_batch_tests.rs"]
+mod batch_tests;
 
 #[cfg(test)]
 mod tests {

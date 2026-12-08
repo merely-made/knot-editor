@@ -139,7 +139,7 @@ pub struct KnotDocumentSession {
     pub(crate) source_version: crate::source_edit::SourceVersion,
     write_posture: KnotDocumentWritePostureV1,
     last_save_outcome: Option<KnotDocumentSaveOutcomeV1>,
-    refusal: Option<KnotDocumentRefusalV1>,
+    pub(crate) refusal: Option<KnotDocumentRefusalV1>,
     last_save_failure: Option<KnotDocumentSaveFailureV1>,
 }
 impl KnotDocumentSession {

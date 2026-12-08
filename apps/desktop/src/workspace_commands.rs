@@ -35,6 +35,8 @@ pub(super) const CHANGES: &str = "view.changes";
 pub(super) const LINKS: &str = "view.links";
 pub(super) const LINK_DOCUMENT: &str = "document.link";
 pub(super) const APPEARANCE: &str = "view.appearance";
+pub(super) const COMMAND_PACKS: &str = "view.command-packs";
+pub(super) const PACKS_RELOAD: &str = "packs.reload-all";
 pub(super) const SUBMIT: &str = "document.submit";
 pub(super) const COMPARE: &str = "document.compare";
 pub(super) const SITE_OPEN: &str = "site.open";
@@ -95,7 +97,7 @@ fn item(id: &'static str, label: impl Into<String>, reason: Option<&'static str>
     item
 }
 
-pub(super) fn groups(state: &DesktopState) -> Vec<CommandItem> {
+pub(crate) fn groups(state: &DesktopState) -> Vec<CommandItem> {
     let doc = state.focused_key();
     let snapshot = doc.map(|_| state.document().snapshot());
     let no_doc = doc.is_none().then_some("No document is open.");
@@ -164,7 +166,8 @@ pub(super) fn groups(state: &DesktopState) -> Vec<CommandItem> {
         CommandItem::new(name).with_id(format!("{SITE_METADATA_PREFIX}{site_id}:{name}"))
     });
     let format = snapshot.as_ref().map(|snapshot| snapshot.format);
-    vec![
+    let packs_unavailable = state.packs.host().err().map(|_| "Command packs are unavailable.");
+    let mut groups = vec![
         CommandItem::new("File")
             .with_id("group.file")
             .with_children([
@@ -246,6 +249,8 @@ pub(super) fn groups(state: &DesktopState) -> Vec<CommandItem> {
                 item(CHANGES, "Changes", no_doc),
                 item(LINKS, "Links", no_doc),
                 item(APPEARANCE, "Appearance", None),
+                item(COMMAND_PACKS, "Command packs\u{2026}", None),
+                item(PACKS_RELOAD, "Reload command packs", packs_unavailable),
             ]),
         CommandItem::new("Document")
             .with_id("group.document")
@@ -295,7 +300,32 @@ pub(super) fn groups(state: &DesktopState) -> Vec<CommandItem> {
                 ),
                 item(SITE_CLOSE, "Close site", no_site),
             ]),
-    ]
+    ];
+    groups.extend(pack_group(state));
+    groups
+}
+
+/// Writer-invoked macros (macro packs MP2): omitted while no pack command
+/// targets Knot.
+fn pack_group(state: &DesktopState) -> Option<CommandItem> {
+    let reason = state.pack_target_unavailable();
+    let items: Vec<CommandItem> = state
+        .packs
+        .commands()
+        .into_iter()
+        .map(|command| {
+            let item = CommandItem::new(command.label).with_id(command.id);
+            match reason {
+                Some(reason) => item.disabled_because(reason),
+                None => item,
+            }
+        })
+        .collect();
+    (!items.is_empty()).then(|| {
+        CommandItem::new("Packs")
+            .with_id("group.packs")
+            .with_children(items)
+    })
 }
 
 pub(super) fn palette_items(groups: &[CommandItem]) -> Vec<CommandItem> {
@@ -357,7 +387,7 @@ pub(super) fn shortcut_id(press: &KeyPress) -> Option<&'static str> {
 impl DesktopState {
     /// A command's final authority check, shared by menu, palette, toolbar and
     /// keyboard. A stale visual row cannot perform an action after focus moves.
-    pub(super) fn activate_command(&mut self, id: &str) {
+    pub(crate) fn activate_command(&mut self, id: &str) {
         if id == PALETTE {
             self.open_command_palette();
             return;
@@ -436,6 +466,8 @@ impl DesktopState {
             LINKS => self.toggle_reading(ReadingKind::Links),
             LINK_DOCUMENT => crate::link_workflow::begin(self),
             APPEARANCE => self.toggle_appearance(),
+            COMMAND_PACKS => self.toggle_command_packs(),
+            PACKS_RELOAD => self.reload_command_packs(),
             COMPARE => self.compare_disk(),
             SUBMIT => self.toggle_reading(ReadingKind::Submit),
             SITE_OPEN => self.scroll.popover.open = true,
@@ -465,6 +497,9 @@ impl DesktopState {
                     SITE_CLOSE => self.request_close_site(site),
                     _ => unreachable!(),
                 }
+            },
+            id if self.packs.commands().iter().any(|command| command.id == id) => {
+                self.run_pack_command(id);
             },
             _ => self.message = Some(format!("Unknown command: {id}.")),
         }

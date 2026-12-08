@@ -19,6 +19,13 @@ pub struct KnotLane {
     sheet: String,
     capture_run: Option<String>,
     metre_pointer: Option<(f32, f32)>,
+    /// The focused file's bytes when `disk-baseline` ran (macro packs MP3).
+    disk_baseline: Option<(std::path::PathBuf, Vec<u8>)>,
+    source_baseline: Option<String>,
+    /// Where `pack-install` copies packs and what it resolves relative pack
+    /// folders against; `None` uses `$KNOT_CAPTURE_DIR/packs` and the working
+    /// directory, as a headed receipt does.
+    pack_dirs: Option<(std::path::PathBuf, std::path::PathBuf)>,
 }
 
 impl KnotLane {
@@ -26,10 +33,22 @@ impl KnotLane {
         Self {
             sheet,
             metre_pointer: None,
+            disk_baseline: None,
+            source_baseline: None,
+            pack_dirs: None,
             capture_run: std::env::var_os("KNOT_CAPTURE_CORRELATION")
                 .filter(|value| value == "1")
                 .map(|_| uuid::Uuid::new_v4().to_string()),
         }
+    }
+
+    /// Copy installed packs into `scratch` and resolve relative pack folders
+    /// against `base` (a windowless run has no capture directory and its own
+    /// working directory).
+    #[must_use]
+    pub fn with_pack_dirs(mut self, scratch: std::path::PathBuf, base: std::path::PathBuf) -> Self {
+        self.pack_dirs = Some((scratch, base));
+        self
     }
 }
 
@@ -264,4 +283,5 @@ fn capture_fields(state: &DesktopState) -> std::collections::BTreeMap<String, St
 #[cfg(test)]
 mod tests;
 
+mod packs;
 mod product;

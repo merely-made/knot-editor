@@ -7,6 +7,7 @@
 pub mod appearance;
 pub mod changes;
 pub mod collapse;
+mod command_packs;
 pub mod composition;
 pub mod document_folding;
 mod document_links;
@@ -188,6 +189,18 @@ pub fn run_desktop_with_targets_and_relations(
         directories::BaseDirs::new().map(|dirs| dirs.data_local_dir().join("Knot/window.json"))
     };
     let initial_geometry = placement_path.as_deref().and_then(placement::load);
+    // Command packs install per app (macro packs D5): beside window.json, or
+    // under the isolated settings root a receipt launches with.
+    let command_packs_root = if receipt {
+        preferences_path
+            .as_deref()
+            .and_then(std::path::Path::parent)
+            .map(PathBuf::from)
+    } else if preferences_path.is_some() {
+        directories::BaseDirs::new().map(|dirs| dirs.data_local_dir().join("Knot"))
+    } else {
+        None
+    };
     if let Some(path) = placement_path {
         hooks = hooks.save_window_placement_on_exit(move |geometry| {
             if let Err(error) = placement::save(&path, geometry) {
@@ -283,6 +296,7 @@ pub fn run_desktop_with_targets_and_relations(
             state.set_capture_limit(capture_max_bytes);
             state.set_readings_root(readings_root.clone());
             state.set_preferences_path(preferences_path.clone());
+            state.set_command_packs_root(command_packs_root.clone());
             theme_session::load_library(&mut state);
             state.set_recovery_path(recovery_path, wake.clone());
             if let Some(domain) = mere_overlay {

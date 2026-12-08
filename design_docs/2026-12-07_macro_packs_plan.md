@@ -248,8 +248,37 @@ packs" command.
 
 ## Findings
 
-None yet.
+- **Undo label (MP2 step 7):** Cambium's undo journal stores snapshots, not named steps, so it
+  cannot carry a label. None was added; the pack and command live in the provenance log and the
+  status message instead.
+- **One undo step needed a Cambium primitive (MP1):** routing the batch through Knot's existing
+  edit path restored the replaced span's selection on Undo rather than the writer's prior one.
+  Cambium gained `TextInput::replace_range(range, text, selection)`, one journal step that
+  restores the prior selection; `apply_source_batch` replaces the span from the first edit's
+  start to the last edit's end with the proposal's result slice and maps the selection through
+  the edits.
+- **Install path (MP2 step 8):** the panel carries its own path field with Install and "Install
+  in dev mode" buttons instead of a `PathCommand` popover variant, so installing needs no
+  second surface. Folders already under `Knot/command-packs/` but not installed list with their
+  own Install buttons, as in Turnstone.
+- **The receipt drives menus, not the palette (MP3):** on macOS Knot draws a client title bar
+  with top-level menus and no Commands button, so the scenario runs pack commands from the
+  Packs menu and opens the panel and Reload from View. Both are built from the same command
+  groups as the palette, so the same ids and the same recheck apply. Headed presentation stalled
+  in four of five relaunches of the final binary with the screen unlocked; the receipt folder
+  keeps those runs.
+- **Headed launches start in `/` (MP3):** the macOS launcher goes through LaunchServices, so
+  `pack-install` resolves a relative pack folder against `$KNOT_SRC` when it is set. A
+  windowless run of the same scenario lives in `apps/desktop/tests/scenario_lane.rs`.
 
 ## Progress
 
 - 2026-12-07: plan written; D1 to D5 ruled.
+- 2026-12-08: MP0 met (graphshell `410f90d1d`, `2c908630e`; Turnstone re-exports the shared host).
+  MP1 met: Cambium `TextInput::replace_range` (graphshell `610002b3c`) and
+  `apply_source_batch` with six tests. MP2 met: `apps/desktop/src/command_packs.rs` with the
+  panel, the Packs palette group, `packs.reload-all`, `view.command-packs` and nine headless tests.
+  MP3 met: `scenarios/macro_packs.scn` ends `RESULT ok` headed on macOS with five captures and
+  windowless (`macro_pack_scenario_edits_undoes_refuses_and_reloads`), against Graphshell
+  `cff36856a` (receipts: `archive_docs/receipts/2026-12-07_macro_packs_plan_receipts.md`). The
+  plan has landed.

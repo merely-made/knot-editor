@@ -1,0 +1,57 @@
+# Macro packs MP3: a writer-invoked Lua command pack edits the focused source as
+# one undo step, an ungranted pack is refused, and a reload changes behaviour.
+# Launch with a scratch copy of fixtures/macro_quotes.djot and isolated settings
+# (APPDATA) at KNOT_TEST_WIDTH=1200, where macOS's client title bar shows View and
+# Packs as top-level menus; see scenarios/README.md.
+log knot macro-packs: launched
+assert snap format == Djot
+assert snap document == macro_quotes.djot
+assert snap dirty == false
+disk-baseline
+pack-install fixtures/command-packs/typographer
+pack-install fixtures/command-packs/overreach
+assert snap pack_commands == 2
+click role:menuitem @data-key=group.view
+click role:menuitem @data-key=view.command-packs
+settle 2
+assert snap command_packs_open == true
+capture installed
+click role:menuitem @data-key=group.packs
+click role:menuitem @data-key=typographer:quotes
+settle 2
+assert snap message ~ Typographer · Typographer: curly quotes: 8 edits. Undo reverts them.
+assert snap pack_applications == 1
+assert snap dirty == true
+assert-source-contains “keep it short” and then “cut the rest”
+assert-disk-unchanged
+capture run
+click role:menuitem @data-key=group.edit
+click role:menuitem @data-key=edit.undo
+settle 2
+assert-source-baseline
+assert snap dirty == false
+assert-disk-unchanged
+capture undo
+click role:menuitem @data-key=group.packs
+click role:menuitem @data-key=overreach:edit
+settle 2
+assert snap message ~ not granted knot.source.edit
+assert snap message ~ DomainTruth
+assert snap pack_applications == 1
+assert-source-baseline
+assert-disk-unchanged
+capture refusal
+pack-replace typographer quotes.lua \128\156 \128\152
+pack-replace typographer quotes.lua \128\157 \128\153
+click role:menuitem @data-key=group.view
+click role:menuitem @data-key=packs.reload-all
+settle 2
+assert snap message == Command packs reloaded.
+click role:menuitem @data-key=group.packs
+click role:menuitem @data-key=typographer:quotes
+settle 2
+assert snap pack_applications == 2
+assert-source-contains ‘keep it short’ and then ‘cut the rest’
+assert-disk-unchanged
+capture reload
+log knot macro-packs: done

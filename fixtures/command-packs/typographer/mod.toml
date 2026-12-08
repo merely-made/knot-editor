@@ -1,0 +1,15 @@
+abi = 1
+mod_id = "typographer"
+display_name = "Typographer"
+mod_type = "lua"
+
+[grants]
+commands = ["knot.source.edit"]
+
+[[contributes]]
+kind = "command"
+id = "typographer:quotes"
+label = "Typographer: curly quotes"
+effect = "DomainTruth"
+source = "quotes.lua"
+targets = ["knot"]

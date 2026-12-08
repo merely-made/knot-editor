@@ -51,6 +51,9 @@ knot-document = { workspace = true, features = ["highlight", "engine"] }
 tinct = { version = ">=0.2.0", git = "https://github.com/merely-made/graphshell.git", branch = "main" }
 knot-catalog.workspace = true
 knot-readings = { workspace = true, features = ["portable-scenes"] }
+# Lua command packs as writer-invoked macros (macro packs MP2): Graphshell's
+# shared pack host and runner.
+command-packs.workspace = true
 knot-composition.workspace = true
 reference-data.workspace = true
 blake3.workspace = true
@@ -64,6 +67,8 @@ tokio = { version = "1", features = ["rt", "time"] }
 
 [dev-dependencies]
 pollster = "1"
+# Recomputes the script hash a macro's provenance records.
+sha2.workspace = true
 tempfile = "3"
 
 [lints]

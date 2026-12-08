@@ -492,6 +492,76 @@ fn the_lane_drives_the_desktop_by_role_and_label() {
     );
 }
 
+/// Macro packs MP3, windowless: the receipt's scenario runs against scratch
+/// copies of the fixture document and packs, with no captures.
+#[test]
+fn macro_pack_scenario_edits_undoes_refuses_and_reloads() {
+    let root = tempdir().unwrap();
+    let fixture = scenario_path("fixtures/macro_quotes.djot");
+    let document = root.path().join("macro_quotes.djot");
+    std::fs::copy(&fixture, &document).unwrap();
+    let source = std::fs::read_to_string(scenario_path("macro_packs.scn")).unwrap();
+    let source = source
+        .lines()
+        .filter(|line| !line.trim_start().starts_with("capture "))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let scenario = root.path().join("macro_packs.scn");
+    std::fs::write(&scenario, source).unwrap();
+    let config = LaneConfig {
+        scenario,
+        capture_dir: None,
+        receipt: Some(root.path().join("macro_packs.done")),
+    };
+    let receipt = config.receipt_path().unwrap();
+    let repository = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let lane = KnotLane::new(desktop_sheet())
+        .with_pack_dirs(root.path().join("scratch-packs"), repository);
+    let mut lane =
+        mandrake::Lane::from_config(config, lane, cambium_genet_winit_host::read_file).unwrap();
+    let mut hooks = host_hooks();
+    let mut app_after_frame = hooks.after_frame;
+    hooks.after_frame = Box::new(move |ctx| {
+        app_after_frame(ctx);
+        lane.after_frame(ctx);
+    });
+    let mut state = DesktopState::with_path(
+        KnotDocumentSession::open(&document).unwrap(),
+        WindowCommands::new(),
+        Some(document.clone()),
+    );
+    state.set_command_packs_root(Some(root.path().join("data")));
+    // macOS's client title bar, wide enough that View and Packs are top-level menus.
+    state.set_command_chrome(knot_desktop::workspace::CommandChrome::ClientTitlebar);
+    let mut h = Harness::with_hooks(
+        Init {
+            state,
+            logic: desktop_view as Logic,
+            sheet: desktop_sheet(),
+            fonts: Vec::new(),
+            images: Vec::new(),
+        },
+        hooks,
+    );
+    for _ in 0..1_000 {
+        h.layout_at(WIDE_TOOLBAR_WIDTH, 800.0);
+        h.after_frame();
+        h.drain_pointer();
+        h.after_dispatch();
+        h.process_wake();
+        if h.close_requested() {
+            break;
+        }
+    }
+    let text = std::fs::read_to_string(&receipt).expect("the lane wrote its receipt");
+    assert!(text.starts_with("RESULT ok"), "{text}");
+    assert_eq!(std::fs::read(&document).unwrap(), std::fs::read(&fixture).unwrap());
+    assert!(
+        root.path().join("data/command-packs").exists(),
+        "the packs live in the data folder"
+    );
+}
+
 #[cfg(feature = "mere-retention")]
 #[path = "scenario_lane/signed_history.rs"]
 mod signed_history;

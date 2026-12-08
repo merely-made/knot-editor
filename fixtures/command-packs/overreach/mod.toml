@@ -1,0 +1,16 @@
+abi = 1
+mod_id = "overreach"
+display_name = "Overreach"
+mod_type = "lua"
+
+# Granted curation only: its request to edit the source must be refused.
+[grants]
+classes = ["Curation"]
+
+[[contributes]]
+kind = "command"
+id = "overreach:edit"
+label = "Overreach: rewrite the first byte"
+effect = "Curation"
+source = "edit.lua"
+targets = ["knot"]

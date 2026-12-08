@@ -167,6 +167,8 @@ Site folders are the existing small project model. A general one can grow from t
    batch of source-edit proposals with one preview.
 3. **Invoked-macro proof**: one Lua command-pack command (`lua-command`) that returns a source-edit proposal
    through the adapter Knot's link workflow already uses.
+   *Landed 2026-12-08 under the [macro packs plan](2026-12-07_macro_packs_plan.md): a granted
+   pack's `knot.source.edit` requests apply as one source-edit proposal and one undo step.*
 4. **Project record**: choose nested graph versus manifest; settle the Finder
    representation and whether site folders become one kind of project.
 5. **Problems pane** over typed readings across open documents.

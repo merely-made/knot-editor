@@ -264,6 +264,9 @@ impl mandrake::Product for KnotLane {
             return Ok(());
         }
         let parts: Vec<_> = line.split_whitespace().collect();
+        if let Some(result) = self.pack_step(ctx, &parts) {
+            return result;
+        }
         if let ["checkpoint-metre", name] = parts.as_slice() {
             if name.is_empty() || !name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-') {
                 return Err("simple checkpoint name required".into());

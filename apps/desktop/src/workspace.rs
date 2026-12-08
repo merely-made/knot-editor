@@ -12,7 +12,7 @@ use crate::preferences::PreferencesStore;
 use crate::recovery::{RecoveryId, RecoveryRecord, RecoveryRetention};
 use crate::recovery_runtime::RecoveryRuntime;
 #[path = "workspace_commands.rs"]
-mod commands;
+pub(crate) mod commands;
 #[path = "catalog_folds.rs"]
 mod catalog_folds;
 #[path = "context_navigation.rs"]
@@ -389,6 +389,8 @@ pub struct DesktopState {
     pub(crate) capture_limit: usize,
     pub(crate) graph: GraphState,
     appearance_open: bool,
+    /// Installed Lua command packs and their panel (macro packs MP2).
+    pub(crate) packs: crate::command_packs::PackState,
     font_licenses_open: bool,
     preferences: Option<PreferencesStore>,
     recovery: Option<RecoveryRuntime>,
@@ -519,6 +521,7 @@ impl DesktopState {
             capture_limit: DEFAULT_CAPTURE_MAX_BYTES,
             graph: GraphState::default(),
             appearance_open: false,
+            packs: crate::command_packs::PackState::default(),
             font_licenses_open: false,
             preferences: None,
             recovery: None,
@@ -1157,6 +1160,12 @@ impl DesktopState {
                     .to_string(),
             )
             .with_field("appearance_open", self.appearance_open.to_string())
+            .with_field("command_packs_open", self.packs.panel_open.to_string())
+            .with_field("pack_commands", self.packs.commands().len().to_string())
+            .with_field(
+                "pack_applications",
+                self.packs.applications().count().to_string(),
+            )
             .with_field("viewport_width", format!("{:.0}", self.viewport.0))
             .with_field("viewport_height", format!("{:.0}", self.viewport.1))
             .with_field(
@@ -3658,6 +3667,19 @@ impl DesktopState {
         self.appearance_open = !self.appearance_open;
     }
 
+    pub(crate) fn toggle_command_packs(&mut self) {
+        self.packs.panel_open = !self.packs.panel_open;
+    }
+
+    /// Open Knot's command packs under `data_root/command-packs` (macro packs
+    /// D5); `None` leaves them unavailable with a reason.
+    pub fn set_command_packs_root(&mut self, data_root: Option<PathBuf>) {
+        self.packs = match data_root {
+            Some(root) => crate::command_packs::PackState::open(&root),
+            None => crate::command_packs::PackState::default(),
+        };
+    }
+
     /// Select a preview heading's source range in `document` (the focused
     /// one when `None`), focusing that document first.
     pub(crate) fn select_preview_heading(
@@ -5340,6 +5362,10 @@ pub fn desktop_view(state: &DesktopState) -> DesktopView {
                     .attr("aria-hidden", "true")
                     .attr("style", format!("position:fixed;left:0;top:0;display:block;width:1ch;height:1px;visibility:hidden;overflow:hidden;font-family:{};font-size:{}px;", state.appearance.source_face.css_family(), state.appearance.font_size)),
                 state.appearance_open.then_some(appearance_panel),
+                state
+                    .packs
+                    .panel_open
+                    .then(|| crate::command_packs::panel(state)),
                 state.link_form.as_ref().map(|_| crate::link_workflow::form_view(state)),
                 document_frame(state),
                 state.pending.as_ref().map(|_| prompt),
@@ -7496,6 +7522,7 @@ pub const DESKTOP_CSS: &str = concat!(
     ".knot-command-palette .command-item[aria-disabled=true] { opacity:0.55; }",
     ".knot-command-palette .command-item.selected { outline:2px solid currentColor; outline-offset:-2px; }",
     ".knot-appearance-panel { display:flex; flex-direction:column; gap:8px; padding:10px; border:1px solid; max-height:30vh; min-width:0; flex-shrink:0; overflow:auto; box-sizing:border-box; }",
+    ".knot-pack-row { display:flex; flex-direction:column; gap:4px; } .knot-pack-line { display:block; } .knot-pack-actions { display:flex; gap:4px; }",
     ".knot-appearance-row { display:flex; align-items:center; flex-wrap:wrap; gap:6px; }",
     ".knot-font-licenses { max-height:240px; overflow:auto; }",
     ".knot-font-licenses pre { white-space:pre-wrap; overflow-wrap:anywhere; font:inherit; }",

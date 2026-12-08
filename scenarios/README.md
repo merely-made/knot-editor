@@ -219,3 +219,36 @@ automatic document reopening, pointer dragging or saved layout undo controls.
 The Forme receipt runner (`Code/testing/knot-editor/receipts/2026-10-29_forme_workspace/run_native.py`)
 creates the isolated profile and fixture, requires both successful process exit
 and scenario completion, and adds a default-settings compact native check.
+
+`macro_packs.scn` is the macro packs MP3 receipt
+(`design_docs/2026-12-07_macro_packs_plan.md`). Launch it with a scratch copy of
+`fixtures/macro_quotes.djot` (the scenario edits the buffer but never saves, and
+asserts the file's bytes are unchanged throughout) and a fresh `APPDATA`, which
+also holds the run's `Knot/command-packs`. `pack-install` copies
+`fixtures/command-packs/typographer` and `overreach` from the repository root into
+the capture directory's `packs/` before installing them, so set `KNOT_SRC` to the
+repository root when the launcher does not start there (LaunchServices starts in
+`/`):
+
+```sh
+cp scenarios/fixtures/macro_quotes.djot /tmp/knot-macro-packs-doc/
+python3 scripts/run_macos_scenario.py \
+  --binary /absolute/knot/target/debug/knot --prefix KNOT \
+  --scenario /absolute/knot/scenarios/macro_packs.scn \
+  --output /tmp/knot-macro-packs \
+  --env APPDATA=/tmp/knot-macro-packs-profile \
+  --env KNOT_SRC=/absolute/knot \
+  --env KNOT_TEST_WIDTH=1200 --env KNOT_TEST_HEIGHT=800 \
+  -- /tmp/knot-macro-packs-doc/macro_quotes.djot
+```
+
+It drives the title bar's View and Packs menus, which are top-level at 1200
+logical pixels; below 1150 they collapse into the Menu.
+
+It installs both packs and opens the Command packs panel (capture `installed`),
+runs Typographer's curly-quotes command as eight edits in one undo step (`run`),
+undoes it back to the original bytes (`undo`), refuses the Curation-only
+`overreach` pack's source edit (`refusal`), then edits the scratch pack to single
+quotes, reloads every pack and runs it again (`reload`). The windowless test
+`macro_pack_scenario_edits_undoes_refuses_and_reloads` in
+`apps/desktop/tests/scenario_lane.rs` runs the same file without captures.

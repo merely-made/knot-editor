@@ -49,13 +49,18 @@ pub enum KnotSettingsError {
 #[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(default, deny_unknown_fields)]
 pub struct KnotSyncSettings {
-    /// The other devices this persona syncs with.
-    ///
-    /// A writer key serves twice: it is the key admitted to write this space
-    /// and the transport node id dialled to reach that device. Knot binds its
-    /// transport with the writer seed, so the two cannot drift apart the way
-    /// they can in the personal graph.
+    /// Writer keys admitted by name. Before D88 each was also the device's
+    /// node id and was dialled; since, they are the earlier writers whose
+    /// logs stay admitted (D89), and a listed device dials carriers.
     pub paired_writers: Vec<PairedWriter>,
+    /// The carrier keys of the persona's other devices, dialled to reach
+    /// them (D88). The door admits a device by its documents, not by this.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub paired_carriers: Vec<PairedWriter>,
+    /// Set once this device has opened listed and taken its store's
+    /// earlier writers into `paired_writers` (D89).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub listed: bool,
     /// iroh relay urls. Empty leaves this device LAN-only, since p2panda
     /// registers no relay by default.
     pub relay_urls: Vec<String>,
@@ -125,8 +130,8 @@ impl KnotSettings {
     }
 }
 
-/// One paired device: the writer key that identifies it, and a disposable
-/// hint for reaching it.
+/// One paired key, writer or carrier, and a disposable hint for reaching
+/// its device.
 ///
 /// The split is the point. `key` is identity and is never guessed at; the
 /// hint is a route that was true once. A stale hint costs a failed dial
@@ -135,8 +140,7 @@ impl KnotSettings {
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct PairedWriter {
-    /// The device's writer key, 64-hex. Both what it may write and what is
-    /// dialled to reach it.
+    /// The key, 64-hex.
     pub key: String,
     /// The peer's last known endpoint ticket, seeded at open as a best-effort
     /// dial candidate. `None` until this device has connected once.
@@ -163,30 +167,82 @@ fn bare_writer_keys(value: &serde_json::Value) -> bool {
         .is_some_and(|writers| writers.iter().any(serde_json::Value::is_string))
 }
 
+fn keys(paired: &[PairedWriter]) -> Result<Vec<[u8; 32]>, KnotSettingsError> {
+    paired.iter().map(|known| parse_hex32(&known.key)).collect()
+}
+
+fn find<'a>(paired: &'a [PairedWriter], key: &[u8; 32]) -> Option<&'a PairedWriter> {
+    let key = hex32(key);
+    paired.iter().find(|known| known.key.eq_ignore_ascii_case(&key))
+}
+
+fn add(paired: &mut Vec<PairedWriter>, key: [u8; 32]) -> bool {
+    if find(paired, &key).is_some() {
+        return false;
+    }
+    paired.push(PairedWriter::new(hex32(&key)));
+    true
+}
+
+fn remove(paired: &mut Vec<PairedWriter>, key: [u8; 32]) -> bool {
+    let key = hex32(&key);
+    let before = paired.len();
+    paired.retain(|known| !known.key.eq_ignore_ascii_case(&key));
+    paired.len() != before
+}
+
 impl KnotSyncSettings {
     /// The paired writers as raw keys.
     pub fn paired_writer_keys(&self) -> Result<Vec<[u8; 32]>, KnotSettingsError> {
-        self.paired_writers
-            .iter()
-            .map(|writer| parse_hex32(&writer.key))
-            .collect()
+        keys(&self.paired_writers)
+    }
+
+    /// The paired carriers as raw keys.
+    pub fn paired_carrier_keys(&self) -> Result<Vec<[u8; 32]>, KnotSettingsError> {
+        keys(&self.paired_carriers)
     }
 
     /// Every dial hint recorded so far, for seeding at open.
     pub fn dial_hints(&self) -> Vec<String> {
         self.paired_writers
             .iter()
-            .filter_map(|writer| writer.last_endpoint.clone())
+            .chain(&self.paired_carriers)
+            .filter_map(|known| known.last_endpoint.clone())
             .collect()
     }
 
-    /// The hint recorded for one device, if any.
-    pub fn endpoint_for(&self, writer: &[u8; 32]) -> Option<&str> {
-        let writer = hex32(writer);
-        self.paired_writers
-            .iter()
-            .find(|known| known.key.eq_ignore_ascii_case(&writer))
+    /// The hint recorded for one device, writer or carrier, if any.
+    pub fn endpoint_for(&self, key: &[u8; 32]) -> Option<&str> {
+        find(&self.paired_carriers, key)
+            .or_else(|| find(&self.paired_writers, key))
             .and_then(|known| known.last_endpoint.as_deref())
+    }
+
+    /// Pair another device by its carrier key (D88). False when present.
+    pub fn pair_carrier(&mut self, carrier: [u8; 32]) -> bool {
+        add(&mut self.paired_carriers, carrier)
+    }
+
+    /// Forget a carrier and its hint. False when it was not paired.
+    pub fn unpair_carrier(&mut self, carrier: [u8; 32]) -> bool {
+        remove(&mut self.paired_carriers, carrier)
+    }
+
+    /// Take a listed device's earlier writers once (D89): every author with
+    /// a log here but `own`. Whether anything changed.
+    pub fn adopt_earlier_writers(
+        &mut self,
+        authors: impl IntoIterator<Item = [u8; 32]>,
+        own: [u8; 32],
+    ) -> bool {
+        if self.listed {
+            return false;
+        }
+        for author in authors.into_iter().filter(|author| *author != own) {
+            add(&mut self.paired_writers, author);
+        }
+        self.listed = true;
+        true
     }
 
     /// Record where a device was last reachable. Returns whether anything
@@ -197,8 +253,9 @@ impl KnotSyncSettings {
     pub fn remember_endpoint(&mut self, writer: [u8; 32], ticket: &str) -> bool {
         let writer = hex32(&writer);
         let Some(known) = self
-            .paired_writers
+            .paired_carriers
             .iter_mut()
+            .chain(self.paired_writers.iter_mut())
             .find(|known| known.key.eq_ignore_ascii_case(&writer))
         else {
             return false;
@@ -213,27 +270,14 @@ impl KnotSyncSettings {
     /// Record another device. False when already present, so re-pairing does
     /// not accumulate duplicates or discard a learned route.
     pub fn pair(&mut self, writer: [u8; 32]) -> bool {
-        let writer = hex32(&writer);
-        if self
-            .paired_writers
-            .iter()
-            .any(|known| known.key.eq_ignore_ascii_case(&writer))
-        {
-            return false;
-        }
-        self.paired_writers.push(PairedWriter::new(writer));
-        true
+        add(&mut self.paired_writers, writer)
     }
 
     /// Forget a device. False when it was not paired, so unpairing twice is
     /// not an error. The hint goes with it: an unpaired device's route is not
     /// ours to keep.
     pub fn unpair(&mut self, writer: [u8; 32]) -> bool {
-        let writer = hex32(&writer);
-        let before = self.paired_writers.len();
-        self.paired_writers
-            .retain(|known| !known.key.eq_ignore_ascii_case(&writer));
-        self.paired_writers.len() != before
+        remove(&mut self.paired_writers, writer)
     }
 }
 
@@ -409,6 +453,21 @@ mod tests {
 
         assert!(sync.unpair([0x02; 32]));
         assert_eq!(sync.endpoint_for(&[0x02; 32]), None);
+        assert!(sync.dial_hints().is_empty());
+    }
+
+    #[test]
+    fn a_listed_device_adopts_its_earlier_writers_once() {
+        let mut sync = KnotSyncSettings::default();
+        sync.pair([0x41; 32]);
+        assert!(sync.pair_carrier([0x51; 32]));
+        assert!(!sync.pair_carrier([0x51; 32]));
+        assert!(sync.adopt_earlier_writers([[0x41; 32], [0x42; 32], [0x43; 32]], [0x43; 32]));
+        assert_eq!(sync.paired_writer_keys().unwrap(), vec![[0x41; 32], [0x42; 32]]);
+        assert!(!sync.adopt_earlier_writers([[0x44; 32]], [0x43; 32]), "once only");
+        assert!(sync.remember_endpoint([0x51; 32], "carrier-route"));
+        assert_eq!(sync.endpoint_for(&[0x51; 32]), Some("carrier-route"));
+        assert!(sync.unpair_carrier([0x51; 32]));
         assert!(sync.dial_hints().is_empty());
     }
 

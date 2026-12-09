@@ -32,6 +32,8 @@ pub struct KnotSpaceAuthoritySnapshot {
     evidence_readers: BTreeSet<[u8; 32]>,
     evidence_sources: BTreeSet<[u8; 32]>,
     route_hints: BTreeMap<[u8; 32], String>,
+    /// Carrier keys a listed device dials (D88); a writer is not dialled.
+    carriers: BTreeSet<[u8; 32]>,
 }
 
 impl Default for KnotSpaceAuthoritySnapshot {
@@ -53,41 +55,50 @@ impl KnotSpaceAuthoritySnapshot {
         let evidence_readers = evidence_readers.into_iter().collect::<BTreeSet<_>>();
         let evidence_sources = evidence_sources.into_iter().collect::<BTreeSet<_>>();
         let route_hints = route_hints.into_iter().collect::<BTreeMap<_, _>>();
-        let revision = authority_revision(
+        let mut snapshot = Self {
             source,
-            &writers,
-            &evidence_readers,
-            &evidence_sources,
-            &route_hints,
-        );
-        Self {
-            source,
-            revision,
+            revision: [0; 32],
             writers,
             evidence_readers,
             evidence_sources,
             route_hints,
-        }
+            carriers: BTreeSet::new(),
+        };
+        snapshot.revision = authority_revision(&snapshot);
+        snapshot
+    }
+
+    /// The same view with `carriers` to dial.
+    #[must_use]
+    pub fn with_carriers(mut self, carriers: impl IntoIterator<Item = [u8; 32]>) -> Self {
+        self.carriers = carriers.into_iter().collect();
+        self.revision = authority_revision(&self);
+        self
     }
 
     /// Materialize personal authority and cached routes from Personae pairing.
+    /// Writers are admitted; peers are reached at writers before D88 and at
+    /// carriers since, so both serve and fetch evidence.
     pub fn from_personal_settings(settings: &KnotSyncSettings) -> Result<Self, KnotSettingsError> {
         let writers = settings.paired_writer_keys()?;
-        let route_hints = writers
+        let carriers = settings.paired_carrier_keys()?;
+        let peers = writers.iter().chain(&carriers).copied().collect::<BTreeSet<_>>();
+        let route_hints = peers
             .iter()
-            .filter_map(|writer| {
+            .filter_map(|peer| {
                 settings
-                    .endpoint_for(writer)
-                    .map(|ticket| (*writer, ticket.to_string()))
+                    .endpoint_for(peer)
+                    .map(|ticket| (*peer, ticket.to_string()))
             })
             .collect::<Vec<_>>();
         Ok(Self::new(
             KnotAuthoritySource::PersonalPairing,
             writers.iter().copied(),
-            writers.iter().copied(),
-            writers.iter().copied(),
+            peers.iter().copied(),
+            peers.iter().copied(),
             route_hints,
-        ))
+        )
+        .with_carriers(carriers))
     }
 
     /// Materialize independent communal rights from Gemot authority facts.
@@ -141,6 +152,11 @@ impl KnotSpaceAuthoritySnapshot {
         self.writers.iter().copied()
     }
 
+    /// Carrier keys to dial.
+    pub fn carriers(&self) -> impl Iterator<Item = [u8; 32]> + '_ {
+        self.carriers.iter().copied()
+    }
+
     /// Peers allowed to read retained evidence from this space.
     pub fn evidence_readers(&self) -> impl Iterator<Item = [u8; 32]> + '_ {
         self.evidence_readers.iter().copied()
@@ -164,28 +180,25 @@ impl KnotSpaceAuthoritySnapshot {
     }
 }
 
-fn authority_revision(
-    source: KnotAuthoritySource,
-    writers: &BTreeSet<[u8; 32]>,
-    evidence_readers: &BTreeSet<[u8; 32]>,
-    evidence_sources: &BTreeSet<[u8; 32]>,
-    route_hints: &BTreeMap<[u8; 32], String>,
-) -> [u8; 32] {
+fn authority_revision(view: &KnotSpaceAuthoritySnapshot) -> [u8; 32] {
     let mut hasher = blake3::Hasher::new();
     hasher.update(b"knot.space-authority/v1\0");
-    hasher.update(&[match source {
+    hasher.update(&[match view.source {
         KnotAuthoritySource::PersonalPairing => 1,
         KnotAuthoritySource::GemotCapabilities => 2,
     }]);
-    hash_peers(&mut hasher, b"writers", writers);
-    hash_peers(&mut hasher, b"evidence-readers", evidence_readers);
-    hash_peers(&mut hasher, b"evidence-sources", evidence_sources);
+    hash_peers(&mut hasher, b"writers", &view.writers);
+    hash_peers(&mut hasher, b"evidence-readers", &view.evidence_readers);
+    hash_peers(&mut hasher, b"evidence-sources", &view.evidence_sources);
     hasher.update(b"route-hints");
-    hasher.update(&(route_hints.len() as u64).to_be_bytes());
-    for (peer, ticket) in route_hints {
+    hasher.update(&(view.route_hints.len() as u64).to_be_bytes());
+    for (peer, ticket) in &view.route_hints {
         hasher.update(peer);
         hasher.update(&(ticket.len() as u64).to_be_bytes());
         hasher.update(ticket.as_bytes());
+    }
+    if !view.carriers.is_empty() {
+        hash_peers(&mut hasher, b"carriers", &view.carriers);
     }
     *hasher.finalize().as_bytes()
 }

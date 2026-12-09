@@ -24,9 +24,15 @@ use zeroize::Zeroizing;
 use super::storage::{self, RecordKind};
 use super::cipher::operation_aad;
 use super::{
-    AssertedTime, EncryptionProfile, LOG_ID, LocalCheck, StoredOperation, SyncCipher, SyncDomain,
-    SyncError, SyncExt, SyncPolicy, SyncSealer, causal_entries, seal_event,
+    AsSigner, AssertedTime, EncryptionProfile, LOG_ID, Listed, LocalCheck, Signer, StoredOperation,
+    SyncCipher, SyncDomain, SyncError, SyncExt, SyncPolicy, SyncSealer, causal_entries, seal_event,
 };
+
+/// How one operation is signed: a key made here from a seed, or a writer.
+enum Signing<'a> {
+    Key(SigningKey),
+    Writer(&'a super::Writer),
+}
 
 /// Replicated encrypted event store for one space, for one domain.
 #[derive(Clone)]
@@ -62,6 +68,7 @@ impl<B, D: SyncDomain> SyncStore<B, D> {
             policy: SyncPolicy {
                 space_id,
                 writers: Arc::new(RwLock::new(writers.into_iter().collect())),
+                listed: Arc::new(RwLock::new(None)),
                 encryption,
                 words: &D::VOCABULARY,
             },
@@ -154,6 +161,30 @@ where
             .unwrap_or(false)
     }
 
+    /// Admit, beside the named writers, every writer `listed` answers for,
+    /// asked at each operation: a directory of documents (D88). Shared by
+    /// every clone of this store.
+    pub fn admit_listed(&self, listed: impl Fn(&[u8; 32]) -> bool + Send + Sync + 'static) {
+        let listed: Listed = Arc::new(listed);
+        if let Ok(mut slot) = self.policy.listed.write() {
+            *slot = Some(listed);
+        }
+    }
+
+    /// Whether `writer` is admitted, by name or by documents.
+    pub fn admits(&self, writer: &[u8; 32]) -> bool {
+        self.policy.admits(writer)
+    }
+
+    /// Every author with a log in this store.
+    pub async fn authors(&self) -> Result<BTreeSet<[u8; 32]>, D::Error> {
+        let logs: BTreeMap<VerifyingKey, Vec<u64>> = self
+            .store
+            .resolve(&Topic::from(self.policy.space_id))
+            .await?;
+        Ok(logs.keys().map(|author| *author.as_bytes()).collect())
+    }
+
     /// Replace communal writer admission from a newly materialized Gemot view.
     pub fn replace_admitted_writers(&self, writers: impl IntoIterator<Item = [u8; 32]>) -> bool {
         let next = writers.into_iter().collect::<BTreeSet<_>>();
@@ -173,7 +204,7 @@ where
     /// Seal, sign, admit, and store the next event in this device's log.
     pub async fn author_with_cipher(
         &self,
-        signing_seed: &[u8; 32],
+        signing_seed: &impl AsSigner,
         cipher: SyncCipher<'_>,
         event: &D::Event,
     ) -> Result<Operation<SyncExt>, D::Error> {
@@ -183,7 +214,7 @@ where
 
     pub async fn author_with_cipher_at(
         &self,
-        signing_seed: &[u8; 32],
+        signing_seed: &impl AsSigner,
         cipher: SyncCipher<'_>,
         event: &D::Event,
         asserted_at: AssertedTime,
@@ -195,14 +226,22 @@ where
 
     pub(crate) async fn author_under_gate(
         &self,
-        signing_seed: &[u8; 32],
+        signing_seed: &impl AsSigner,
         cipher: SyncCipher<'_>,
         event: &D::Event,
         asserted_at: AssertedTime,
     ) -> Result<Operation<SyncExt>, D::Error> {
         self.require_cipher(cipher)?;
-        let signing_key = SigningKey::from_bytes(signing_seed);
-        let author = signing_key.verifying_key();
+        // A seed signs here with p2panda's key, as before D88; a writer signs
+        // where its key is.
+        let signing = match signing_seed.signer() {
+            Signer::Seed(seed) => Signing::Key(SigningKey::from_bytes(seed)),
+            Signer::Writer(writer) => Signing::Writer(writer),
+        };
+        let author = match &signing {
+            Signing::Key(key) => *key.verifying_key().as_bytes(),
+            Signing::Writer(writer) => writer.public_key(),
+        };
         let records = self.load_operations().await?;
         let entries = causal_entries(&records);
         let parents = observed_frontier(&entries)?;
@@ -210,7 +249,7 @@ where
         let closed = causal_projection(&entries)?;
         self.domain.validate_local(LocalCheck {
             event,
-            author: *author.as_bytes(),
+            author,
             records: &records,
             order: &closed.order,
             cipher,
@@ -218,34 +257,35 @@ where
             parents: &parents,
             space_id: self.policy.space_id,
         })?;
-        let (seq_num, backlink) = author_head(&entries, *author.as_bytes(), &LOG_ID)?;
+        let (seq_num, backlink) = author_head(&entries, author, &LOG_ID)?;
         let plaintext = Zeroizing::new(
             serde_json::to_vec(event).map_err(|error| SyncError::Payload(error.to_string()))?,
         );
         // The AEAD AAD stays at v1: the asserted time is bound by the ed25519
         // signature over the CBOR header and by the operation hash, and the
         // body through payload_hash. Changing this would orphan sealed bodies.
-        let aad = operation_aad::<D>(self.policy.space_id, author.as_bytes(), seq_num);
+        let aad = operation_aad::<D>(self.policy.space_id, &author, seq_num);
         let ciphertext = seal_event(cipher, &aad, plaintext.as_slice())?;
         let body = Body::from_bytes(&ciphertext);
-        // p2panda 0.7.1 made the header's CBOR cache, size and digest private
-        // and folded signing into the builder: `build` encodes, signs and
-        // caches the digest in one step, so the struct-literal + `sign` pair
-        // has no equivalent. The builder derives verifying_key from the
-        // signing key -- the same value `author` already held.
-        let header = Header::builder()
+        // p2panda 0.7.1 folded signing into the builder: `build` encodes,
+        // signs and caches the digest in one step. Either way the header
+        // carries `author` as its verifying key.
+        let builder = Header::builder()
             .body(&ciphertext)
             .seq_num(seq_num)
-            .backlink(backlink.map(Hash::from))
-            .build(
-                &signing_key,
-                SyncExt {
-                    space_id: self.policy.space_id,
-                    encryption: self.policy.encryption,
-                    parents,
-                    asserted_at_ms: asserted_at.resolve(),
-                },
-            );
+            .backlink(backlink.map(Hash::from));
+        let extensions = SyncExt {
+            space_id: self.policy.space_id,
+            encryption: self.policy.encryption,
+            parents,
+            asserted_at_ms: asserted_at.resolve(),
+        };
+        let header = match &signing {
+            Signing::Key(key) => builder.build(key, extensions),
+            Signing::Writer(writer) => writer
+                .header(builder, extensions)
+                .map_err(|refusal| SyncError::Signing(refusal.to_string()))?,
+        };
         let operation = Operation {
             hash: header.hash(),
             header,
@@ -263,12 +303,7 @@ where
     }
 
     pub(crate) fn require_admitted_writer(&self, writer: [u8; 32]) -> Result<(), D::Error> {
-        if self
-            .policy
-            .writers
-            .read()
-            .is_ok_and(|writers| writers.contains(&writer))
-        {
+        if self.policy.admits(&writer) {
             return Ok(());
         }
         Err(SyncError::Payload(D::VOCABULARY.writer_refusal.into()).into())
@@ -474,6 +509,32 @@ where
                 let store = accept_store.clone();
                 async move { matches!(store.accept(&operation).await, Ok(true)) }
             },
+        )
+        .await
+    }
+
+    /// [`Self::join`] behind `gate` (persona document D64, D88): each peer
+    /// presents its documents before a session carries anything. A gated
+    /// lane and an ungated one never meet.
+    pub async fn join_gated(
+        &self,
+        host: &murm_sync::SpaceHost,
+        peers: &impl murm_sync::PeerSource,
+        gate: Arc<dyn murm_sync::SpaceGate>,
+    ) -> Result<murm_sync::JoinedSpace<SyncExt>, stickleback::JoinError> {
+        let accept_store = self.clone();
+        murm_sync::JoinedSpace::join_gated::<_, u64, _, _, _>(
+            host,
+            peers,
+            stickleback::lane_id(D::VOCABULARY.lane_kind, self.policy.space_id),
+            self.sync_store(),
+            self.policy.space_id,
+            move |operation: Operation<SyncExt>| {
+                let store = accept_store.clone();
+                async move { matches!(store.accept(&operation).await, Ok(true)) }
+            },
+            murm_sync::SyncHooksList::<Topic>::new(),
+            gate,
         )
         .await
     }

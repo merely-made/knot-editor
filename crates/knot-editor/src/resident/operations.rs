@@ -7,24 +7,25 @@
 use super::*;
 
 impl KnotSyncHost {
-    /// Bind a transport for `signing_seed` and join `store`'s space.
+    /// Bind a transport for `binding` and join `store`'s space.
     ///
-    /// The transport key is the writer seed, so a device's node id and its
-    /// author identity are the same value. That is what lets a paired writer
-    /// serve as both the thing admitted and the thing dialled.
-    pub async fn open(
+    /// A seed is both node id and writer, and its lane is ungated. A listed
+    /// device binds its carrier key and meets its peers at a gated door,
+    /// where documents admit them (D88); the store admits the authors its
+    /// persona lists, beside the named writers.
+    pub async fn open<'a>(
         store: &KnotSyncFileStore,
-        signing_seed: &[u8; 32],
+        binding: impl Into<KnotBinding<'a>>,
         config: KnotSyncHostConfig,
     ) -> Result<Self, KnotSyncHostError> {
-        Self::open_inner(store, signing_seed, config, None).await
+        Self::open_inner(store, binding.into(), config, None).await
     }
 
     /// Bind personal-device sync and serve clip evidence only to paired
     /// Personae-derived writer identities.
-    pub async fn open_with_evidence(
+    pub async fn open_with_evidence<'a>(
         store: &KnotSyncFileStore,
-        signing_seed: &[u8; 32],
+        binding: impl Into<KnotBinding<'a>>,
         config: KnotSyncHostConfig,
         blobs: Arc<BlobStore>,
         max_artifact_bytes: u64,
@@ -37,7 +38,7 @@ impl KnotSyncHost {
         let readers = BlobReadAuthorizer::new();
         Self::open_with_scoped_evidence(
             store,
-            signing_seed,
+            binding,
             config,
             blobs,
             readers,
@@ -51,9 +52,9 @@ impl KnotSyncHost {
     /// The content-retention actor receives the same handle and binds each
     /// retained hash to this space. This keeps one custody truth across local
     /// authoring and remote serving.
-    pub async fn open_with_scoped_evidence(
+    pub async fn open_with_scoped_evidence<'a>(
         store: &KnotSyncFileStore,
-        signing_seed: &[u8; 32],
+        binding: impl Into<KnotBinding<'a>>,
         config: KnotSyncHostConfig,
         blobs: Arc<BlobStore>,
         readers: BlobReadAuthorizer,
@@ -69,7 +70,7 @@ impl KnotSyncHost {
         let sources = BlobPeerAuthorizer::from_peers(config.authority.evidence_sources());
         Self::open_inner(
             store,
-            signing_seed,
+            binding.into(),
             config,
             Some(KnotEvidenceHost {
                 store: EvidenceStore::Local { blobs, readers },
@@ -82,9 +83,9 @@ impl KnotSyncHost {
     }
 
     /// Bind a communal space with an authorizer materialized from Gemot facts.
-    pub async fn open_with_communal_evidence(
+    pub async fn open_with_communal_evidence<'a>(
         store: &KnotSyncFileStore,
-        signing_seed: &[u8; 32],
+        binding: impl Into<KnotBinding<'a>>,
         config: KnotSyncHostConfig,
         blobs: Arc<BlobStore>,
         max_artifact_bytes: u64,
@@ -110,7 +111,7 @@ impl KnotSyncHost {
         readers.replace_readers(scope, config.authority.evidence_readers());
         Self::open_inner(
             store,
-            signing_seed,
+            binding.into(),
             config,
             Some(KnotEvidenceHost {
                 store: EvidenceStore::Local { blobs, readers },
@@ -127,9 +128,9 @@ impl KnotSyncHost {
     /// process holds no blob store: peers fetch verified streams from this
     /// endpoint, whose provider reads them from the resident.
     #[cfg(feature = "door-custody")]
-    pub async fn open_with_door_evidence(
+    pub async fn open_with_door_evidence<'a>(
         store: &KnotSyncFileStore,
-        signing_seed: &[u8; 32],
+        binding: impl Into<KnotBinding<'a>>,
         config: KnotSyncHostConfig,
         custody: Arc<door_evidence::DoorEvidence>,
         max_artifact_bytes: u64,
@@ -148,7 +149,7 @@ impl KnotSyncHost {
         let sources = BlobPeerAuthorizer::from_peers(config.authority.evidence_sources());
         Self::open_inner(
             store,
-            signing_seed,
+            binding.into(),
             config,
             Some(KnotEvidenceHost {
                 store: EvidenceStore::Door(custody),
@@ -162,13 +163,16 @@ impl KnotSyncHost {
 
     pub(super) async fn open_inner(
         store: &KnotSyncFileStore,
-        signing_seed: &[u8; 32],
+        binding: KnotBinding<'_>,
         config: KnotSyncHostConfig,
         evidence: Option<KnotEvidenceHost>,
     ) -> Result<Self, KnotSyncHostError> {
         validate_authority_source(store.encryption_profile(), config.authority.source())?;
-        // Borrowed into the builder's one cleared copy (Mere vault lock ruling 49).
-        let mut builder = IrohTransport::builder_from_seed_ref(signing_seed);
+        let mut builder = binding.builder();
+        let listed = match binding {
+            KnotBinding::Seed(_) => None,
+            KnotBinding::Listed(device) => Some(Arc::new(ListedDoor::new(device))),
+        };
         if let Some(evidence) = &evidence {
             builder = match &evidence.store {
                 EvidenceStore::Local { blobs, readers } => {
@@ -189,8 +193,12 @@ impl KnotSyncHost {
         )
         .await
         .map_err(|error| KnotSyncHostError::Transport(error.to_string()))?;
+        let dial: Vec<[u8; 32]> = match &listed {
+            Some(_) => config.authority.carriers().collect(),
+            None => config.authority.writers().collect(),
+        };
         network
-            .seed_peers(config.authority.writers())
+            .seed_peers(dial)
             .await
             .map_err(|error| KnotSyncHostError::Transport(error.to_string()))?;
 
@@ -216,19 +224,22 @@ impl KnotSyncHost {
             .overlay()
             .space_parts()
             .ok_or_else(|| KnotSyncHostError::Transport("gossip is unavailable".into()))?;
-        let joined = store.join(&endpoint, &gossip).await?;
-        Ok(Self {
+        let joined = Self::join_space(store, &endpoint, &gossip, listed.as_ref()).await?;
+        let host = Self {
             joined,
             network,
             store: store.clone(),
             space_id: store.space_id(),
             evidence,
             authority: config.authority,
-        })
+            listed,
+        };
+        host.apply_listed(true).await?;
+        Ok(host)
     }
 
-    /// This device's node id, which is also its writer key: what the other
-    /// devices must admit.
+    /// This device's node id: its writer key for a seed binding, its
+    /// carrier key for a listed one.
     pub fn node_id(&self) -> [u8; 32] {
         self.network.local_peer_id().to_bytes()
     }
@@ -324,6 +335,7 @@ impl KnotSyncHost {
 
         let previous_writers = self.authority.writers().collect::<BTreeSet<_>>();
         let next_writers = next.writers().collect::<BTreeSet<_>>();
+        let (previous_dialled, next_dialled) = (self.dialled(&self.authority), self.dialled(&next));
         match next.source() {
             KnotAuthoritySource::PersonalPairing => {
                 for writer in previous_writers.difference(&next_writers) {
@@ -346,7 +358,7 @@ impl KnotSyncHost {
             evidence.sources.replace(next.evidence_sources());
         }
 
-        for writer in previous_writers.difference(&next_writers).copied() {
+        for writer in previous_dialled.difference(&next_dialled).copied() {
             if let Err(error) = self.network.remove_peer(writer).await {
                 tracing::warn!(
                     %error,
@@ -355,7 +367,7 @@ impl KnotSyncHost {
                 );
             }
         }
-        for writer in next_writers.difference(&previous_writers).copied() {
+        for writer in next_dialled.difference(&previous_dialled).copied() {
             if let Err(error) = self.network.add_peer(writer).await {
                 tracing::warn!(
                     %error,
@@ -379,6 +391,7 @@ impl KnotSyncHost {
             }
         }
         self.authority = next;
+        self.apply_listed(true).await?;
         Ok(true)
     }
 

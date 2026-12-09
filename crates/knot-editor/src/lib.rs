@@ -21,6 +21,7 @@ pub mod edition_frame;
 mod directory;
 mod embedding;
 mod endpoint;
+mod listed;
 mod file_revision;
 #[cfg(feature = "peers")]
 mod mark;
@@ -149,9 +150,11 @@ pub use search::{
 pub use settings::{
     KnotSettings, KnotSettingsError, KnotSyncSettings, hex32, knot_settings_path, parse_hex32,
 };
+pub use listed::{KNOT_DEVICE_LABEL, KnotCarrier, KnotDevice};
+pub use knot_sync::{AsSigner, HeldSigner, Signer, Writer};
 pub use startup::{
-    KNOT_APP_ID, PersonalVaultKeys, SIGNING_KEY_CONTEXT, StartupUnlockedPersonalVault,
-    VAULT_KEY_CONTEXT, persona_vault_root,
+    KNOT_APP_ID, PersonalVaultKeys, StartupUnlockedPersonalVault, VAULT_KEY_CONTEXT,
+    persona_vault_root,
 };
 pub use knot_sync::{
     KNOT_COMMONS_ENCRYPTION_PROFILE, KnotAssertedTime, KnotAutomaticTextMerge,

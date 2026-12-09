@@ -5,26 +5,18 @@
 // SPDX-License-Identifier: MPL-2.0
 
 use castellan_client::custody::ReleasedEpochKey;
-use knot_editor::{PersonalVaultKeys, StartupUnlockedPersonalVault};
-use p2panda_core::SigningKey;
+use knot_editor::{KnotDevice, PersonalVaultKeys, StartupUnlockedPersonalVault};
 use personae::PersonaId;
 use tempfile::tempdir;
 
-/// A release shaped like djinn's, from fixed bytes: the test has no djinn.
+/// A release shaped like djinn's, from fixed bytes, and a fixture device:
+/// the test has no djinn.
 fn released(seed: u8) -> PersonalVaultKeys {
     let keys = PersonalVaultKeys::requests()
         .into_iter()
-        .enumerate()
-        .map(|(index, request)| {
-            let bytes = [seed.wrapping_add(index as u8); 32];
-            let key = match request.public_only {
-                true => *SigningKey::from_bytes(&bytes).verifying_key().as_bytes(),
-                false => bytes,
-            };
-            ReleasedEpochKey { request, key }
-        })
+        .map(|request| ReleasedEpochKey { request, key: [seed; 32] })
         .collect::<Vec<_>>();
-    PersonalVaultKeys::from_released(&keys).unwrap()
+    PersonalVaultKeys::from_released(&keys, KnotDevice::fixture([seed; 32])).unwrap()
 }
 
 #[test]

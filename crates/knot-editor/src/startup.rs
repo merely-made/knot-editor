@@ -8,15 +8,16 @@
 //!
 //! This is the production seam between djinn's custody route and Knot's
 //! sealed, signed document store. Knot never opens a wallet or a vault
-//! (dramatis repo plan, D5): djinn derives the persona vault's keys from the
-//! persona epoch and releases only those ([`PersonalVaultKeys`], D11). With
-//! djinn absent or Locked the persona is pending; Knot holds no fallback key
-//! and writes nothing (D12).
+//! (dramatis repo plan, D5): djinn derives the persona vault's key from the
+//! persona epoch and releases only that ([`PersonalVaultKeys`], D11), and
+//! this device's writer and carrier come from custody under the label `knot`
+//! (dramatis persona document D54, D88 to D90). With djinn absent or Locked,
+//! or custody refusing the device keys, the persona is pending; Knot holds no
+//! fallback key and writes nothing (D12, D90).
 
 use crate::KnotFileStoreExt as _;
 use std::fs;
 use std::path::{Path, PathBuf};
-#[cfg(feature = "peers")]
 use std::sync::Arc;
 
 use ostiary::app_admission::AppId;
@@ -24,11 +25,10 @@ use castellan_client::custody::{EpochKeyRequest, ReleasedEpochKey};
 use castellan_client::custody_client::{
     BlockingCustodyClient, CustodyClient, CustodyClientError,
 };
-use p2panda_core::SigningKey;
-#[cfg(feature = "peers")]
-use personae::Ed25519Keypair;
 use personae::PersonaId;
 use zeroize::Zeroizing;
+
+use crate::listed::KnotDevice;
 
 use crate::{
     KnotCheckpointRepairReceipt, KnotEndpoint, KnotResidentSource, KnotSyncCipher, KnotSyncEvent,
@@ -40,47 +40,39 @@ use crate::KnotPublishSource;
 /// The epoch derivation of a persona's Knot vault key. djinn's release
 /// policy names it.
 pub const VAULT_KEY_CONTEXT: &str = "mere.knot.persona-vault.root.v1";
-/// The epoch derivation of a Knot writer, device-bound: each device of a
-/// persona is its own writer.
-pub const SIGNING_KEY_CONTEXT: &str = "mere.knot.persona-vault.writer.v1";
 /// The application Knot calls djinn as.
 pub const KNOT_APP_ID: &str = "knot-editor";
 const SPACE_ID_CONTEXT: &str = "mere.knot.persona-vault.space.v1";
 const KNOT_VAULT_DIR: &str = "vault";
 const KNOT_SYNC_FILE: &str = "knot/sync.redb";
 
-/// The keys one persona's Knot vault runs on, as djinn released them.
-///
-/// - the vault key, the same on every device of the persona;
-/// - this device's writer seed, mixed with its device root, so two devices
-///   are two writers and two nodes.
+/// The keys one persona's Knot vault runs on: the vault key djinn released,
+/// the same on every device of the persona, and this device's Knot writer
+/// and carrier from custody.
 pub struct PersonalVaultKeys {
     vault_key: Zeroizing<[u8; 32]>,
-    signing_seed: Zeroizing<[u8; 32]>,
+    device: KnotDevice,
 }
 
 impl PersonalVaultKeys {
-    /// What Knot asks djinn to derive, in order.
+    /// What Knot asks djinn to derive: the vault key alone. The writer seed
+    /// is no longer asked for (D90).
     pub fn requests() -> Vec<EpochKeyRequest> {
-        vec![
-            EpochKeyRequest::secret(VAULT_KEY_CONTEXT, false),
-            EpochKeyRequest::secret(SIGNING_KEY_CONTEXT, true),
-        ]
+        vec![EpochKeyRequest::secret(VAULT_KEY_CONTEXT, false)]
     }
 
-    /// Take the keys out of a release answering [`Self::requests`].
-    pub fn from_released(keys: &[ReleasedEpochKey]) -> Result<Self, String> {
-        let requests = Self::requests();
-        let [vault, signing] = [&requests[0], &requests[1]];
-        let find = |request: &EpochKeyRequest| {
-            keys.iter()
-                .find(|key| key.request == *request)
-                .map(|key| key.key)
-                .ok_or_else(|| format!("djinn's release lacks {}", request.context))
-        };
+    /// The vault key out of a release answering [`Self::requests`], beside
+    /// this device's Knot keys.
+    pub fn from_released(keys: &[ReleasedEpochKey], device: KnotDevice) -> Result<Self, String> {
+        let request = &Self::requests()[0];
+        let vault = keys
+            .iter()
+            .find(|key| key.request == *request)
+            .map(|key| key.key)
+            .ok_or_else(|| format!("djinn's release lacks {}", request.context))?;
         Ok(Self {
-            vault_key: Zeroizing::new(find(vault)?),
-            signing_seed: Zeroizing::new(find(signing)?),
+            vault_key: Zeroizing::new(vault),
+            device,
         })
     }
 
@@ -98,7 +90,8 @@ impl PersonalVaultKeys {
                 Self::requests(),
             )
             .map_err(custody_error)?;
-        Self::from_released(&keys)
+        let device = KnotDevice::from_djinn(persona, device_label.map(str::to_owned))?;
+        Self::from_released(&keys, device)
     }
 
     /// [`Self::from_djinn`], from async code.
@@ -117,16 +110,23 @@ impl PersonalVaultKeys {
             )
             .await
             .map_err(custody_error)?;
-        Self::from_released(&keys)
+        let label = device_label.map(str::to_owned);
+        let device = tokio::task::spawn_blocking(move || KnotDevice::from_djinn(persona, label))
+            .await
+            .map_err(|error| format!("custody's device keys were not answered: {error}"))??;
+        Self::from_released(&keys, device)
     }
 
-    /// This device's writer key, and so also its transport node id: what the
-    /// other devices must admit before its operations will fold. Deriving it
-    /// opens no Knot store, so pairing tools run beside a resident.
+    /// This device's writer key: what the other devices admit before its
+    /// operations will fold. Asking for it opens no Knot store, so pairing
+    /// tools run beside a resident.
     pub fn writer(&self) -> [u8; 32] {
-        *SigningKey::from_bytes(&self.signing_seed)
-            .verifying_key()
-            .as_bytes()
+        self.device.author()
+    }
+
+    /// This device's Knot keys and documents.
+    pub fn device(&self) -> &KnotDevice {
+        &self.device
     }
 
     fn writers(&self, admitted: impl IntoIterator<Item = [u8; 32]>) -> Vec<[u8; 32]> {
@@ -140,7 +140,7 @@ impl PersonalVaultKeys {
 
 /// A custody failure as Knot reports it: pending when djinn is absent or
 /// Locked (D12), a failure otherwise.
-fn custody_error(error: CustodyClientError) -> String {
+pub(crate) fn custody_error(error: CustodyClientError) -> String {
     match error.is_pending() {
         true => format!("the Knot persona is pending until djinn is running and unlocked: {error}"),
         false => format!("djinn did not release the Knot persona's keys: {error}"),
@@ -151,7 +151,7 @@ fn custody_error(error: CustodyClientError) -> String {
 pub struct StartupUnlockedPersonalVault {
     vault: KnotVault,
     store: KnotSyncFileStore,
-    signing_seed: Zeroizing<[u8; 32]>,
+    device: KnotDevice,
     checkpoint_repair: KnotCheckpointRepairReceipt,
 }
 
@@ -209,7 +209,7 @@ impl StartupUnlockedPersonalVault {
         Ok(Self {
             vault,
             store,
-            signing_seed: keys.signing_seed,
+            device: keys.device,
             checkpoint_repair,
         })
     }
@@ -217,13 +217,10 @@ impl StartupUnlockedPersonalVault {
     /// Open this persona's sealed vault plus signed operation store with the
     /// keys djinn released.
     ///
-    /// The writer is device-distinct because djinn mixes this machine's
-    /// device root into it, and carrying the persona epoch to a second device
-    /// is why that matters: the vault key and space must be identical across
-    /// devices so both can decrypt the same space, but the writer must not
-    /// be, because its public half is also the node identity. Two devices
-    /// deriving one writer would be one node on the network and one author in
-    /// a per-author log, and neither works.
+    /// The vault key and space are the same on every device of the persona,
+    /// so each can decrypt the same space; the writer is this device's own
+    /// author key under `knot`, so each device is its own author in a
+    /// per-author log (D54).
     ///
     /// `admitted` carries the other devices' writer keys, which is how a
     /// second device's operations pass admission.
@@ -259,7 +256,7 @@ impl StartupUnlockedPersonalVault {
         let authority = Self {
             vault,
             store,
-            signing_seed: keys.signing_seed,
+            device: keys.device,
             checkpoint_repair,
         };
         authority.refuse_unsynced_vault()?;
@@ -270,7 +267,7 @@ impl StartupUnlockedPersonalVault {
     /// uses. This is an endpoint-owned setup seam, not a cleartext file write.
     pub fn author_document(&self, document: VaultDocument) -> Result<(), String> {
         pollster::block_on(self.store.author(
-            &self.signing_seed,
+            self.device.writer(),
             &self.vault,
             &KnotSyncEvent::Put(document),
         ))
@@ -278,12 +275,15 @@ impl StartupUnlockedPersonalVault {
         .map_err(|error| format!("could not author Knot persona document: {error}"))
     }
 
-    /// This device's writer key, and so also its transport node id: what the
-    /// other devices must admit before its operations will fold.
+    /// This device's writer key: what the other devices must admit before
+    /// its operations will fold.
     pub fn writer(&self) -> [u8; 32] {
-        *SigningKey::from_bytes(&self.signing_seed)
-            .verifying_key()
-            .as_bytes()
+        self.device.author()
+    }
+
+    /// This device's Knot keys and documents, for binding a transport.
+    pub fn device(&self) -> &KnotDevice {
+        &self.device
     }
 
     /// The signed operation store, for binding a transport to it.
@@ -306,12 +306,6 @@ impl StartupUnlockedPersonalVault {
             .map_err(|error| format!("could not read Knot relation projection: {error}"))
     }
 
-    /// The seed this device signs and binds its transport with, lent: a copy
-    /// taken into async code would outlive the unlock (Mere vault lock ruling 49).
-    pub fn signing_seed(&self) -> &[u8; 32] {
-        &self.signing_seed
-    }
-
     /// Consume the recovered authority into a writable Graphshell endpoint.
     pub fn into_endpoint(self, grant: KnotWriteGrant) -> Result<KnotEndpoint, String> {
         Ok(self.into_resident_source()?.session(Some(grant)))
@@ -319,7 +313,17 @@ impl StartupUnlockedPersonalVault {
 
     /// Consume the startup unlock into one cloneable resident source.
     pub fn into_resident_source(self) -> Result<KnotResidentSource, String> {
-        KnotResidentSource::from_synced_vault(self.vault, self.store, &self.signing_seed)
+        Ok(self.into_resident_source_and_device()?.0)
+    }
+
+    /// [`Self::into_resident_source`], keeping this device's keys for a
+    /// transport.
+    pub fn into_resident_source_and_device(
+        self,
+    ) -> Result<(KnotResidentSource, KnotDevice), String> {
+        let source =
+            KnotResidentSource::from_synced_vault(self.vault, self.store, self.device.writer())?;
+        Ok((source, self.device))
     }
 
     /// Split one startup unlock between the mutable Graphshell editor endpoint
@@ -343,9 +347,10 @@ impl StartupUnlockedPersonalVault {
     ) -> Result<(KnotResidentSource, KnotPublishSource), String> {
         let publish_vault = Arc::new(self.vault.fork_read_handle()?);
         let publish_store = self.store.clone();
-        let publish_identity = Ed25519Keypair::from_seed(*self.signing_seed);
+        // The publishing host is reached at this device's carrier key.
+        let publish_identity = self.device.carrier().keypair().clone();
         let source =
-            KnotResidentSource::from_synced_vault(self.vault, self.store, &self.signing_seed)?;
+            KnotResidentSource::from_synced_vault(self.vault, self.store, self.device.writer())?;
         Ok((
             source,
             KnotPublishSource::from_unlocked(publish_identity, publish_store, publish_vault),
@@ -378,28 +383,19 @@ pub fn persona_vault_root(data_root: &Path, persona: PersonaId) -> PathBuf {
         .join(KNOT_VAULT_DIR)
 }
 
-/// A release built the way djinn derives one, for tests that have no djinn.
+/// A release built the way djinn derives one, for tests that have no djinn:
+/// the vault key from `epoch`, and a device whose writer and carrier come
+/// from `device` alone.
 #[cfg(test)]
 pub(crate) fn fixture_keys(epoch: u8, device: u8) -> PersonalVaultKeys {
-    let device_root = *SigningKey::from_bytes(&[device; 32])
-        .verifying_key()
-        .as_bytes();
     let keys = PersonalVaultKeys::requests()
         .into_iter()
         .map(|request| {
-            let mut material = vec![epoch; 32];
-            if request.device_bound {
-                material.extend_from_slice(&device_root);
-            }
-            let derived = blake3::derive_key(&request.context, &material);
-            let key = match request.public_only {
-                true => *SigningKey::from_bytes(&derived).verifying_key().as_bytes(),
-                false => derived,
-            };
+            let key = blake3::derive_key(&request.context, &[epoch; 32]);
             ReleasedEpochKey { request, key }
         })
         .collect::<Vec<_>>();
-    PersonalVaultKeys::from_released(&keys).unwrap()
+    PersonalVaultKeys::from_released(&keys, KnotDevice::fixture([device; 32])).unwrap()
 }
 
 #[cfg(test)]
@@ -440,15 +436,7 @@ mod existing_attachment_tests {
 
     #[test]
     fn a_release_missing_a_key_is_refused() {
-        let keys = PersonalVaultKeys::requests()
-            .into_iter()
-            .take(1)
-            .map(|request| ReleasedEpochKey {
-                request,
-                key: [3; 32],
-            })
-            .collect::<Vec<_>>();
-        assert!(PersonalVaultKeys::from_released(&keys).is_err());
+        assert!(PersonalVaultKeys::from_released(&[], KnotDevice::fixture([3; 32])).is_err());
     }
 }
 

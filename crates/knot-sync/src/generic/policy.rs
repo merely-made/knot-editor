@@ -23,12 +23,30 @@ pub(crate) const CAUSAL_LIMITS: CausalLimits = CausalLimits {
     max_payload_bytes: 16 * 1024 * 1024,
 };
 
+/// Whether a writer is listed, read live at each operation.
+pub(crate) type Listed = Arc<dyn Fn(&[u8; 32]) -> bool + Send + Sync>;
+
 #[derive(Clone)]
 pub(crate) struct SyncPolicy {
     pub(crate) space_id: [u8; 32],
     pub(crate) writers: Arc<RwLock<BTreeSet<[u8; 32]>>>,
+    /// Writers admitted by documents rather than by name (D88).
+    pub(crate) listed: Arc<RwLock<Option<Listed>>>,
     pub(crate) encryption: EncryptionProfile,
     pub(crate) words: &'static Vocabulary,
+}
+
+impl SyncPolicy {
+    /// Named, or listed by documents.
+    pub(crate) fn admits(&self, writer: &[u8; 32]) -> bool {
+        self.writers
+            .read()
+            .is_ok_and(|writers| writers.contains(writer))
+            || self
+                .listed
+                .read()
+                .is_ok_and(|listed| listed.as_ref().is_some_and(|listed| listed(writer)))
+    }
 }
 
 impl OperationPolicy<SyncExt> for SyncPolicy {
@@ -42,11 +60,7 @@ impl OperationPolicy<SyncExt> for SyncPolicy {
         if operation.header.extensions.encryption != self.encryption {
             return Err(Reject::new(words.wrong_profile.0, words.wrong_profile.1));
         }
-        if !self
-            .writers
-            .read()
-            .is_ok_and(|writers| writers.contains(operation.header.verifying_key.as_bytes()))
-        {
+        if !self.admits(operation.header.verifying_key.as_bytes()) {
             return Err(Reject::new(
                 words.unadmitted_writer.0,
                 words.unadmitted_writer.1,

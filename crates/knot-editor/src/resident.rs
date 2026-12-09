@@ -29,7 +29,11 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use murm_sync::overlay::HostPolicy;
-use murm_sync::{IrohOverlay, JoinedSpace, KnownPeer, OverlayHost, SyncStatus, sync_overlay_topic};
+use murm_sync::{
+    Directory, DocumentGate, IrohOverlay, JoinedSpace, KnownPeer, Offered, OverlayHost, Presented,
+    SyncStatus, Uuid, sync_overlay_topic,
+};
+use zeroize::Zeroizing;
 use stickleback::JoinError;
 use transport::{
     BlobPeerAuthorizer, BlobReadAuthorizer, BlobScope, BlobStore, IrohTransport, PeerID, RelayUrl,
@@ -37,6 +41,7 @@ use transport::{
 
 use crate::VaultDocument;
 use crate::authority::{KnotAuthoritySource, KnotSpaceAuthoritySnapshot};
+use crate::listed::{KNOT_DEVICE_LABEL, KnotCarrier, KnotDevice};
 use crate::clip_evidence::{KnotClipEvidenceRef, clip_evidence_references};
 use knot_sync::{KnotEncryptionProfile, KnotSyncExt, KnotSyncFileStore};
 
@@ -202,6 +207,8 @@ pub struct KnotSyncHost {
     space_id: [u8; 32],
     evidence: Option<KnotEvidenceHost>,
     authority: KnotSpaceAuthoritySnapshot,
+    /// A listed device's door; `None` for a seed binding.
+    listed: Option<Arc<ListedDoor>>,
 }
 
 fn validate_authority_source(
@@ -232,8 +239,14 @@ fn evidence_tag(space_id: [u8; 32], reference: &KnotClipEvidenceRef) -> String {
     )
 }
 
+mod gated;
+pub use gated::KnotBinding;
+use gated::ListedDoor;
+
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod listed_tests;
 
 #[cfg(feature = "door-custody")]
 pub mod door_evidence;

@@ -15,6 +15,7 @@ mod error;
 pub(crate) mod existing_store;
 mod policy;
 mod sealer;
+mod signer;
 mod store;
 pub(crate) mod storage;
 
@@ -25,7 +26,8 @@ pub use cipher::{
 pub use domain::{LocalCheck, SyncDomain, Vocabulary};
 pub use error::SyncError;
 pub use sealer::SyncSealer;
+pub use signer::{AsSigner, HeldSigner, Signer, Writer};
 pub use store::SyncStore;
 pub(crate) use cipher::{causal_entries, operation_aad};
-pub(crate) use policy::{CAUSAL_LIMITS, SyncPolicy};
+pub(crate) use policy::{CAUSAL_LIMITS, Listed, SyncPolicy};
 pub(crate) const LOG_ID: u64 = 0;

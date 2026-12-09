@@ -19,7 +19,9 @@ use std::sync::{Arc, RwLock};
 
 use muniment::{Backend, MemoryBackend, RedbBackend, StoreError, WriteOp};
 use p2panda_core::cbor::{decode_cbor_strict, encode_cbor};
-use p2panda_core::{Body, Hash, Header, Operation, SigningKey, Topic, VerifyingKey};
+use p2panda_core::{Body, Hash, Header, Operation, Topic, VerifyingKey};
+#[cfg(test)]
+use p2panda_core::SigningKey;
 use p2panda_store::topics::TopicStore;
 use proofs::Digest;
 use serde::{Deserialize, Serialize};
@@ -36,7 +38,7 @@ use zeroize::{Zeroize, Zeroizing};
 
 use crate::generic::storage::{self, RecordKind};
 use crate::generic::{
-    AssertedTime as KnotAssertedTime, EncryptionProfile as KnotEncryptionProfile, LOG_ID,
+    AsSigner, AssertedTime as KnotAssertedTime, EncryptionProfile as KnotEncryptionProfile, LOG_ID,
     CAUSAL_LIMITS as KNOT_CAUSAL_LIMITS, LocalCheck, StoredOperation as StoredKnotOperation, SyncCipher as KnotSyncCipher, SyncDomain,
     SyncError, SyncExt as KnotSyncExt, SyncStore, Vocabulary, causal_entries,
 };
@@ -209,6 +211,8 @@ pub enum KnotSyncError {
     GroupCrypto(#[from] GroupCryptoError),
     #[error("sync payload: {0}")]
     Payload(String),
+    #[error("the writer did not sign: {0}")]
+    Signing(String),
     #[error("sync cipher does not match the space's signed encryption profile")]
     WrongEncryptionProfile,
     #[error("invalid conflict resolution: {0}")]
@@ -499,6 +503,7 @@ impl From<SyncError> for KnotSyncError {
             SyncError::WrongEncryptionProfile => Self::WrongEncryptionProfile,
             SyncError::CheckpointMigrationRequired => Self::CheckpointMigrationRequired,
             SyncError::CheckpointStorage(message) => Self::CheckpointStorage(message),
+            SyncError::Signing(message) => Self::Signing(message),
         }
     }
 }
@@ -600,7 +605,7 @@ where
     /// Seal, sign, admit, and store the next event in this device's log.
     pub async fn author(
         &self,
-        signing_seed: &[u8; 32],
+        signing_seed: &impl AsSigner,
         vault: &dyn SyncSealer,
         event: &KnotSyncEvent,
     ) -> Result<Operation<KnotSyncExt>, KnotSyncError> {
@@ -611,7 +616,7 @@ where
     /// [`Self::author`] with an explicit author-asserted time.
     pub async fn author_at(
         &self,
-        signing_seed: &[u8; 32],
+        signing_seed: &impl AsSigner,
         vault: &dyn SyncSealer,
         event: &KnotSyncEvent,
         asserted_at: KnotAssertedTime,
@@ -627,7 +632,7 @@ where
 
     pub async fn author_communal(
         &self,
-        signing_seed: &[u8; 32],
+        signing_seed: &impl AsSigner,
         keys: &DataKeyring,
         event: &KnotSyncEvent,
     ) -> Result<Operation<KnotSyncExt>, KnotSyncError> {
@@ -637,7 +642,7 @@ where
 
     pub async fn author_communal_at(
         &self,
-        signing_seed: &[u8; 32],
+        signing_seed: &impl AsSigner,
         keys: &DataKeyring,
         event: &KnotSyncEvent,
         asserted_at: KnotAssertedTime,
@@ -653,7 +658,7 @@ where
 
     pub async fn resolve_conflict(
         &self,
-        signing_seed: &[u8; 32],
+        signing_seed: &impl AsSigner,
         vault: &dyn SyncSealer,
         conflict: &KnotDocumentConflict,
         document: Option<VaultDocument>,
@@ -669,7 +674,7 @@ where
 
     pub async fn resolve_communal_conflict(
         &self,
-        signing_seed: &[u8; 32],
+        signing_seed: &impl AsSigner,
         keys: &DataKeyring,
         conflict: &KnotDocumentConflict,
         document: Option<VaultDocument>,
@@ -685,7 +690,7 @@ where
 
     pub async fn resolve_conflict_with_cipher(
         &self,
-        signing_seed: &[u8; 32],
+        signing_seed: &impl AsSigner,
         cipher: KnotSyncCipher<'_>,
         conflict: &KnotDocumentConflict,
         document: Option<VaultDocument>,
@@ -1071,15 +1076,13 @@ where
     /// the revision was already present for this writer.
     pub async fn retain_file_revision_with_cipher(
         &self,
-        signing_seed: &[u8; 32],
+        signing_seed: &impl AsSigner,
         cipher: KnotSyncCipher<'_>,
         revision: &KnotFileRevisionV1,
     ) -> Result<([u8; 32], bool), KnotSyncError> {
         let _gate = self.mutation_gate.lock().await;
         self.require_cipher(cipher)?;
-        let writer = *SigningKey::from_bytes(signing_seed)
-            .verifying_key()
-            .as_bytes();
+        let writer = signing_seed.signer().public_key();
         self.require_admitted_writer(writer)?;
         if let Some(operation) = self
             .find_file_revision_with_cipher(cipher, writer, revision)
@@ -1221,7 +1224,7 @@ where
 
     pub async fn organize_composition_with_cipher(
         &self,
-        signing_seed: &[u8; 32],
+        signing_seed: &impl AsSigner,
         cipher: KnotSyncCipher<'_>,
         change: &crate::OrganizeComposition,
         max_items: usize,
@@ -1230,9 +1233,7 @@ where
         let _gate = self.mutation_gate.lock().await;
         self.require_cipher(cipher)?;
         self.require_admitted_writer(
-            *SigningKey::from_bytes(signing_seed)
-                .verifying_key()
-                .as_bytes(),
+            signing_seed.signer().public_key(),
         )?;
         change
             .organization
@@ -1274,7 +1275,7 @@ where
 
     pub async fn retain_composition_with_cipher(
         &self,
-        signing_seed: &[u8; 32],
+        signing_seed: &impl AsSigner,
         cipher: KnotSyncCipher<'_>,
         item: &crate::CollectionItem,
         max_items: usize,
@@ -1282,9 +1283,7 @@ where
     ) -> Result<([u8; 32], bool), KnotSyncError> {
         let _gate = self.mutation_gate.lock().await;
         self.require_cipher(cipher)?;
-        let writer = *SigningKey::from_bytes(signing_seed)
-            .verifying_key()
-            .as_bytes();
+        let writer = signing_seed.signer().public_key();
         self.require_admitted_writer(writer)?;
         // Organization history is bounded too, even when retaining new material.
         let (_, history_bytes) = self

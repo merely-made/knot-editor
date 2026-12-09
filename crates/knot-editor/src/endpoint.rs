@@ -54,8 +54,8 @@ use sceno::{
 };
 use scenotime::{Revision, SceneEpoch, SceneSnapshot};
 use serde::{Deserialize, Serialize};
+use knot_sync::{AsSigner, HeldSigner};
 use stickleback::{DataKeyring, GroupCiphertext, GroupSecretId};
-use zeroize::Zeroizing;
 
 use crate::{
     CmudictPronunciations, DirectorySource, DirectoryWatcher, DiskDocument, DocumentFormat,
@@ -226,11 +226,11 @@ struct VaultSource {
 enum VaultSyncAuthority {
     Personal {
         store: KnotSyncFileStore,
-        signing_seed: Zeroizing<[u8; 32]>,
+        writer: HeldSigner,
     },
     Commons {
         store: KnotSyncFileStore,
-        signing_seed: Zeroizing<[u8; 32]>,
+        writer: HeldSigner,
         keys: DataKeyring,
     },
 }
@@ -267,7 +267,7 @@ impl KnotResidentSource {
     pub fn from_synced_vault(
         vault: KnotVault,
         store: KnotSyncFileStore,
-        signing_seed: &[u8; 32],
+        signing_seed: &impl AsSigner,
     ) -> Result<Self, String> {
         pollster::block_on(store.load_checkpoint(&vault))
             .map_err(|error| format!("could not open protected Knot checkpoint: {error}"))?;
@@ -277,7 +277,7 @@ impl KnotResidentSource {
             vault,
             sync: Some(VaultSyncAuthority::Personal {
                 store,
-                signing_seed: Zeroizing::new(*signing_seed),
+                writer: HeldSigner::of(signing_seed),
             }),
             conflicts: BTreeSet::new(),
             document_heads: BTreeMap::new(),
@@ -291,7 +291,7 @@ impl KnotResidentSource {
     pub fn from_communal_vault(
         vault: KnotVault,
         store: KnotSyncFileStore,
-        signing_seed: &[u8; 32],
+        signing_seed: &impl AsSigner,
         mut keys: DataKeyring,
     ) -> Result<Self, String> {
         pollster::block_on(store.restore_communal_keyring(&mut keys, &vault))
@@ -302,7 +302,7 @@ impl KnotResidentSource {
             vault,
             sync: Some(VaultSyncAuthority::Commons {
                 store,
-                signing_seed: Zeroizing::new(*signing_seed),
+                writer: HeldSigner::of(signing_seed),
                 keys,
             }),
             conflicts: BTreeSet::new(),
@@ -727,7 +727,7 @@ impl KnotEndpoint {
     pub fn from_synced_vault(
         vault: KnotVault,
         store: KnotSyncFileStore,
-        signing_seed: &[u8; 32],
+        signing_seed: &impl AsSigner,
         grant: KnotWriteGrant,
     ) -> Result<Self, String> {
         Ok(KnotResidentSource::from_synced_vault(vault, store, signing_seed)?.session(Some(grant)))
@@ -737,7 +737,7 @@ impl KnotEndpoint {
     pub fn from_communal_vault(
         vault: KnotVault,
         store: KnotSyncFileStore,
-        signing_seed: &[u8; 32],
+        signing_seed: &impl AsSigner,
         keys: DataKeyring,
         grant: KnotWriteGrant,
     ) -> Result<Self, String> {
@@ -1850,7 +1850,7 @@ impl KnotEndpoint {
                 {
                     VaultSyncAuthority::Personal {
                         store,
-                        signing_seed,
+                        writer: signing_seed,
                     } => {
                         pollster::block_on(store.author(signing_seed, &source.vault, &event))
                             .map_err(|error| format!("could not author Knot save: {error}"))?;
@@ -1859,7 +1859,7 @@ impl KnotEndpoint {
                     },
                     VaultSyncAuthority::Commons {
                         store,
-                        signing_seed,
+                        writer: signing_seed,
                         keys,
                     } => {
                         pollster::block_on(store.author_communal(signing_seed, keys, &event))

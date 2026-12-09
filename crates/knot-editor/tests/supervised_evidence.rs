@@ -47,6 +47,9 @@ use transport::{BlobLease, BlobScope};
 
 const DEVICE: &str = "supervised-evidence";
 
+#[path = "support/custody_device.rs"]
+mod custody_device;
+
 /// The fixture profile's master; its persona follows from it (persona document D23).
 const MASTER: [u8; 32] = [0x5e; 32];
 
@@ -66,8 +69,13 @@ fn owner_grant() -> Vec<AppGrant> {
         "app": "knot-editor",
         "routes": [{"exact": "custody"}, {"exact": "blob-custody-v1"}],
         "custody": {
-            "operations": ["status", "roster", "watch_lock", "release_epoch_keys"],
-            "epoch": [{"prefix": "mere.knot."}]
+            "operations": [
+                "status", "roster", "watch_lock", "release_epoch_keys",
+                "device_carrier_key", "device_author_key", "device_author_sign",
+                "documents", "publish_device_entries"
+            ],
+            "epoch": [{"prefix": "mere.knot."}],
+            "device_labels": [{"exact": "knot"}]
         }
     }]))
     .unwrap()
@@ -136,10 +144,7 @@ fn the_declaration_asks_for_what_the_owner_granted() {
         .collect();
     assert_eq!(
         contexts,
-        [
-            ("mere.knot.persona-vault.root.v1".to_string(), false, false),
-            ("mere.knot.persona-vault.writer.v1".to_string(), true, false),
-        ]
+        [("mere.knot.persona-vault.root.v1".to_string(), false, false)]
     );
 }
 
@@ -164,7 +169,15 @@ async fn a_peer_fetches_evidence_from_the_supervised_child_and_revocation_cuts_i
         &PersonalVaultKeys::requests(),
     )
     .unwrap();
-    let child_keys = PersonalVaultKeys::from_released(&released).unwrap();
+    // The child's author and carrier under `knot`, as custody holds them.
+    let (device, child_carrier) = custody_device::custody_device(
+        resident_host(Some(&data_root)),
+        &data_root,
+        persona(),
+        DEVICE,
+        Ed25519Keypair::from_seed(MASTER).public_key().to_bytes(),
+    );
+    let child_keys = PersonalVaultKeys::from_released(&released, device).unwrap();
     let child_writer = child_keys.writer();
 
     // The peer: a second device, paired with the child both ways.
@@ -272,12 +285,13 @@ async fn a_peer_fetches_evidence_from_the_supervised_child_and_revocation_cuts_i
         &peer_store,
         &peer_seed,
         KnotSyncHostConfig {
+            // The child is reached at its carrier (D88).
             authority: KnotSpaceAuthoritySnapshot::new(
                 KnotAuthoritySource::PersonalPairing,
                 [child_writer],
-                [child_writer],
-                [child_writer],
-                [(child_writer, ticket)],
+                [child_carrier],
+                [child_carrier],
+                [(child_carrier, ticket)],
             ),
             relay_urls: vec![],
         },
@@ -287,13 +301,13 @@ async fn a_peer_fetches_evidence_from_the_supervised_child_and_revocation_cuts_i
     .await
     .unwrap();
 
-    let fetched = retry_fetch(&peer, &first_ref, child_writer).await;
+    let fetched = retry_fetch(&peer, &first_ref, child_carrier).await;
     assert_eq!(fetched, KnotEvidenceFetchStatus::Fetched, "the child serves through the door");
     assert_eq!(peer.read_evidence(&first_ref).await.unwrap(), first.bytes);
 
     // Revocation: the door cuts the child's sessions and withdraws serving.
     door.revoke(knot_editor::KNOT_APP_ID).await.unwrap();
-    let refused = peer.fetch_evidence(&second_ref, child_writer).await;
+    let refused = peer.fetch_evidence(&second_ref, child_carrier).await;
     assert!(
         matches!(refused, Err(KnotSyncHostError::EvidenceBlob(_))),
         "revocation cuts the child off: {refused:?}"

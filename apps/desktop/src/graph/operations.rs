@@ -541,6 +541,9 @@ impl GraphState {
             // Mere's default: three codicils on a session before "+N".
             max_archive_nodes: None,
             graph,
+            // The catalog hands no graph of its own; physics stays paused.
+            source: None,
+            physics: false,
             layout: self.layout.clone(),
             layouts: vec![
                 ("spectral.default".to_owned(), "Spectral".to_owned()),

@@ -46,6 +46,10 @@ use personae::{Ed25519Keypair, PersonaId, ProfileId};
 use zeroize::{Zeroize, Zeroizing};
 
 const DEVICE: &str = "checkpoint-receiving-fixture";
+
+#[path = "support/custody_device.rs"]
+mod custody_device;
+
 const DOCUMENT: &str = "checkpoint-private-note";
 const TITLE: &str = "Djinn private checkpoint title 717b330a";
 const LEGACY_BODY: &str = "# Private legacy source e046cc49\n";
@@ -76,8 +80,13 @@ fn owner_grant() -> Vec<AppGrant> {
             {"exact": "mere.projection-provider"}
         ],
         "custody": {
-            "operations": ["status", "roster", "watch_lock", "release_epoch_keys"],
-            "epoch": [{"prefix": "mere.knot."}]
+            "operations": [
+                "status", "roster", "watch_lock", "release_epoch_keys",
+                "device_carrier_key", "device_author_key", "device_author_sign",
+                "documents", "publish_device_entries"
+            ],
+            "epoch": [{"prefix": "mere.knot."}],
+            "device_labels": [{"exact": "knot"}]
         }
     }]))
     .unwrap()
@@ -116,7 +125,14 @@ fn keys(root: &Path) -> (PersonalVaultKeys, Zeroizing<[u8; 32]>) {
             .unwrap()
             .key,
     );
-    let keys = PersonalVaultKeys::from_released(&released).unwrap();
+    let (device, _) = custody_device::custody_device(
+        resident_host(Some(root)),
+        root,
+        persona(),
+        DEVICE,
+        Ed25519Keypair::from_seed(MASTER).public_key().to_bytes(),
+    );
+    let keys = PersonalVaultKeys::from_released(&released, device).unwrap();
     for release in &mut released {
         release.key.zeroize();
     }

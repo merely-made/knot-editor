@@ -8,14 +8,23 @@
 
 use std::path::PathBuf;
 
+/// One pairing change: a carrier to dial or an earlier writer to admit
+/// (D88, D89), added or removed.
+#[cfg_attr(test, derive(Debug, PartialEq, Eq))]
+pub(crate) struct Pairing {
+    pub(crate) key: String,
+    pub(crate) carrier: bool,
+    pub(crate) add: bool,
+}
+
 #[cfg_attr(test, derive(Debug))]
 pub(crate) struct Args {
     pub(crate) data_root: PathBuf,
     pub(crate) persona: personae::PersonaId,
     pub(crate) label: String,
     pub(crate) log_file: Option<PathBuf>,
-    pub(crate) pair: Option<String>,
-    pub(crate) unpair: Option<String>,
+    /// Pairing changes, in order, applied in one settings write.
+    pub(crate) pairings: Vec<Pairing>,
     pub(crate) pairing_facts: bool,
     /// Keep evidence in the resident's custody through its blob door instead
     /// of a store in this process (cycle breaks P2 step 3).
@@ -87,8 +96,7 @@ pub(crate) fn parse_from(
     let mut argv = args.iter().skip(positional.len()).cloned();
     let mut label = "knot".to_string();
     let mut log_file = None;
-    let mut pair = None;
-    let mut unpair = None;
+    let mut pairings = Vec::new();
     let mut pairing_facts = false;
     let mut door_custody = false;
     let mut ticket_file = None;
@@ -102,8 +110,13 @@ pub(crate) fn parse_from(
                     argv.next().ok_or("--log-file needs a value")?,
                 ))
             }
-            "--pair-writer" => pair = Some(argv.next().ok_or("--pair-writer needs a value")?),
-            "--unpair-writer" => unpair = Some(argv.next().ok_or("--unpair-writer needs a value")?),
+            flag @ ("--pair-carrier" | "--unpair-carrier" | "--pair-writer" | "--unpair-writer") => {
+                pairings.push(Pairing {
+                    key: argv.next().ok_or(format!("{flag} needs a value"))?,
+                    carrier: flag.ends_with("carrier"),
+                    add: flag.starts_with("--pair"),
+                })
+            }
             "--pairing-facts" => pairing_facts = true,
             "--door-custody" => door_custody = true,
             "--offer-route" => offer_route = Some(argv.next().ok_or("--offer-route needs a value")?),
@@ -136,8 +149,7 @@ pub(crate) fn parse_from(
         persona,
         label,
         log_file,
-        pair,
-        unpair,
+        pairings,
         pairing_facts,
         door_custody,
         max_artifact_bytes,
@@ -153,7 +165,8 @@ pub(crate) fn usage() -> String {
      [--ticket-file <path>]\n\
      omitted, the family answers: the shared root (MERE_ROOT or the platform \
      data dir), and the persona of the profile djinn has open\n\
-     pair and exit: --pair-writer <64-hex> | --unpair-writer <64-hex>\n\
+     pair and exit, each repeatable: --pair-carrier <64-hex> | --unpair-carrier <64-hex> \
+     | --pair-writer <64-hex> | --unpair-writer <64-hex>\n\
      what the others need: --pairing-facts"
         .to_string()
 }
@@ -223,6 +236,25 @@ mod tests {
         assert!(error.contains("djinn's vault is locked"), "{error}");
         assert!(error.contains("usage:"), "says how to name one: {error}");
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn pairing_flags_repeat_and_keep_their_order() {
+        let parsed = parse_from(args(&[
+            "00000000-0000-0000-0000-000000000042",
+            "--pair-carrier",
+            "c1",
+            "--pair-writer",
+            "w1",
+            "--unpair-writer",
+            "w0",
+        ]), None)
+        .unwrap();
+        let change = |key: &str, carrier, add| Pairing { key: key.into(), carrier, add };
+        assert_eq!(
+            parsed.pairings,
+            vec![change("c1", true, true), change("w1", false, true), change("w0", false, false)]
+        );
     }
 
     #[test]

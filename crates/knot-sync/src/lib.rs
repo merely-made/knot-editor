@@ -48,7 +48,7 @@ pub use knot::relations::{
 };
 #[cfg(feature = "reservoir")]
 pub use reservoir::{NOTES_DOMAIN, ReservoirOpenError, open_through_reservoir};
-pub use generic::SyncSealer;
+pub use generic::{AsSigner, HeldSigner, Signer, SyncSealer, Writer};
 pub use generic::{
     AssertedTime as KnotAssertedTime, EncryptionProfile as KnotEncryptionProfile,
     SyncCipher as KnotSyncCipher, SyncExt as KnotSyncExt,

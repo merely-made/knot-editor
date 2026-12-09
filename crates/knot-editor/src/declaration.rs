@@ -53,8 +53,14 @@ pub fn app_declaration() -> AppDeclaration {
                 CustodyOperation::Roster,
                 CustodyOperation::WatchLock,
                 CustodyOperation::ReleaseEpochKeys,
+                CustodyOperation::DeviceCarrierKey,
+                CustodyOperation::DeviceAuthorKey,
+                CustodyOperation::DeviceAuthorSign,
+                CustodyOperation::Documents,
+                CustodyOperation::PublishDeviceEntries,
             ]
             .into(),
+            device_labels: vec![NamePattern::exact(crate::KNOT_DEVICE_LABEL)],
             epoch: PersonalVaultKeys::requests()
                 .into_iter()
                 .map(|request| EpochUse {
@@ -103,10 +109,10 @@ mod tests {
                 .custody
                 .epoch
                 .iter()
-                .filter(|used| used.context == crate::SIGNING_KEY_CONTEXT)
-                .all(|used| used.device_bound && used.secret),
-            "the writer is declared only device-bound"
+                .all(|used| used.context == crate::VAULT_KEY_CONTEXT),
+            "no writer seed is declared (D90)"
         );
+        assert!(declaration.custody.device_labels.iter().any(|label| label.matches("knot")));
         assert!(declaration.declares_route(&AppRouteId::new("mere/notes").unwrap()));
         assert!(!declaration.declares_route(&AppRouteId::new("reservoir").unwrap()));
     }

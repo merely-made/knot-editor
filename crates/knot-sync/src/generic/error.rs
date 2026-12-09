@@ -28,4 +28,6 @@ pub enum SyncError {
     CheckpointMigrationRequired,
     #[error("local storage: {0}")]
     CheckpointStorage(String),
+    #[error("the writer did not sign: {0}")]
+    Signing(String),
 }

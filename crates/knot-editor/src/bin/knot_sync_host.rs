@@ -17,8 +17,8 @@
 //!
 //! ```text
 //! knot_sync_host [<data-root>] [<persona-uuid>] [--label <name>] [--log-file <path>]
-//! pair and exit:   --pair-writer <64-hex>
-//! unpair and exit: --unpair-writer <64-hex>
+//! pair and exit:   --pair-carrier <64-hex> --pair-writer <64-hex>
+//! unpair and exit: --unpair-carrier <64-hex> --unpair-writer <64-hex>
 //! what the others need: --pairing-facts
 //! ```
 //!
@@ -92,55 +92,73 @@ async fn host() {
 }
 
 async fn management(args: &Args) -> Option<Result<String, String>> {
-    match (&args.pair, &args.unpair, args.pairing_facts) {
-        (Some(_), Some(_), _) => Some(Err(
-            "--pair-writer and --unpair-writer are mutually exclusive".into(),
-        )),
-        (Some(writer), None, _) => Some(pair(args, writer, true)),
-        (None, Some(writer), _) => Some(pair(args, writer, false)),
-        (None, None, true) => Some(pairing_facts(args).await),
-        (None, None, false) => None,
+    match (args.pairings.is_empty(), args.pairing_facts) {
+        (false, _) => Some(pair(args)),
+        (true, true) => Some(pairing_facts(args).await),
+        (true, false) => None,
     }
 }
 
-fn pair(args: &Args, writer: &str, add: bool) -> Result<String, String> {
-    let key = knot_editor::parse_hex32(writer).map_err(|error| error.to_string())?;
+/// Apply every pairing change, then write the settings once.
+fn pair(args: &Args) -> Result<String, String> {
     let path = knot_settings_path(&args.data_root, args.persona);
     let mut settings = KnotSettings::load(&path).map_err(|error| error.to_string())?;
     let sync = settings.sync.get_or_insert_with(KnotSyncSettings::default);
-    let changed = if add {
-        sync.pair(key)
-    } else {
-        sync.unpair(key)
-    };
-    if !changed {
-        return Ok(format!(
-            "{writer} was already {}; settings unchanged",
-            if add { "paired" } else { "not paired" }
-        ));
+    let mut lines = Vec::new();
+    for change in &args.pairings {
+        let key = knot_editor::parse_hex32(&change.key).map_err(|error| error.to_string())?;
+        let (what, done) = match (change.carrier, change.add) {
+            (true, true) => ("carrier", sync.pair_carrier(key)),
+            (true, false) => ("carrier", sync.unpair_carrier(key)),
+            (false, true) => ("writer", sync.pair(key)),
+            (false, false) => ("writer", sync.unpair(key)),
+        };
+        let verb = match (change.add, done) {
+            (true, true) => "paired",
+            (false, true) => "unpaired",
+            (true, false) => "already paired",
+            (false, false) => "not paired",
+        };
+        lines.push(format!("{what} {} {verb}", change.key));
     }
     settings.save(&path).map_err(|error| error.to_string())?;
-    Ok(format!(
-        "{} {writer} in {}",
-        if add { "paired" } else { "unpaired" },
-        path.display()
-    ))
+    lines.push(format!("settings: {}", path.display()));
+    Ok(lines.join("\n"))
 }
 
-/// What the persona's other devices need in order to admit and reach this one.
+/// What the persona's other devices need to reach this one and read its
+/// earlier logs (D89): its carrier key and its earlier writers. Its listed
+/// author needs no pairing: the persona's documents admit it.
 ///
-/// The writer is epoch-derived inside djinn, which releases it without a
-/// second Knot store owner. This remains usable while the resident runs.
+/// Custody answers without a second Knot store owner, so this runs beside
+/// the resident.
 async fn pairing_facts(args: &Args) -> Result<String, String> {
-    let writer = PersonalVaultKeys::from_djinn_async(args.persona, Some(&args.label))
-        .await?
-        .writer();
-    Ok(format!(
-        "writer {}\n\nOn each other device, run:\n  knot_sync_host <data-root> {} --pair-writer {}",
-        knot_editor::hex32(&writer),
-        args.persona.as_uuid(),
-        knot_editor::hex32(&writer),
-    ))
+    let keys = PersonalVaultKeys::from_djinn_async(args.persona, Some(&args.label)).await?;
+    let carrier = knot_editor::hex32(&keys.device().carrier().public_key());
+    let path = knot_settings_path(&args.data_root, args.persona);
+    let sync = KnotSettings::load(&path)
+        .map_err(|error| error.to_string())?
+        .sync
+        .unwrap_or_default();
+    let mut command = format!(
+        "knot_sync_host <data-root> {} --pair-carrier {carrier}",
+        args.persona.as_uuid()
+    );
+    for writer in &sync.paired_writers {
+        command.push_str(&format!(" --pair-writer {}", writer.key));
+    }
+    let mut facts = format!(
+        "carrier {carrier}\nauthor {}\nearlier writers {}\n\nOn each other device, run:\n  {command}",
+        knot_editor::hex32(&keys.writer()),
+        sync.paired_writers.len(),
+    );
+    if !sync.listed {
+        facts.push_str(
+            "\n\nThis device has not opened listed yet: its earlier writers are \
+             complete after its first open.",
+        );
+    }
+    Ok(facts)
 }
 
 async fn run(args: Args) -> Result<(), Box<dyn std::error::Error>> {
@@ -169,6 +187,22 @@ async fn run(args: Args) -> Result<(), Box<dyn std::error::Error>> {
         keys,
         snapshot.writers(),
     )?;
+    // At the first listed open, every other author with a log here stays
+    // admitted as an earlier writer (D89).
+    let mut sync = sync;
+    let authors = authority.store().authors().await?;
+    let snapshot = match sync.adopt_earlier_writers(authors, authority.writer()) {
+        false => snapshot,
+        true => {
+            KnotSettings { sync: Some(sync.clone()) }.save(&settings_file)?;
+            let snapshot = knot_editor::KnotSpaceAuthoritySnapshot::from_personal_settings(&sync)?;
+            for writer in snapshot.writers() {
+                authority.store().admit_writer(writer);
+            }
+            tracing::info!(earlier = sync.paired_writers.len(), "took this store's earlier writers");
+            snapshot
+        }
+    };
 
     let relays = murm_sync::overlay::HostPolicy::parse_relay_urls(
         sync.relay_urls.iter().map(String::as_str),
@@ -199,12 +233,7 @@ async fn run(args: Args) -> Result<(), Box<dyn std::error::Error>> {
             return Err("--door-custody needs a build with the door-custody feature".into());
         }
     } else {
-        KnotSyncHost::open(
-            authority.store(),
-            authority.signing_seed(),
-            host_config,
-        )
-        .await?
+        KnotSyncHost::open(authority.store(), authority.device(), host_config).await?
     };
 
     if let Some(path) = &args.ticket_file {
@@ -212,18 +241,19 @@ async fn run(args: Args) -> Result<(), Box<dyn std::error::Error>> {
         std::fs::write(path, ticket)?;
     }
 
-    // The writer key is what the other devices admit AND dial, so this one
-    // line is the whole of what a peer needs.
+    // The carrier is what the other devices dial; `--pairing-facts` prints
+    // what they need.
     tracing::info!(
         persona = %args.persona.as_uuid(),
-        writer = %knot_editor::hex32(&host.node_id()),
-        paired = sync.paired_writers.len(),
+        carrier = %knot_editor::hex32(&host.node_id()),
+        carriers = sync.paired_carriers.len(),
+        earlier_writers = sync.paired_writers.len(),
         relays = sync.relay_urls.len(),
         "knot vault sync listening"
     );
-    if sync.paired_writers.is_empty() {
+    if sync.paired_carriers.is_empty() {
         tracing::warn!(
-            "no paired writers: this device will hold its own vault and \
+            "no paired carriers: this device will hold its own vault and \
              converge with nothing"
         );
     }
@@ -263,6 +293,10 @@ async fn run(args: Args) -> Result<(), Box<dyn std::error::Error>> {
                 }
             }
             host.refresh_dial_hints(&settings_file).await;
+            // Devices the persona lists since: evidence access follows them.
+            if let Err(error) = host.refresh_listed().await {
+                tracing::warn!(%error, "could not give listed devices evidence access");
+            }
         }
     };
     #[cfg(not(feature = "door-custody"))]
@@ -300,18 +334,17 @@ async fn open_door_host(
     let custody = BlobDoorClient::open_declared_at(&endpoint, app.clone(), declaration.clone())
         .await?;
     let serving = BlobDoorClient::open_declared_at(&endpoint, app, declaration).await?;
-    let signing_seed = zeroize::Zeroizing::new(*authority.signing_seed());
     let store = authority.store().clone();
     let scope = BlobScope::new(store.space_id());
     let door = std::sync::Arc::new(DoorEvidence::open(custody, serving, scope).await?);
-    let source = authority.into_resident_source()?;
+    let (source, device) = authority.into_resident_source_and_device()?;
     source.grant_content_retention(KnotContentRetentionPort::open_door(
         door.clone(),
         args.max_artifact_bytes,
     )?);
     let host = KnotSyncHost::open_with_door_evidence(
         &store,
-        &signing_seed,
+        &device,
         config,
         door.clone(),
         args.max_artifact_bytes,

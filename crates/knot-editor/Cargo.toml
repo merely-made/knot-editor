@@ -137,7 +137,7 @@ mora-cmudict.workspace = true
 nematic = { workspace = true, features = ["html-fragment"] }
 notify = "8"
 notochord = { workspace = true, features = ["tokio"] }
-insigne.workspace = true
+insigne = { workspace = true, features = ["document"] }
 personae.workspace = true
 p2panda-core = { package = "p2mere-core", version = ">=0.13.0" }
 p2panda-store = { package = "p2mere-store", version = ">=0.13.0", default-features = false }

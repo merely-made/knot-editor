@@ -112,7 +112,7 @@ pub use publish_carrier::{
 };
 #[cfg(feature = "peers")]
 pub use publish_client::{
-    KNOT_PUBLISH_READER_KEY_CONTEXT, KnotPublishClientError, decode_share_ticket,
+    KNOT_READER_CARRIER_LABEL, KnotPublishClientError, decode_share_ticket,
     encode_share_ticket, fetch_published_document,
 };
 #[cfg(feature = "peers")]

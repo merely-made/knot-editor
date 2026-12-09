@@ -26,13 +26,12 @@ use crate::{
     decode_response, encode_request, publication_path, publish_alpn,
 };
 
-/// Stable derivation label for the reader identity advertised to a publisher.
-///
-/// A product derives this key from its Personae root, proves it in Noise and
-/// uses it for a carrier that authenticates its initiator. A carrier without
-/// initiator authentication can retain a separate routing identity. The
-/// publisher receives only the public half, distinct from a device or root key.
-pub const KNOT_PUBLISH_READER_KEY_CONTEXT: &[u8] = b"mere/knot-publish/reader/v1";
+/// The device-carrier label of the reader key advertised to a publisher
+/// (persona document D100). Each device has its own: a product takes this
+/// carrier from the device's keys, proves it in Noise and uses it for a
+/// carrier that authenticates its initiator. The publisher receives only the
+/// public half, which is neither the persona's key nor any listed one.
+pub const KNOT_READER_CARRIER_LABEL: &str = "knot-reader";
 
 /// Why a recipient could not import or read one private share.
 #[derive(Debug, thiserror::Error)]
@@ -95,10 +94,11 @@ pub fn encode_share_ticket(ticket: &KnotShareTicket) -> Result<String, KnotPubli
 
 /// Read the single current document named by `ticket`.
 ///
-/// `reader` must be the protocol-scoped key whose public half the publisher
-/// certified. An authenticating carrier must use that same key. A carrier
-/// without initiator authentication retains its absent carrier identity and
-/// binds its shared link, while Noise proves this application key separately.
+/// `reader` must be this device's carrier under [`KNOT_READER_CARRIER_LABEL`],
+/// whose public half the publisher certified. An authenticating carrier must
+/// use that same key. A carrier without initiator authentication retains its
+/// absent carrier identity and binds its shared link, while Noise proves this
+/// key separately.
 pub async fn fetch_published_document<T: Transport>(
     carrier: &T,
     reader: &Ed25519Keypair,

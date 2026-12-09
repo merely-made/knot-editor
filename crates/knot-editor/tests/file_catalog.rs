@@ -10,7 +10,7 @@ use std::fs;
 use std::path::Path;
 
 use knot_editor::{DirectorySource, FILE_DOCUMENT_FACET, IgnorePolicy, KnotFileCatalog};
-use portolan::{AcceptAll, FacetId};
+use periplus::{AcceptAll, FacetId};
 use serde_json::json;
 use tempfile::tempdir;
 

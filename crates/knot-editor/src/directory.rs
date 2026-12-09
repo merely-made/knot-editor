@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
 use knot_file_catalog::media_type_for_extension;
-use portolan::{CLASS_FACET, Container, FacetId, FacetStore};
+use periplus::{CLASS_FACET, Container, FacetId, FacetStore};
 use serde_json::json;
 
 use crate::{
@@ -521,7 +521,7 @@ fn file_address(path: &Path) -> String {
 mod tests {
     use std::fs;
 
-    use portolan::{Addressed, FacetId};
+    use periplus::{Addressed, FacetId};
     use serde_json::json;
     use tempfile::tempdir;
 
@@ -560,7 +560,7 @@ mod tests {
                 id.clone(),
                 FacetId::new("knot.test-pin"),
                 json!({"x": 4}),
-                &portolan::AcceptAll,
+                &periplus::AcceptAll,
             )
             .unwrap();
 

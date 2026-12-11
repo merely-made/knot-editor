@@ -11,3 +11,7 @@ crates/knot-composition/assets/oewn-notices.txt text eol=lf
 /crates/mora-cmudict/LICENSE-CMUDICT -text
 /crates/mora/LICENSE -text
 /crates/mora/LICENSES.md -text
+
+# Scenario fixtures load byte-for-byte on every platform (CRLF renders
+# double-spaced in the source pane on Windows; see the 2026-12-11 retake).
+/scenarios/fixtures/** text eol=lf

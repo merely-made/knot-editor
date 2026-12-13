@@ -81,7 +81,13 @@ and cannot overwrite a peer's assertion on restore.
 D11–D12: declare eligible readings with stable kinds and dependencies. Apply
 the domain's selection profile, user overrides and explicit additions at
 capture. Verify that an ordinary preview stays local and that changing the
-profile cannot change an earlier version. A thinned version's evidence must
+profile cannot change an earlier version.
+
+D13–D16: exclude queued proposals from the retained graph. Test explicit
+historical grants independently of current sharing. Round-trip a passage
+relation and two asserters through the selected dataset and a fresh RDF
+import. Retracting one assertion leaves the other; recorded readings and
+unapproved suggestions remain outside the asserted set. A thinned version's evidence must
 survive if an independently retained clip or manual version still needs it.
 
 ### O1. Personal-custody native acceptance

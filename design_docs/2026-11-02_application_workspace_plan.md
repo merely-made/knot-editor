@@ -33,7 +33,7 @@ Each item keeps the done-condition the archived plan gave it. The constraints th
 
 ### Native authoring and checkpoints (2026-12-13, open)
 
-Apply D1–D12 in `repos/mere/design_docs/mere_docs/implementation_strategy/2026-12-12_document_checkpoints_plan.md`.
+Apply D1–D16 in `repos/mere/design_docs/mere_docs/implementation_strategy/2026-12-12_document_checkpoints_plan.md`.
 Retire `DocumentFormat::Knot`, its reader, writer, MIME and filename choices.
 Explicitly refuse old files without modifying them or offering a migration.
 Keep Knot's application identity, vault, clip commands and native formats.
@@ -42,7 +42,7 @@ through ordinary edits. A rendered block tree is not a lossless source.
 
 Resolve the existing [catalog binding](../crates/knot-file-catalog/src/operations.rs)
 on open without creating one. Allocate or reuse identity on first accepted
-edit. Test two views of one file, refusal and undo. Save As creates a distinct
+edit or explicit Keep. Test keeping an unedited file without writing it. Test two views of one file, refusal and undo. Save As creates a distinct
 descendant of the selected revision; failure leaves the original binding and
 history intact. Keep explicit rebind after a move distinct from Save As.
 
@@ -51,6 +51,11 @@ default; show the domain's automatic settings and a separate Keep version comman
 Retain both a dirty buffer and its loaded or last saved base even before the
 first checkpoint. A never-saved document has no base. Pre-macro capture does
 not save. Keep Changes scoped to saved revisions; label draft history separately.
+
+D15: recover include, computation and guest-block intent from the native
+file even outside the originating mere. Route both formats through their
+actual readers; verify an ordinary example remains inert, denied effects
+preserve source and authorized effects use the declared target and fallback.
 
 For on-save capture, acknowledge the guarded write and durable request as
 “Saved, keeping version”. Background completion cannot mark newer text clean.

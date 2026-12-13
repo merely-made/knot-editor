@@ -68,6 +68,11 @@ is not a kept version. Expose Restore through the owner with one result for
 source and owned facets, including interrupted restores. Review changes to
 relationships separately; recheck authority and stale revisions on apply.
 
+For D13, show the same held petition on authorized paired devices. Review
+is private to the persona. Check the original target, grant and revision at
+acceptance and report one durable outcome. Neither opening a proposal nor
+loading a historical result invokes D15 effects.
+
 **Done when:** standalone and embedded Knot reopen the same draft and context
 read-only, refuse a delayed result after rebinding, and only create an editable
 descendant on an accepted edit. Returning live preserves the existing buffer.

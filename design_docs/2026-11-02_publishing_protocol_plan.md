@@ -29,11 +29,14 @@ Links: area documentation · draws on DOC_POLICY addendum · summary this reposi
 
 ## Open work
 
-### Export boundaries (2026-12-12, open)
+### Export boundaries (2026-12-13, open)
 
 Apply `repos/mere/design_docs/mere_docs/implementation_strategy/2026-12-12_document_checkpoints_plan.md` P4–P5.
 Export file writes the chosen native source as-is. Export with context derives
-a separately disclosed codicil. Publishing remains an explicit action with its
+a separately disclosed codicil. Check selected interpretation outputs
+and inputs together for disclosure. Omit the interpretation or refuse the
+requested completeness if an input cannot travel. Never advertise a source
+reference alone as a reconstructible kept version. Publishing remains an explicit action with its
 own destination and trust checks. The [Mark read adapter](2026-08-08_knot_mark_read_adapter.md)
 still takes an owner-selected snapshot projected to CommonMark. Convert Djot
 where required and report unsupported content rather than relabeling bytes.

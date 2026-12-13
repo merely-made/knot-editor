@@ -53,14 +53,17 @@ Carried from the archived authoring consumer plan. Static selected-range clippin
 
 **Done when:** once Livery retains source spans and layout for pointer mapping and scripted documents produce a retained selection, an optional headed Turnstone receipt shows a selected clip from each producer inserted with its selector.
 
-### Checkpoints across hosts (2026-12-12, open)
+### Checkpoints across hosts (2026-12-13, open)
 
 Receive `repos/mere/design_docs/mere_docs/implementation_strategy/2026-12-12_document_checkpoints_plan.md` P1–P3
 through a separate capability beside frozen v1. Let the owner bind stable
 document and showing identity, working generation, base and native parts to
 one request. Hosts request capture or reopen; they do not infer a revision
 from a path, screen contents or text edit token. Expose unavailable, refused,
-saved but not checkpointed, and verified outcomes distinctly.
+saved but not checkpointed, and verified outcomes distinctly. A reference
+is not a kept version. Expose Restore through the owner with one result for
+source and owned facets, including interrupted restores. Review changes to
+relationships separately; recheck authority and stale revisions on apply.
 
 **Done when:** standalone and embedded Knot reopen the same draft and context
 read-only, refuse a delayed result after rebinding, and only create an editable

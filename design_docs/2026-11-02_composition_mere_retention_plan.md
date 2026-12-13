@@ -56,7 +56,7 @@ Links: area sync · area settings · draws on graphshell:long-runs D70, graphshe
 
 ## Open work
 
-### Document identity and retained evidence (2026-12-12, open)
+### Document identity and retained evidence (2026-12-13, open)
 
 Apply `repos/mere/design_docs/mere_docs/implementation_strategy/2026-12-12_document_checkpoints_plan.md` P2–P4.
 The current `KnotSyncEvent` variants distinguish a vault write (`Put`), a
@@ -71,6 +71,12 @@ members rather than requiring private markup in a quote. Keep visible links
 in native source. Verify offline targeting, ambiguous matches and withdrawal;
 a selected excerpt must not disclose its backing draft. Two observations
 of identical bytes may share storage without merging identities or provenance.
+
+Under D5–D8, use v2 custody-qualified references with v1 reads. Same document
+bytes in two spaces do not grant cross-space access. A chosen reading is
+evidence with its exact output, inputs and method. Verify it remains readable
+after the reading engine changes, is not silently promoted to a vault fact
+and cannot overwrite a peer's assertion on restore.
 
 ### O1. Personal-custody native acceptance
 

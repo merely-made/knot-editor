@@ -60,7 +60,10 @@ through a separate capability beside frozen v1. Let the owner bind stable
 document and showing identity, working generation, base and native parts to
 one request. Hosts request capture or reopen; they do not infer a revision
 from a path, screen contents or text edit token. Expose unavailable, refused,
-saved but not checkpointed, and verified outcomes distinctly. A reference
+saved with capture pending, saved but not checkpointed, and verified outcomes
+distinctly. Under D9–D12 the owner binds the first edit and Save As lineage,
+freezes selected evidence and resumes durable jobs by ID. Closing a host
+detaches its view; it does not release a version or cancel an accepted job. A reference
 is not a kept version. Expose Restore through the owner with one result for
 source and owned facets, including interrupted restores. Review changes to
 relationships separately; recheck authority and stale revisions on apply.

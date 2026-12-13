@@ -78,6 +78,12 @@ evidence with its exact output, inputs and method. Verify it remains readable
 after the reading engine changes, is not silently promoted to a vault fact
 and cannot overwrite a peer's assertion on restore.
 
+D11–D12: declare eligible readings with stable kinds and dependencies. Apply
+the domain's selection profile, user overrides and explicit additions at
+capture. Verify that an ordinary preview stays local and that changing the
+profile cannot change an earlier version. A thinned version's evidence must
+survive if an independently retained clip or manual version still needs it.
+
 ### O1. Personal-custody native acceptance
 
 The archived plan's native matrices use marked synthetic authority and are "not personal-wallet, human assistive-technology, cross-platform native, signing/release, inferred ambient neighborhood or G4b live-execution qualification" (archived lines 667-670); its responsive UI qualification is "not successful native personal-wallet retention, fresh-process collection restoration, release signing, or other-platform acceptance" (lines 991-996).

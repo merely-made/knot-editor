@@ -32,7 +32,9 @@ Links: area documentation · draws on DOC_POLICY addendum · summary this reposi
 ### Export boundaries (2026-12-13, open)
 
 Apply `repos/mere/design_docs/mere_docs/implementation_strategy/2026-12-12_document_checkpoints_plan.md` P4–P5.
-Export file writes the chosen native source as-is. Export with context derives
+Export file writes the chosen native source as-is. Unlike D9 Save As, plain
+export does not create a descendant or transfer the file's history. D12
+selection for retention is not selection for disclosure. Export with context derives
 a separately disclosed codicil. Check selected interpretation outputs
 and inputs together for disclosure. Omit the interpretation or refuse the
 requested completeness if an input cannot travel. Never advertise a source

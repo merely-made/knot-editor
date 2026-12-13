@@ -33,18 +33,31 @@ Each item keeps the done-condition the archived plan gave it. The constraints th
 
 ### Native authoring and checkpoints (2026-12-13, open)
 
-Apply D1–D8 in `repos/mere/design_docs/mere_docs/implementation_strategy/2026-12-12_document_checkpoints_plan.md`.
+Apply D1–D12 in `repos/mere/design_docs/mere_docs/implementation_strategy/2026-12-12_document_checkpoints_plan.md`.
 Retire `DocumentFormat::Knot`, its reader, writer, MIME and filename choices.
 Explicitly refuse old files without modifying them or offering a migration.
 Keep Knot's application identity, vault, clip commands and native formats.
 For Djot and Markdown preserve authored bytes, including unrecognized syntax,
 through ordinary edits. A rendered block tree is not a lossless source.
 
+Resolve the existing [catalog binding](../crates/knot-file-catalog/src/operations.rs)
+on open without creating one. Allocate or reuse identity on first accepted
+edit. Test two views of one file, refusal and undo. Save As creates a distinct
+descendant of the selected revision; failure leaves the original binding and
+history intact. Keep explicit rebind after a move distinct from Save As.
+
 Supply P1 from the document owner. Save checkpoints the accepted revision by
 default; show the domain's automatic settings and a separate Keep version command.
 Retain both a dirty buffer and its loaded or last saved base even before the
 first checkpoint. A never-saved document has no base. Pre-macro capture does
 not save. Keep Changes scoped to saved revisions; label draft history separately.
+
+For on-save capture, acknowledge the guarded write and durable request as
+“Saved, keeping version”. Background completion cannot mark newer text clean.
+Close the application at that point, replace the file externally and restart.
+Recover the captured source, context and chosen readings exactly once.
+Expose configurable thinning separately from automatic triggers and keep
+manual history until explicit release.
 
 **Done when:** in both formats reopen a dirty checkpoint after restart and an
 external edit. Compare draft, base and disk, detect conflict on restore and

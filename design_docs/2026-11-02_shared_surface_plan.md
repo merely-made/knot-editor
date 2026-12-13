@@ -70,7 +70,9 @@ relationships separately; recheck authority and stale revisions on apply.
 
 For D13, show the same held petition on authorized paired devices. Review
 is private to the persona. Check the original target, grant and revision at
-acceptance and report one durable outcome. Neither opening a proposal nor
+acceptance. Under D20, identical decisions converge. Show concurrent
+acceptance and refusal together, including any existing receipt. Only
+a new authorized change may reverse an applied edit. Neither opening a proposal nor
 loading a historical result invokes D15 effects.
 
 **Done when:** standalone and embedded Knot reopen the same draft and context

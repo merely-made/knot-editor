@@ -88,7 +88,12 @@ historical grants independently of current sharing. Round-trip a passage
 relation and two asserters through the selected dataset and a fresh RDF
 import. Retracting one assertion leaves the other; recorded readings and
 unapproved suggestions remain outside the asserted set. A thinned version's evidence must
-survive if an independently retained clip or manual version still needs it.
+survive if an independently retained clip or manual version still needs it. Under
+D19 the clip and version can have different claimants. Refuse a release by
+the wrong claimant. Under D22 keep citation and passage resolutions with
+their evidence by default, retain deliberate computations with their inputs
+and keep dictionary or lexical readings only on request. A change of profile
+does not promote suggestions or implicitly rerun readings.
 
 ### O1. Personal-custody native acceptance
 

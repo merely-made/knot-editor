@@ -33,7 +33,7 @@ Each item keeps the done-condition the archived plan gave it. The constraints th
 
 ### Native authoring and checkpoints (2026-12-13, open)
 
-Apply D1–D16 in `repos/mere/design_docs/mere_docs/implementation_strategy/2026-12-12_document_checkpoints_plan.md`.
+Apply D1–D22 in `repos/mere/design_docs/mere_docs/implementation_strategy/2026-12-12_document_checkpoints_plan.md`.
 Retire `DocumentFormat::Knot`, its reader, writer, MIME and filename choices.
 Explicitly refuse old files without modifying them or offering a migration.
 Keep Knot's application identity, vault, clip commands and native formats.
@@ -45,6 +45,12 @@ on open without creating one. Allocate or reuse identity on first accepted
 edit or explicit Keep. Test keeping an unedited file without writing it. Test two views of one file, refusal and undo. Save As creates a distinct
 descendant of the selected revision; failure leaves the original binding and
 history intact. Keep explicit rebind after a move distinct from Save As.
+
+D17 extends today's explicit rebind. Follow an owner-performed move or
+verified filesystem continuity; keep identity through our own atomic file
+replacement. For ambiguous moves, copies or path reuse, suggest a match
+and confirm before connecting histories. Exercise a missing old path,
+recycled identity, two equal files and a conflicting destination.
 
 Supply P1 from the document owner. Save checkpoints the accepted revision by
 default; show the domain's automatic settings and a separate Keep version command.
@@ -62,7 +68,13 @@ For on-save capture, acknowledge the guarded write and durable request as
 Close the application at that point, replace the file externally and restart.
 Recover the captured source, context and chosen readings exactly once.
 Expose configurable thinning separately from automatic triggers and keep
-manual history until explicit release.
+manual history until explicit release. Apply D21's pre-macro, pre-destructive-batch
+and dirty-close defaults without implicitly saving the file. Periodic capture
+is configurable while dirty. Protect the newest version. With a full history
+store, try authorized thinning, then allow the guarded native save. Show
+“Saved, version not kept” and recovery actions if retention still fails.
+Verify that a simultaneous disk edit still prevents a stale write and that
+manual Keep cannot fall back to Save.
 
 **Done when:** in both formats reopen a dirty checkpoint after restart and an
 external edit. Compare draft, base and disk, detect conflict on restore and

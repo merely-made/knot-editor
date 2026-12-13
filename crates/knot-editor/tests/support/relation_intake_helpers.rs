@@ -19,7 +19,7 @@ fn document(id: &str, body: &str) -> VaultDocument {
         id: id.to_owned(),
         title: id.to_owned(),
         body: body.as_bytes().to_vec(),
-        media_type: "text/vnd.knot".to_owned(),
+        media_type: "text/djot".to_owned(),
     }
 }
 

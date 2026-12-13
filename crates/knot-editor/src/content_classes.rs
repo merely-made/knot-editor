@@ -126,7 +126,7 @@ mod tests {
                 FacetId::new(FILE_DOCUMENT_FACET),
                 json!({
                     "version": 1,
-                    "address": "file:///notes/field.knot",
+                    "address": "file:///notes/field.djot",
                     "byte_size": 42,
                     "extension": "knot",
                 }),

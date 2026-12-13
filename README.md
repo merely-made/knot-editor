@@ -1,6 +1,7 @@
 # Knot Editor
 
-Knot Editor is a files-in-place, local-first native-source editor for Djot, Scrolltext and Gemtext. It can run as a
+Knot Editor is a files-in-place, local-first native-source editor for Djot,
+Markdown, Scrolltext and Gemtext. It can run as a
 standalone desktop application or contribute the same retained document
 surface to hosts such as Turnstone.
 
@@ -18,12 +19,45 @@ toolkit: Cambium and its desktop host.
 document. Dramatis supplies identity and custody, Eidetic durable storage,
 Murm transport and live sync, and Distillery model execution.
 
+## Native writing files
+
+Open a `.djot` or `.md` file directly. Save writes the edited source rather than
+recreating it from the preview, so author-supplied metadata and constructs the
+preview does not understand stay in the file. Save As makes a separate file.
+In the catalog, that file gets its own identity and records the original
+document and exact working revision as its parent.
+The retired `.knot` format is refused; Knot leaves those files untouched.
+
+With a file catalog configured, the first accepted edit enrolls the file.
+Knot follows a move when it can verify continuity. For uncertain moves, open
+the new file and check the Catalog panel for possible previous bindings. Use
+**Link history from** only for the binding you intend to carry over.
+
+For an include, put `{include="https://example.org/part.md"}` before an
+unlabelled Djot code fence, or use `include https://example.org/part.md` as the
+Markdown fence info. The fence body is the fallback. For a computation, put
+`{eval="true"}` before a `lua` fence in Djot, or use `lua eval` in Markdown.
+Use `{guest="true"}` or `lua guest` for guest intent. A plain `lua` fence is an
+example. Resolve and Run operate only when the host grants those actions;
+copying the file to another editor does not carry that authorization.
+
+In a host with version retention, **Keep version** captures the current working
+text without saving it to the file. **Version history** opens kept text and its
+context read-only. **Export file** writes the exact kept source to a new path
+without binding it to that history.
+
+Hosted Knot can supply an already-produced Resolve or Run result and its exact
+inputs to the host's evidence profile. The record is tied to the authored
+revision. Keeping a version does not fetch or run anything, and a plain
+native export does not carry that evidence or grant.
+
 ## What runs today
 
 The desktop app keeps several documents open as tiles in a Workbench tree.
 Each document has source editing with New, Open, Save, Save As, Reload and
 Compare, an optional Outline, a read-only live preview beside the source, and
-a read-only fold view. Preview and folds cover Djot and legacy Knot. The app
+a read-only fold view. Djot and Markdown have native previews; folds cover
+Djot. The app
 also opens Scrolltext, Gemtext and Micron files. It creates Scroll, Gemini and
 Spartan sites, previews them, and serves a saved snapshot on loopback.
 Appearance takes saved Tabard themes in light, dark and high-contrast modes.

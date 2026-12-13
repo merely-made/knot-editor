@@ -12,13 +12,16 @@
 //! there is one buffer, not a second copy here. It turns that text into the things
 //! the editor surface draws: the highlight / structure (via the portable [`illume`]
 //! pipe), the heading outline + folds, and the rendered preview (via the same
-//! `DjotKnotEngine` the rest of the app renders knots through).
+//! `DjotEngine` the rest of the app renders knots through).
 
-use illume::{Fold, InjectionRegistry, OutlineItem, Span, folds, highlight, outline};
+use illume::{
+    Fold, InjectionLexer, InjectionRegistry, MarkdownLexer, OutlineItem, Span, SyntaxKind, folds,
+    highlight, outline,
+};
 #[cfg(feature = "engine")]
 use inker::{Engine, EngineDocument, EngineError, EngineInput};
 #[cfg(feature = "engine")]
-use nematic::DjotKnotEngine;
+use nematic::DjotEngine;
 
 /// Derives the editor's views of a knot. Holds the injection registry it highlights
 /// with and the engine it renders the preview through; the source text is passed to
@@ -27,7 +30,7 @@ use nematic::DjotKnotEngine;
 pub struct KnotReadout {
     registry: InjectionRegistry,
     #[cfg(feature = "engine")]
-    engine: DjotKnotEngine,
+    engine: DjotEngine,
 }
 
 impl KnotReadout {
@@ -37,7 +40,7 @@ impl KnotReadout {
         Self {
             registry: illume::full_pack(),
             #[cfg(feature = "engine")]
-            engine: DjotKnotEngine::new(),
+            engine: DjotEngine::new(),
         }
     }
 
@@ -46,6 +49,45 @@ impl KnotReadout {
     /// paints.
     pub fn highlights(&self, text: &str) -> Vec<Span> {
         highlight(text, &self.registry)
+    }
+
+    pub fn markdown_highlights(&self, source: &str) -> Vec<Span> {
+        let mut spans = MarkdownLexer.lex(source);
+        let inner: Vec<_> = spans
+            .iter()
+            .filter(|span| span.kind == SyntaxKind::CodeBlock)
+            .filter_map(|span| {
+                let fence = source.get(span.range.clone())?;
+                let (opening, body) = fence.split_once('\n')?;
+                let opening = opening.trim_start();
+                let marker = opening.chars().next()?;
+                if !matches!(marker, '`' | '~') {
+                    return None;
+                }
+                let marker_count = opening.chars().take_while(|ch| *ch == marker).count();
+                if marker_count < 3 {
+                    return None;
+                }
+                let language = opening
+                    .trim_start_matches(marker)
+                    .split_ascii_whitespace()
+                    .next()?;
+                let before_closer = body.trim_end_matches(['\r', '\n']);
+                let close_start = before_closer.rfind('\n').map_or(0, |index| index + 1);
+                let closer = before_closer[close_start..].trim();
+                let inner = if closer.len() >= marker_count && closer.chars().all(|ch| ch == marker)
+                {
+                    &body[..close_start]
+                } else {
+                    body
+                };
+                let offset = span.range.start + fence.len() - body.len();
+                self.registry.lex_at(language, inner, offset)
+            })
+            .flatten()
+            .collect();
+        spans.extend(inner);
+        spans
     }
 
     /// The heading outline (levels + text) of `text`, for the gloss outline lens.
@@ -60,7 +102,7 @@ impl KnotReadout {
 
     /// The rendered preview of `text` addressed at `address` (a `mere://` / `knot://`
     /// node URL once that exists, or a placeholder for a scratch note): run through
-    /// `DjotKnotEngine` into the portable block model the document-canvas pane draws.
+    /// `DjotEngine` into the portable block model the document-canvas pane draws.
     /// Errors only on engine failure (malformed input still yields a best-effort doc).
     #[cfg(feature = "engine")]
     pub fn rendered(&self, address: &str, text: &str) -> Result<EngineDocument, EngineError> {
@@ -105,7 +147,7 @@ mod tests {
             .rendered("mere://note/test", SAMPLE)
             .expect("engine renders");
         assert!(!doc.blocks.is_empty(), "preview should have blocks");
-        assert_eq!(doc.content_type, "text/x-knot");
+        assert_eq!(doc.content_type, "text/djot");
     }
 
     #[test]

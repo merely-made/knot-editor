@@ -370,7 +370,7 @@ pub fn supported(format: knot_document::DocumentFormat) -> bool {
     matches!(
         format,
         knot_document::DocumentFormat::Djot
-            | knot_document::DocumentFormat::Knot
+            | knot_document::DocumentFormat::Markdown
             | knot_document::DocumentFormat::Scroll
             | knot_document::DocumentFormat::Gemtext
             | knot_document::DocumentFormat::Micron

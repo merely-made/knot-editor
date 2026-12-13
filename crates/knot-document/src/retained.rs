@@ -37,6 +37,10 @@ pub struct KnotEditor {
 }
 
 impl KnotEditor {
+    pub(crate) fn relocate(&mut self, address: String) {
+        self.address = address;
+    }
+
     pub fn scratch(address: impl Into<String>, source: impl Into<String>) -> Self {
         let source = source.into();
         Self {
@@ -59,6 +63,11 @@ impl KnotEditor {
         self.input.text()
     }
 
+    /// The exact source most recently accepted by the document owner.
+    pub fn saved_source(&self) -> &str {
+        &self.original
+    }
+
     pub fn selection(&self) -> CaretSelection {
         self.input.caret_selection()
     }
@@ -78,6 +87,10 @@ impl KnotEditor {
 
     pub fn highlights(&self) -> Vec<Span> {
         self.readout.highlights(self.input.text())
+    }
+
+    pub fn markdown_highlights(&self) -> Vec<Span> {
+        self.readout.markdown_highlights(self.input.text())
     }
 
     pub fn outline(&self) -> Vec<OutlineItem> {

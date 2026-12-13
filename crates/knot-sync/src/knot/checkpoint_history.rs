@@ -157,7 +157,7 @@ mod tests {
                         id: id.into(),
                         title: id.into(),
                         body: b"signed checkpoint history".to_vec(),
-                        media_type: "text/vnd.knot".into(),
+                        media_type: "text/djot".into(),
                     }),
                 )
                 .await

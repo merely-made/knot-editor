@@ -70,7 +70,7 @@ impl MarkReadAdapter {
             return Err(MarkAdapterError::InvalidSourceDigest);
         }
         let format = DocumentFormat::from_media_type(&source.media_type)
-            .filter(|format| matches!(*format, DocumentFormat::Knot | DocumentFormat::Djot))
+            .filter(|format| matches!(*format, DocumentFormat::Markdown | DocumentFormat::Djot))
             .ok_or_else(|| MarkAdapterError::UnsupportedSource(source.media_type.clone()))?;
         let body = format
             .to_commonmark(

@@ -181,7 +181,7 @@ mod tests {
         let mut watcher = DirectoryWatcher::new(temp.path(), &identity).unwrap();
         let before = watcher.audit().revision();
 
-        fs::write(temp.path().join("field.knot"), "one").unwrap();
+        fs::write(temp.path().join("field.djot"), "one").unwrap();
         wait_for_transition(&mut watcher, before);
 
         assert_eq!(watcher.audit().revision(), before + 1);
@@ -197,13 +197,13 @@ mod tests {
         let before = watcher.audit().revision();
         watcher.revoke();
 
-        fs::write(temp.path().join("paused.knot"), "paused").unwrap();
+        fs::write(temp.path().join("paused.djot"), "paused").unwrap();
         thread::sleep(Duration::from_millis(100));
         assert_eq!(watcher.drain().unwrap(), 0);
         assert_eq!(watcher.audit().revision(), before);
 
         watcher.grant();
-        fs::write(temp.path().join("resumed.knot"), "resumed").unwrap();
+        fs::write(temp.path().join("resumed.djot"), "resumed").unwrap();
         wait_for_transition(&mut watcher, before);
         assert_eq!(watcher.audit().revision(), before + 1);
     }

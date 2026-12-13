@@ -114,7 +114,6 @@ fn encryption_label(profile: knot_capture::KnotRetainEncryptionV1) -> &'static s
 fn recovery_format(format: knot_document::DocumentFormat) -> Option<&'static str> {
     use knot_document::DocumentFormat;
     match format {
-        DocumentFormat::Knot => Some("Knot"),
         DocumentFormat::Djot => Some("Djot"),
         DocumentFormat::Scroll => Some("Scroll"),
         DocumentFormat::Gemtext => Some("Gemtext"),
@@ -126,7 +125,6 @@ fn recovery_format(format: knot_document::DocumentFormat) -> Option<&'static str
 fn parse_recovery_format(format: &str) -> Option<knot_document::DocumentFormat> {
     use knot_document::DocumentFormat;
     match format {
-        "Knot" => Some(DocumentFormat::Knot),
         "Djot" => Some(DocumentFormat::Djot),
         "Scroll" => Some(DocumentFormat::Scroll),
         "Gemtext" => Some(DocumentFormat::Gemtext),
@@ -695,10 +693,7 @@ impl DesktopState {
     /// source. Returns the entry's key.
     fn open_entry(&mut self, entry: DocumentEntry) -> DocKey {
         let (title, fallback_identity) = entry.tab();
-        // Resolve catalog identity before inserting the tile. The first copy
-        // of an unbound launch path is catalogued synchronously below, so a
-        // later copy in the same launcher batch also resolves here and reuses
-        // its tab instead of briefly creating a second writer for one file.
+        // Opening observes a binding without enrolling an ordinary file.
         let identity = entry
             .document
             .session()
@@ -709,7 +704,7 @@ impl DesktopState {
         if inserted {
             self.context_document_admissions
                 .insert(key, uuid::Uuid::new_v4().to_string());
-            self.sync_catalog_for(key);
+            self.sync_catalog_for(key, false);
         }
         self.bind_site_page_for(key);
         let open = self.graph_open_nodes();
@@ -1519,7 +1514,7 @@ impl DesktopState {
         }
     }
 
-    fn sync_catalog_for(&mut self, key: DocKey) {
+    fn sync_catalog_for(&mut self, key: DocKey, allow_bind: bool) {
         if self.catalog.is_none() {
             return;
         }
@@ -1546,17 +1541,23 @@ impl DesktopState {
         let Some(source_path) = source_path else {
             return;
         };
-        let result = self
-            .catalog
-            .as_mut()
-            .expect("catalog checked above")
-            .bind(source_path);
+        let catalog = self.catalog.as_mut().expect("catalog checked above");
+        let result = if allow_bind {
+            catalog.bind(&source_path).map(Some)
+        } else {
+            catalog.lookup(&source_path).map(|record| record.map(|record| record.id))
+        };
         match result {
-            Ok(id) => {
+            Ok(Some(id)) => {
                 if let Some(entry) = self.docs.doc_mut(key) {
                     entry.catalog_id = Some(id.clone());
                 }
                 self.docs.set_identity(key, DocIdentity::Catalog(id));
+            },
+            Ok(None) => {
+                if let Some(entry) = self.docs.doc_mut(key) {
+                    entry.catalog_sync_attempted = false;
+                }
             },
             Err(error) => {
                 if let Some(entry) = self.docs.doc_mut(key) {
@@ -1568,7 +1569,7 @@ impl DesktopState {
 
     fn sync_catalog(&mut self) {
         if let Some(key) = self.focused_key() {
-            self.sync_catalog_for(key);
+            self.sync_catalog_for(key, false);
         }
         self.refresh_graph();
     }
@@ -1583,7 +1584,15 @@ impl DesktopState {
         cause: Option<apparatus_core::RecordRef>,
     ) {
         self.clear_recovery_for(key);
-        self.sync_catalog_for(key);
+        if let Some(catalog) = &mut self.catalog
+            && let Some(entry) = self.docs.doc(key)
+            && let Some(path) = entry.document.session().source_path()
+            && entry.catalog_id.is_some()
+            && entry.catalog_source_path.as_deref() == Some(path)
+        {
+            let _ = catalog.record_guarded_write(path);
+        }
+        self.sync_catalog_for(key, false);
         self.graph.invalidate_catalog();
         self.refresh_graph_with_cause(cause);
     }
@@ -1593,7 +1602,44 @@ impl DesktopState {
             return;
         }
         self.entry_mut().catalog_sync_attempted = false;
-        self.sync_catalog();
+        if let Some(key) = self.focused_key() {
+            let dirty = self.docs.doc(key).is_some_and(|entry| entry.document.session().snapshot().dirty);
+            self.sync_catalog_for(key, dirty);
+        }
+        self.refresh_graph();
+    }
+
+    fn confirm_catalog_relink(&mut self, id: &str, plan: &knot_file_catalog::KnotFileRelinkPlan) {
+        let Some(key) = self.focused_key() else { return; };
+        if self.document().session().source_path() != Some(plan.destination()) {
+            self.message = Some("The file showing changed before relinking.".into());
+            return;
+        }
+        let Some(catalog) = &mut self.catalog else { return; };
+        if let Err(error) = catalog.confirm_relink(id, plan) {
+            self.message = Some(error);
+            return;
+        }
+        self.entry_mut().catalog_sync_attempted = false;
+        self.sync_catalog_for(key, false);
+        self.graph.invalidate_catalog();
+        self.refresh_graph();
+        self.message = Some("Previous document history linked to this file.".into());
+    }
+
+    fn admit_edited_documents(&mut self) {
+        if self.catalog.is_none() {
+            return;
+        }
+        let edited: Vec<_> = self.docs.docs().filter_map(|(key, entry)| {
+            let session = entry.document.session();
+            (entry.catalog_id.is_none() && !entry.catalog_sync_attempted
+                && session.source_path().is_some() && session.recovery_observation().3)
+                .then_some(key)
+        }).collect();
+        for key in edited {
+            self.sync_catalog_for(key, true);
+        }
     }
 
     fn clear_comparison(&mut self) {
@@ -3986,7 +4032,15 @@ impl DesktopState {
     /// Open `path` in a new tab, or switch to the tab already showing it.
     /// `false` when it could not.
     pub(crate) fn open_path(&mut self, path: PathBuf) -> bool {
+        if knot_document::is_retired_knot_path(&path) {
+            self.message = Some(knot_document::RETIRED_KNOT_FORMAT.into());
+            return false;
+        }
         let resolved = std::fs::canonicalize(&path).ok();
+        let moved = self.catalog.as_mut()
+            .filter(|catalog| resolved.as_ref().is_some_and(|target| target.starts_with(catalog.root())))
+            .and_then(|catalog| catalog.follow_observed_move(&path).ok().flatten())
+            .is_some();
         let identity = self
             .catalog
             .as_ref()
@@ -3996,6 +4050,12 @@ impl DesktopState {
                 |record| DocIdentity::Catalog(record.id),
             );
         if let Some(key) = self.docs.find(&identity) {
+            if moved && let Some(entry) = self.docs.doc_mut(key)
+                && let Err(error) = entry.document.session_mut().follow_observed_move(&path)
+            {
+                self.message = Some(error);
+                return false;
+            }
             self.docs.focus(key);
             self.after_focus_change();
             let label = self.document().snapshot().display_label;
@@ -4018,6 +4078,7 @@ impl DesktopState {
     }
 
     fn save(&mut self) {
+        self.admit_edited_documents();
         let dispatched = self.graph.save_dispatched();
         let Some(key) = self.focused_key() else {
             self.graph.file_write_returned(dispatched, false);
@@ -4049,6 +4110,19 @@ impl DesktopState {
                 return false;
             },
         };
+        let source = self.document().session();
+        let previous_path = source.source_path().map(Path::to_path_buf);
+        let copied_from = self.catalog.as_ref().and_then(|catalog| {
+            let source_path = source.source_path().filter(|path| path.starts_with(catalog.root()))?;
+            let destination = path.parent()?.canonicalize().ok()?;
+            if !destination.starts_with(catalog.root())
+                || path.canonicalize().ok().as_deref() == Some(source_path)
+            {
+                return None;
+            }
+            let digest = *blake3::hash(&source.checkpoint_source().working).as_bytes();
+            Some((source_path.to_path_buf(), digest))
+        });
         match self
             .document_mut()
             .apply(KnotDocumentIntentV1::SaveAs(path.clone()))
@@ -4063,9 +4137,30 @@ impl DesktopState {
                 let (title, identity) = self.entry().tab();
                 self.docs.set_identity(key, identity);
                 self.docs.set_title(key, title);
+                let copy_error = copied_from.and_then(|(source_path, working_digest)| {
+                    let catalog = self.catalog.as_mut()?;
+                    let result = catalog.bind(&source_path).and_then(|document_id| {
+                        catalog.bind_saved_copy(&path, knot_file_catalog::KnotFileCatalogParent {
+                            document_id,
+                            working_digest,
+                        })
+                    });
+                    let id = result.as_ref().ok().cloned();
+                    let entry = self.docs.doc_mut(key).expect("saved copy remains open");
+                    entry.catalog_sync_attempted = true;
+                    entry.catalog_source_path = entry.document.session().source_path().map(Path::to_path_buf);
+                    entry.catalog_id = id;
+                    entry.catalog_error = result.err();
+                    entry.catalog_error.clone()
+                });
+                let distinct = previous_path.as_deref() != self.document().session().source_path();
+                self.sync_catalog_for(key, distinct);
                 self.after_successful_document_write(key);
                 self.bind_site_page_for(key);
-                self.message = Some(format!("Saved as {}.", path.display()));
+                self.message = Some(match copy_error {
+                    Some(error) => format!("Saved as {}, but could not record its lineage: {error}", path.display()),
+                    None => format!("Saved as {}.", path.display()),
+                });
                 true
             },
             Err(error) => {
@@ -4086,6 +4181,7 @@ impl DesktopState {
     /// Save the focused document for a pending action: Save As from the path
     /// field for scratch, an ordinary save otherwise.
     fn save_for_pending(&mut self) -> bool {
+        self.admit_edited_documents();
         let Some(key) = self.focused_key() else {
             return false;
         };
@@ -4123,6 +4219,7 @@ impl DesktopState {
     }
 
     fn confirm_save(&mut self) {
+        self.admit_edited_documents();
         let Some(action) = self.pending.take() else {
             return;
         };
@@ -4661,12 +4758,29 @@ fn catalog_detail(state: &DesktopState) -> DesktopView {
         )
     } else {
         Box::new(
-            span("Not catalogued: unsaved document")
+            span("Not catalogued")
                 .attr("class", "knot-catalog-status")
                 .attr("aria-live", "polite"),
         )
     };
-    Box::new(el("div", status).attr("class", "knot-status-detail"))
+    let candidates = state.catalog.as_ref()
+        .filter(|_| state.entry().catalog_id.is_none())
+        .zip(state.document().session().source_path())
+        .and_then(|(catalog, path)| catalog.relink_candidates(path).ok())
+        .filter(|plan| !plan.candidates().is_empty())
+        .map(|plan| {
+            let plan = std::rc::Rc::new(plan);
+            let actions: Vec<DesktopView> = plan.candidates().iter().map(|candidate| {
+                let id = candidate.id.clone();
+                let plan = plan.clone();
+                Box::new(button(
+                    format!("Link history from {}", candidate.relative_path.display()),
+                    move |state: &mut DesktopState, _| state.confirm_catalog_relink(&id, &plan),
+                )) as DesktopView
+            }).collect();
+            el("section", (span("Possible previous bindings"), actions))
+        });
+    Box::new(el("div", (status, candidates)).attr("class", "knot-status-detail"))
 }
 
 /// Where the focused document stands in the catalog; `None` without one.
@@ -6438,6 +6552,7 @@ pub fn close_request(runner: &mut DesktopRunner, request: CloseRequest) -> Close
 pub fn after_dispatch(
     ctx: &mut AppCtx<'_, DesktopState, fn(&DesktopState) -> DesktopView, DesktopView>,
 ) {
+    ctx.runner.update(DesktopState::admit_edited_documents);
     ctx.runner.update(DesktopState::sync_recovery);
     if ctx.runner.state().composition.busy() {
         ctx.runner.update(|state| state.composition.drain());
@@ -12122,12 +12237,20 @@ mod tests {
         let mut host =
             harness_with_catalog(KnotDocumentSession::open(&original).unwrap(), Some(catalog));
         host.layout_at(900.0, 640.0);
+        assert!(host.state().entry().catalog_id.is_none());
+        host.update(|state| state.path = TextInput::new("path field edit"));
+        host.after_dispatch();
+        assert!(host.state().entry().catalog_id.is_none());
+        host.update(|state| {
+            state.document_mut().apply(KnotDocumentIntentV1::Edit(cambium::TextCommand::Insert("accepted edit\n".into()))).unwrap();
+        });
+        host.after_dispatch();
         let original_id = host
             .state()
             .entry()
             .catalog_id
             .clone()
-            .expect("initial catalog id");
+            .expect("first accepted edit enrolls the file");
 
         host.update(|state| state.path = TextInput::new("path field edit"));
         host.after_dispatch();
@@ -12144,6 +12267,14 @@ mod tests {
             .clone()
             .expect("Save As catalog id");
         assert_ne!(saved_id, original_id);
+        let expected_digest = *blake3::hash(&std::fs::read(&saved_as).unwrap()).as_bytes();
+        assert_eq!(
+            host.state().catalog.as_ref().unwrap().parent(&saved_id),
+            Some(&knot_file_catalog::KnotFileCatalogParent {
+                document_id: original_id.clone(),
+                working_digest: expected_digest,
+            }),
+        );
         assert_eq!(
             host.state().document().session().source_path(),
             Some(std::fs::canonicalize(&saved_as).unwrap().as_path())
@@ -12223,6 +12354,11 @@ mod tests {
         let catalog = KnotFileCatalog::open(&root, catalog_root.join("catalog.redb")).unwrap();
         let mut host = harness_with_catalog(session, Some(catalog));
         assert!(host.state().entry().catalog_id.is_none());
+        assert!(host.state().entry().catalog_error.is_none());
+        host.update(|state| {
+            state.document_mut().session_mut().input_mut().unwrap().insert_str("draft");
+        });
+        host.after_dispatch();
         assert!(host.state().entry().catalog_error.is_some());
         let before = host.state().document().snapshot();
 
@@ -12269,7 +12405,8 @@ mod tests {
         std::fs::create_dir(&root).unwrap();
         let path = root.join("review.djot");
         std::fs::write(&path, source).unwrap();
-        let catalog = KnotFileCatalog::open(&root, temp.path().join("catalog.redb")).unwrap();
+        let mut catalog = KnotFileCatalog::open(&root, temp.path().join("catalog.redb")).unwrap();
+        catalog.bind(&path).unwrap();
         let mut host =
             harness_with_catalog(KnotDocumentSession::open(&path).unwrap(), Some(catalog));
         host.layout_at(1000.0, 800.0);

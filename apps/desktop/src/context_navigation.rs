@@ -284,9 +284,9 @@ mod tests {
     #[test]
     fn bookmark_serializes_stable_address_and_selection_without_runtime_tile_key() {
         let session = knot_document::KnotDocumentSession::read_only_with_format(
-            "file:///notes.knot",
+            "file:///notes.djot",
             "# Original\n",
-            knot_document::DocumentFormat::Knot,
+            knot_document::DocumentFormat::Djot,
         );
         let anchor = ContextAnchor::from_snapshot(
             &session.snapshot(),
@@ -296,7 +296,7 @@ mod tests {
             true,
         );
         let wire = serde_json::to_string(&anchor).unwrap();
-        assert!(wire.contains("file:///notes.knot"));
+        assert!(wire.contains("file:///notes.djot"));
         assert!(!wire.contains("active_tile"));
         let restored: ContextAnchor = serde_json::from_str(&wire).unwrap();
         assert_eq!(restored.view, ContextView::Preview);
@@ -309,7 +309,7 @@ mod tests {
     #[test]
     fn the_old_single_scroll_is_dropped_and_closed_preview_stays_closed() {
         let old = serde_json::json!({
-            "document_address": "file:///notes.knot",
+            "document_address": "file:///notes.djot",
             "source_digest": vec![0; 32],
             "selection": {
                 "anchor": { "byte": 4, "affinity": "Downstream" },
@@ -326,7 +326,7 @@ mod tests {
         assert!(saved.get("scroll").is_none());
 
         let preview: ContextAnchor = serde_json::from_value(serde_json::json!({
-            "document_address": "file:///notes.knot",
+            "document_address": "file:///notes.djot",
             "source_digest": vec![0; 32],
             "selection": {
                 "anchor": { "byte": 4, "affinity": "Downstream" },

@@ -136,7 +136,7 @@ async fn hold(revoke_after_first_fetch: bool) -> Result<(), String> {
                 id: "receipt-source".into(),
                 title: "Private receipt source".into(),
                 body: source.into_bytes(),
-                media_type: "text/vnd.knot".into(),
+                media_type: "text/djot".into(),
             }),
         )
         .await

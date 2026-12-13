@@ -9,6 +9,9 @@
 //! The default dependency graph owns a single [`cambium::TextInput`] and native file
 //! writes. Preview and conversion are opt-in through [`engine`].
 
+mod document_checkpoint_history;
+mod document_effect_capture;
+mod document_save_copy;
 mod document_surface;
 mod document_view;
 mod editor;
@@ -19,8 +22,12 @@ mod source_edit;
 pub use mere_source_edit::{EditReceipt, Proposal, SourceSnapshot, SourceStamp, TextEdit};
 mod writer;
 
+pub use document_effect_capture::{
+    KnotCheckpointEffectPartV1, KnotCheckpointEffectsV1, KnotCheckpointInterpretationV1,
+};
 pub use document_surface::{
-    KnotDiskComparisonV1, KnotDocumentIntentErrorV1, KnotDocumentIntentV1, KnotDocumentRefusalV1,
+    KnotDiskComparisonV1, KnotDocumentCheckpointBaselineV1, KnotDocumentCheckpointSourceV1,
+    KnotDocumentIntentErrorV1, KnotDocumentIntentV1, KnotDocumentRefusalV1,
     KnotDocumentSaveFailureV1, KnotDocumentSaveOutcomeV1, KnotDocumentSession,
     KnotDocumentSnapshotV1, KnotDocumentSourceKindV1, KnotDocumentSourceV1,
     KnotDocumentWritePostureV1, KnotOutlineItemV1, KnotOutlineSnapshotV1,
@@ -30,10 +37,11 @@ pub use document_surface::{
     KnotFoldItemV1, KnotFoldKindV1, KnotFoldSnapshotV1, KnotPreviewSnapshotV1,
 };
 pub use document_view::{
-    KNOT_DOCUMENT_CSS, KnotDocumentStatus, KnotDocumentSurfaceState, KnotDocumentView,
-    knot_document_descriptor, knot_document_format_label, knot_document_posture_label,
-    knot_document_refusal_label, knot_document_save_outcome_label, knot_document_surface,
-    knot_document_view, knot_document_view_with_highlighting, knot_document_view_with_status,
+    DocumentCheckpointHooks, KNOT_DOCUMENT_CSS, KnotDocumentStatus, KnotDocumentSurfaceState,
+    KnotDocumentView, knot_document_descriptor, knot_document_format_label,
+    knot_document_posture_label, knot_document_refusal_label, knot_document_save_outcome_label,
+    knot_document_surface, knot_document_view, knot_document_view_with_highlighting,
+    knot_document_view_with_status,
 };
 pub use editor::{EditOutcome, KnotEditor, KnotEditorSaveError};
 pub use hard_wrap::hard_wrap_column;
@@ -43,4 +51,4 @@ pub use writer::AuthoredFile;
 pub use writer::file_address;
 #[doc(hidden)]
 pub use writer::write_if_distinct;
-pub use writer::{DocumentFormat, SaveOutcome};
+pub use writer::{DocumentFormat, RETIRED_KNOT_FORMAT, SaveOutcome, is_retired_knot_path};

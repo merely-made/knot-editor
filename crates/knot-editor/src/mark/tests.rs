@@ -11,7 +11,7 @@ use rustls::pki_types::{PrivatePkcs8KeyDer, ServerName, UnixTime};
 fn source(operation: u8, body: &[u8]) -> KnotPublishedDocument {
     KnotPublishedDocument {
         publication: PublicationId::from_uuid(uuid::Uuid::from_u128(5)),
-        media_type: "text/vnd.knot".into(),
+        media_type: "text/djot".into(),
         body: body.to_vec(),
         operation: [operation; 32],
         body_digest: *blake3::hash(body).as_bytes(),

@@ -247,7 +247,7 @@ fn put_document(id: &str, title: &str, text: &str) -> VaultDocument {
         id: id.into(),
         title: title.into(),
         body: text.as_bytes().to_vec(),
-        media_type: "text/vnd.knot".into(),
+        media_type: "text/djot".into(),
     }
 }
 

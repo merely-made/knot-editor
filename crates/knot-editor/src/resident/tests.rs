@@ -405,7 +405,7 @@ async fn paired_peers_replicate_djot_then_fetch_and_reopen_verified_evidence() {
         id: "portable-clip".into(),
         title: "Portable clip".into(),
         body: source,
-        media_type: "text/vnd.djot".into(),
+        media_type: "text/djot".into(),
     };
     alice_store
         .author(

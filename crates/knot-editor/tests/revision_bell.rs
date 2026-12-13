@@ -19,7 +19,7 @@ use tempfile::tempdir;
 #[test]
 fn a_real_knot_process_rings_and_resumes_after_a_disk_edit() {
     let root = tempdir().unwrap();
-    let path = root.path().join("field.knot");
+    let path = root.path().join("field.djot");
     fs::write(&path, "one").unwrap();
     let mut carrier = StdioCarrier::spawn(
         env!("CARGO_BIN_EXE_knot_endpoint"),
@@ -72,7 +72,7 @@ fn a_real_knot_process_rings_and_resumes_after_a_disk_edit() {
 #[test]
 fn a_retained_graphshell_session_saves_a_real_knot_file() {
     let root = tempdir().unwrap();
-    let path = root.path().join("field.knot");
+    let path = root.path().join("field.djot");
     fs::write(&path, "# Field\n").unwrap();
     let args: [&OsStr; 3] = [
         OsStr::new("directory-write"),
@@ -94,7 +94,7 @@ fn a_retained_graphshell_session_saves_a_real_knot_file() {
         .unwrap()
         .into_iter()
         .find_map(|(target, presentation)| match presentation.content {
-            ResolvedContent::EditableText(editable) if editable.address.ends_with("field.knot") => {
+            ResolvedContent::EditableText(editable) if editable.address.ends_with("field.djot") => {
                 Some((target, editable, presentation.semantics.actions[0].clone()))
             }
             _ => None,
@@ -135,7 +135,7 @@ fn a_real_startup_unlocked_vault_process_saves_restarts_and_stays_sealed() {
             id: "field-note".into(),
             title: "Field note".into(),
             body: b"# Private\n".to_vec(),
-            media_type: "text/vnd.knot".into(),
+            media_type: "text/djot".into(),
         })
         .unwrap();
     drop(authority);

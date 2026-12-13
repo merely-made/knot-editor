@@ -64,6 +64,23 @@ pub struct KnotDocumentSnapshotV1 {
     pub refusal: Option<KnotDocumentRefusalV1>,
     pub last_save_failure: Option<KnotDocumentSaveFailureV1>,
 }
+
+/// Exact source inputs captured from the owning session, without rereading its path.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct KnotDocumentCheckpointSourceV1 {
+    pub address: String,
+    pub format: DocumentFormat,
+    pub working: Vec<u8>,
+    pub baseline: KnotDocumentCheckpointBaselineV1,
+    pub effects: crate::KnotCheckpointEffectsV1,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum KnotDocumentCheckpointBaselineV1 {
+    SameAsWorking,
+    Distinct(Vec<u8>),
+    NeverSaved,
+}
 /// A read-only point-in-time observation of a file-backed session's source.
 /// It does not authorize overwriting the observed file.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -197,7 +214,7 @@ impl KnotDocumentSession {
     ) -> Result<Self, String> {
         if !matches!(
             format,
-            crate::DocumentFormat::Knot
+            crate::DocumentFormat::Markdown
                 | crate::DocumentFormat::Djot
                 | crate::DocumentFormat::Scroll
                 | crate::DocumentFormat::Gemtext
@@ -294,6 +311,28 @@ impl KnotDocumentSession {
         debug_assert_ne!(self.write_posture, KnotDocumentWritePostureV1::ReadOnly);
         self.editor.input_mut()
     }
+    pub fn checkpoint_source(&self) -> KnotDocumentCheckpointSourceV1 {
+        let working = self.editor.source().as_bytes().to_vec();
+        let baseline = match self.editor.saved_bytes() {
+            Some(bytes) if bytes == working => KnotDocumentCheckpointBaselineV1::SameAsWorking,
+            Some(bytes) => KnotDocumentCheckpointBaselineV1::Distinct(bytes.to_vec()),
+            None => KnotDocumentCheckpointBaselineV1::NeverSaved,
+        };
+        KnotDocumentCheckpointSourceV1 {
+            address: self.editor.address().to_owned(),
+            format: self.editor.format(),
+            working,
+            baseline,
+            effects: Default::default(),
+        }
+    }
+
+    pub fn follow_observed_move(&mut self, path: &Path) -> Result<(), String> {
+        self.editor.follow_observed_move(path)?;
+        self.source_version.advance();
+        Ok(())
+    }
+
     pub fn snapshot(&self) -> KnotDocumentSnapshotV1 {
         let path = self.editor.path();
         let file = path.is_some();

@@ -311,8 +311,8 @@ pub fn clip_evidence_references(source: &[u8]) -> Result<Vec<KnotClipEvidenceRef
                 .as_array()
                 .ok_or_else(|| "clip provenance evidence must be an array".to_string())?;
             for entry in entries {
-                let reference: KnotClipEvidenceRef =
-                    serde_json::from_value(entry.clone()).map_err(|error| {
+                let reference: KnotClipEvidenceRef = serde_json::from_value(entry.clone())
+                    .map_err(|error| {
                         let error = error.to_string();
                         if error.contains("old form this build does not read") {
                             error
@@ -346,7 +346,18 @@ pub trait KnotClipEvidenceStore: Send {
     /// Retain an artifact under its content identity. Implementations must be
     /// idempotent for identical bytes.
     fn retain(&mut self, artifact: &KnotClipArtifactV1) -> Result<KnotClipEvidenceRef, String>;
+
+    fn supports_citation_context(&self) -> bool {
+        false
+    }
+
+    fn record_citation(&mut self, _record: &KnotClipCitationRecordV1) -> Result<(), String> {
+        Err("This Knot evidence store does not expose citation custody".into())
+    }
 }
+
+mod citations;
+pub use citations::{KnotClipCitationIndex, KnotClipCitationRecordV1, ResolvedClipCitation};
 
 /// A content-addressed local store rooted at an explicitly configured path.
 pub struct FileClipEvidenceStore {
@@ -372,6 +383,14 @@ impl FileClipEvidenceStore {
 }
 
 impl KnotClipEvidenceStore for FileClipEvidenceStore {
+    fn supports_citation_context(&self) -> bool {
+        true
+    }
+
+    fn record_citation(&mut self, record: &KnotClipCitationRecordV1) -> Result<(), String> {
+        KnotClipCitationIndex::new(&self.root).record(record)
+    }
+
     fn retain(&mut self, artifact: &KnotClipArtifactV1) -> Result<KnotClipEvidenceRef, String> {
         let byte_size = u64::try_from(artifact.bytes.len())
             .map_err(|_| "clip artifact byte length does not fit u64".to_string())?;

@@ -35,7 +35,7 @@ fn note(id: &str, title: &str, body: &str) -> VaultDocument {
         id: id.into(),
         title: title.into(),
         body: body.as_bytes().to_vec(),
-        media_type: "text/vnd.knot".into(),
+        media_type: "text/djot".into(),
     }
 }
 

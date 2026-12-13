@@ -480,7 +480,7 @@ mod tests {
                 id: "field-note".into(),
                 title: "Field note".into(),
                 body: b"# Private\n".to_vec(),
-                media_type: "text/vnd.knot".into(),
+                media_type: "text/djot".into(),
             })
             .unwrap();
         let mut endpoint = authority.into_endpoint(KnotWriteGrant::new(4096)).unwrap();
@@ -517,7 +517,7 @@ mod tests {
                 id: "before-sync".into(),
                 title: "Before sync".into(),
                 body: b"written before the vault synced".to_vec(),
-                media_type: "text/vnd.knot".into(),
+                media_type: "text/djot".into(),
             })
             .unwrap();
         drop(vault);

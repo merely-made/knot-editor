@@ -62,6 +62,13 @@ D15: recover include, computation and guest-block intent from the native
 file even outside the originating mere. Route both formats through their
 actual readers; verify an ordinary example remains inert, denied effects
 preserve source and authorized effects use the declared target and fallback.
+The D15 spelling decision uses block attributes (`include`, `eval`, `guest`)
+on Djot fences and explicit info strings on Markdown fences. A language
+label alone does not make a fence eligible for Run or a guest projection.
+For D22, a hosted endpoint can witness successful includes and computations
+in memory. It supplies exact input and output records only for the captured
+authored digest. The host applies the capture profile and durable custody; the
+endpoint writes neither an auxiliary result file nor a replayable script.
 
 For on-save capture, acknowledge the guarded write and durable request as
 “Saved, keeping version”. Background completion cannot mark newer text clean.

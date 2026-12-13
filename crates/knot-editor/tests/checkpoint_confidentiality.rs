@@ -45,7 +45,7 @@ fn document(id: &str) -> VaultDocument {
         id: id.into(),
         title: TITLE.into(),
         body: BODY.as_bytes().to_vec(),
-        media_type: "text/vnd.knot".into(),
+        media_type: "text/djot".into(),
     }
 }
 

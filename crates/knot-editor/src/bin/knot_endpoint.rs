@@ -511,7 +511,8 @@ fn communal_fixture_endpoint(
     let source = "\
 # Received calculation
 
-```lua eval
+{eval="true"}
+```lua
 40 + 2
 ```
 ";
@@ -522,7 +523,7 @@ fn communal_fixture_endpoint(
             id: "received".into(),
             title: "Received calculation".into(),
             body: source.as_bytes().to_vec(),
-            media_type: "text/vnd.knot".into(),
+            media_type: "text/djot".into(),
         }),
     ))
     .expect("could not author received communal fixture document");

@@ -65,6 +65,7 @@ use crate::{
 };
 #[cfg(feature = "peers")]
 use crate::KnotContentRetentionPort;
+use crate::effect_checkpoints::{Kind as CheckpointEffect, KnotEffectCheckpointIndex, Observation};
 
 const FIXTURE_SESSION: &str = "loopback:knot:k0";
 const SOURCE_KIND: &str = "knot.file";
@@ -544,6 +545,7 @@ pub struct KnotEndpoint {
     observed_source_revision: Option<u64>,
     scene_revision: Revision,
     effects: Option<KnotEffectAuthority>,
+    effect_checkpoints: Option<KnotEffectCheckpointIndex>,
     derived: BTreeMap<String, DerivedDocument>,
     rosette_config: KnotRosetteConfig,
     rosette_snapshots: BTreeMap<ProjectionSession, ProjectionSnapshot>,
@@ -611,6 +613,7 @@ impl KnotEndpoint {
             observed_source_revision: None,
             scene_revision: Revision(0),
             effects: None,
+            effect_checkpoints: None,
             clip_evidence: None,
             derived: BTreeMap::new(),
             rosette_config: KnotRosetteConfig::default(),
@@ -630,7 +633,7 @@ impl KnotEndpoint {
             (
                 "field-notes",
                 "Field notes",
-                "file:///fixture/field-notes.knot",
+                "file:///fixture/field-notes.djot",
                 184,
             ),
             (
@@ -674,6 +677,7 @@ impl KnotEndpoint {
             observed_source_revision: None,
             scene_revision: Revision(0),
             effects: None,
+            effect_checkpoints: None,
             clip_evidence: None,
             derived: BTreeMap::new(),
             rosette_config: KnotRosetteConfig::default(),
@@ -712,6 +716,7 @@ impl KnotEndpoint {
             observed_source_revision: None,
             scene_revision: Revision(0),
             effects: None,
+            effect_checkpoints: None,
             clip_evidence,
             derived: BTreeMap::new(),
             rosette_config: KnotRosetteConfig::default(),
@@ -817,7 +822,7 @@ impl KnotEndpoint {
     pub fn revoke_writes(&mut self) -> bool {
         let had_grant = self.write_grant.take().is_some();
         if had_grant {
-            self.effects = None;
+            self.revoke_effects();
             self.derived.clear();
             self.snapshot = None;
             self.resources.clear();
@@ -837,7 +842,14 @@ impl KnotEndpoint {
         self.bindings.clear();
     }
 
+    pub fn observe_effects_for_checkpoints(&mut self, index: KnotEffectCheckpointIndex) {
+        self.effect_checkpoints = Some(index);
+    }
+
     pub fn grant_effects(&mut self, authority: KnotEffectAuthority) {
+        if let Some(index) = &self.effect_checkpoints {
+            index.clear();
+        }
         self.effects = Some(authority);
         self.derived.clear();
         if self.restore_derived_caches().is_err() {
@@ -851,6 +863,9 @@ impl KnotEndpoint {
     }
 
     pub fn revoke_effects(&mut self) -> bool {
+        if let Some(index) = &self.effect_checkpoints {
+            index.clear();
+        }
         let had_authority = self.effects.take().is_some();
         if had_authority {
             self.derived.clear();
@@ -867,6 +882,9 @@ impl KnotEndpoint {
             return false;
         };
         resident.state().vault.lock();
+        if let Some(index) = &self.effect_checkpoints {
+            index.clear();
+        }
         self.derived.clear();
         self.snapshot = None;
         self.resources.clear();
@@ -988,7 +1006,7 @@ impl KnotEndpoint {
                     let mut container = periplus::Container::new(format!("knot:vault:{id}"))
                         .with_address(format!("knot://vault/{id}"))
                         .with_title(format!("Conflict: {id}"));
-                    container.media_type = Some("text/vnd.knot".into());
+                    container.media_type = Some("text/djot".into());
                     PresentedDocument {
                         id: container.id.clone(),
                         container,
@@ -1209,7 +1227,11 @@ impl KnotEndpoint {
                 .as_ref()
                 .is_none_or(|cache| self.cache_attribution_is_current(cache));
             (derived.base_token == base_token && cache_is_current).then(|| DerivedTextV1 {
-                source: derived.document.to_knot(),
+                source: if derived.document.content_type == "text/djot" {
+                    nematic::knot::djot::blocks_to_djot(&derived.document.blocks)
+                } else {
+                    derived.document.to_markdown()
+                },
                 summary: derived.summary.clone(),
                 cache: (self.protocol_version.minor >= ProtocolVersion::V1.minor)
                     .then(|| derived.cache.as_ref().map(|cache| cache.info.clone()))
@@ -1342,7 +1364,7 @@ impl KnotEndpoint {
     /// against one schema but parsed as the other would silently drop or
     /// invent provenance.
     fn clip_insert_schema(&self) -> &'static str {
-        if self.clip_evidence.is_some() {
+        if self.clip_evidence.as_ref().is_some_and(|store| store.supports_citation_context()) {
             KNOT_CLIP_INSERT_SCHEMA_V2
         } else {
             KNOT_CLIP_INSERT_SCHEMA
@@ -1795,12 +1817,12 @@ impl KnotEndpoint {
         if payload.base_token != current.base_token {
             return Ok(self.stale_result());
         }
-        if payload.source == current.source {
-            return Ok(IntentResult::Accepted);
+        let unchanged = payload.source == current.source;
+        if !unchanged {
+            let format = DocumentFormat::from_media_type(&current.media_type)
+                .ok_or_else(|| "document format is not authorable".to_string())?;
+            format.validate_source(&current.address, &payload.source)?;
         }
-        let format = DocumentFormat::from_media_type(&current.media_type)
-            .ok_or_else(|| "document format is not authorable".to_string())?;
-        format.validate_source(&current.address, &payload.source)?;
 
         let stale_result = self.stale_result();
         // Every arm installs whatever it produced before returning; nothing is
@@ -1813,7 +1835,10 @@ impl KnotEndpoint {
                 let before = fs::read(&path)
                     .map_err(|error| format!("could not re-read document before save: {error}"))?;
                 if file_base_token(id, &before) != payload.base_token {
-                    return Ok(self.stale_result());
+                    return Ok(stale_result);
+                }
+                if unchanged {
+                    return Ok(IntentResult::Accepted);
                 }
                 crate::writer::write_if_distinct(&path, &before, payload.source.as_bytes())?;
                 source
@@ -1828,6 +1853,9 @@ impl KnotEndpoint {
                 };
                 if vault_base_token(native_id, head) != payload.base_token {
                     return Ok(stale_result);
+                }
+                if unchanged {
+                    return Ok(IntentResult::Accepted);
                 }
                 let Some(previous) = source
                     .vault
@@ -2005,7 +2033,7 @@ impl KnotEndpoint {
             Ok(current) => current,
             Err(result) => return Ok(result),
         };
-        let Some(store) = self.clip_evidence.as_mut() else {
+        let Some(store) = self.clip_evidence.as_mut().filter(|store| store.supports_citation_context()) else {
             return Ok(IntentResult::Rejected {
                 reason: "this Knot endpoint has no clip evidence authority".into(),
             });
@@ -2078,19 +2106,34 @@ impl KnotEndpoint {
         provenance: serde_json::Value,
         current: EditableTextV1,
     ) -> Result<IntentResult, String> {
-        let provenance = serde_json::to_string(&provenance)
-            .map_err(|error| format!("could not encode clip provenance: {error}"))?;
-        let mut source = current.source.trim_end().to_string();
-        if !source.is_empty() {
-            source.push_str("\n\n");
+        let mut source = current.source;
+        if !source.is_empty() && !source.ends_with("\n\n") && !source.ends_with("\r\n\r\n") {
+            if !source.ends_with('\n') {
+                source.push('\n');
+            }
+            source.push('\n');
         }
-        source.push_str("```knot.clip.provenance\n");
-        source.push_str(&provenance);
-        source.push_str("\n```\n\n");
-        source.push_str(knot_body.trim());
+        let authored_passage = knot_body.trim().to_owned();
+        let start = source.len();
+        source.push_str(&authored_passage);
+        let end = source.len();
         source.push('\n');
+        let revision = blake3::hash(source.as_bytes()).to_hex().to_string();
 
-        self.save_text(id, SaveTextV1 { base_token, source })
+        let result = self.save_text(id, SaveTextV1 { base_token, source })?;
+        if matches!(result, IntentResult::Accepted)
+            && provenance.get("schema").and_then(|value| value.as_str()) == Some(KNOT_CLIP_INSERT_SCHEMA_V2)
+            && let Some(store) = self.clip_evidence.as_mut()
+        {
+            store.record_citation(&crate::KnotClipCitationRecordV1 {
+                document_address: current.address,
+                revision,
+                authored_range: start..end,
+                authored_passage,
+                provenance,
+            }).map_err(|error| format!("Saved the native clip, but citation context was not retained: {error}"))?;
+        }
+        Ok(result)
     }
 
     fn resolve_transclusions(
@@ -2118,6 +2161,7 @@ impl KnotEndpoint {
 
         let source_revision = self.raw_source_revision();
         let encryption_epoch = self.current_commons_epoch();
+        let mut observation = self.effect_checkpoints.as_ref().map(|_| Observation::default());
         let has_sealed_cache = matches!(&self.source, Source::Vault(_));
         let retained_cache = self.derived.get(id).is_some_and(|derived| {
             derived.base_token == current.base_token
@@ -2126,7 +2170,7 @@ impl KnotEndpoint {
                     .as_ref()
                     .is_some_and(|cache| self.cache_attribution_is_current(cache))
         });
-        let (outcome, sources, provider_version, policy_fingerprint) = {
+        let (outcome, sources, provider_version, policy_fingerprint, capture_settings) = {
             let effects = self
                 .effects
                 .as_mut()
@@ -2137,6 +2181,15 @@ impl KnotEndpoint {
                 .ok_or_else(|| "Knot session has no transclusion fetcher".to_string())?
                 .cache_version();
             let policy_fingerprint = resolve_policy_fingerprint(&effects.policy);
+            let capture_settings = observation.as_ref().map(|_| serde_json::json!({
+                "provider": provider_version,
+                "policy_fingerprint": policy_fingerprint,
+                "allowed_schemes": effects.policy.allowed_schemes,
+                "max_depth": effects.policy.max_depth,
+                "confirmed": payload.confirmed,
+                "source_revision": source_revision,
+                "observed_at_unix_ms": unix_time_ms(),
+            }));
             let fetcher = effects
                 .fetcher
                 .as_mut()
@@ -2151,11 +2204,17 @@ impl KnotEndpoint {
                 sources.push(address.to_string());
                 Ok(fetched)
             };
-            let mut render = render_effect_input;
+            let mut render = |input: &EngineInput| {
+                let rendered = render_effect_input(input)?;
+                if let Some(observation) = &mut observation {
+                    observation.include(&input.address, input.content_type.as_deref(), &input.body, &rendered);
+                }
+                Ok(rendered)
+            };
             let outcome = resolve_transclusions(&mut document, &mut fetch, &mut render, &policy);
             sources.sort();
             sources.dedup();
-            (outcome, sources, provider_version, policy_fingerprint)
+            (outcome, sources, provider_version, policy_fingerprint, capture_settings)
         };
         let summary = format!(
             "resolved {}; denied {}; failed {}",
@@ -2171,6 +2230,13 @@ impl KnotEndpoint {
                 ),
             });
         }
+        let completed = observation.filter(|_| outcome.resolved > 0).map(|observation| {
+            observation.finish(
+                CheckpointEffect::Resolve,
+                &summary,
+                capture_settings.expect("observation and its settings are configured together"),
+            )
+        });
         let cache = (has_sealed_cache && outcome.resolved > 0).then(|| CacheAttribution {
             info: DerivedCacheInfoV1 {
                 effect: "resolve".into(),
@@ -2182,7 +2248,11 @@ impl KnotEndpoint {
             },
             epoch: encryption_epoch,
         });
-        self.accept_derived(id, current.base_token, document, summary, cache, true)
+        let accepted = self.accept_derived(id, current.base_token, document, summary, cache, true)?;
+        if let (Some(index), Some(completed)) = (&self.effect_checkpoints, completed) {
+            index.record(current.address, current.source.as_bytes(), CheckpointEffect::Resolve, completed);
+        }
+        Ok(accepted)
     }
 
     fn run_blocks(&mut self, id: &str, payload: KnotEffectV1) -> Result<IntentResult, String> {
@@ -2204,6 +2274,7 @@ impl KnotEndpoint {
             });
         }
 
+        let mut observation = self.effect_checkpoints.as_ref().map(|_| Observation::default());
         let effects = self
             .effects
             .as_mut()
@@ -2214,8 +2285,13 @@ impl KnotEndpoint {
         );
         let max_ops = effects.policy.max_ops;
         let evaluators = &mut effects.evaluators;
-        let mut evaluate =
-            |language: &str, source: &str| evaluators.evaluate(language, source, max_ops);
+        let mut evaluate = |language: &str, source: &str| {
+            let output = evaluators.evaluate(language, source, max_ops)?;
+            if let Some(observation) = &mut observation {
+                observation.evaluate(language, source, &output);
+            }
+            Ok(output)
+        };
         let mut render = render_effect_input;
         let outcome = evaluate_blocks(&mut document, &mut evaluate, &mut render, &policy);
         let summary = format!(
@@ -2224,10 +2300,25 @@ impl KnotEndpoint {
             outcome.denied.len(),
             outcome.failed.len()
         );
-        // Evaluation providers do not yet expose a cacheability contract.
-        // The evaluated document is therefore process-local even when its
-        // input began as a separately cached resolve result.
-        self.accept_derived(id, current.base_token, document, summary, None, false)
+        let completed = observation.filter(|_| outcome.evaluated > 0).map(|observation| {
+            observation.finish(
+                CheckpointEffect::Run,
+                &summary,
+                serde_json::json!({
+                    "languages": effects.policy.allowed_languages,
+                    "max_ops": max_ops,
+                    "confirmed": payload.confirmed,
+                    "observed_at_unix_ms": unix_time_ms(),
+                }),
+            )
+        });
+        // An evaluated preview never becomes an executable cache. Only an
+        // admitted checkpoint may retain the witnessed inputs and result.
+        let accepted = self.accept_derived(id, current.base_token, document, summary, None, false)?;
+        if let (Some(index), Some(completed)) = (&self.effect_checkpoints, completed) {
+            index.record(current.address, current.source.as_bytes(), CheckpointEffect::Run, completed);
+        }
+        Ok(accepted)
     }
 
     fn effect_input(
@@ -2383,26 +2474,41 @@ fn selector_matches_artifacts(
 
 fn render_effect_input(input: &EngineInput) -> Result<EngineDocument, String> {
     let media_type = input.content_type.as_deref();
+    if inker::engine::is_retired_knot_format(&input.address, media_type) {
+        return Err(inker::engine::RETIRED_KNOT_FORMAT.into());
+    }
     let address = input.address.to_ascii_lowercase();
     let engine: Box<dyn Engine> = match media_type {
         Some("text/gemini") => Box::new(nematic::GemtextEngine::new()),
         Some("text/markdown") => Box::new(nematic::MarkdownEngine::new()),
         Some("text/html" | "application/xhtml+xml") => Box::new(nematic::HtmlFragmentEngine::new()),
-        Some("text/x-knot" | "text/vnd.knot") => Box::new(nematic::KnotEngine::new()),
+        Some("text/djot") => Box::new(nematic::DjotEngine::new()),
         Some("text/plain") => Box::new(nematic::TextEngine::new()),
         _ if address.ends_with(".gmi") || address.ends_with(".gemini") => {
             Box::new(nematic::GemtextEngine::new())
         },
-        _ if address.ends_with(".md") || address.ends_with(".markdown") => {
+        _ if [".md", ".markdown", ".mkd", ".mdown"].iter().any(|ext| address.ends_with(*ext)) => {
             Box::new(nematic::MarkdownEngine::new())
         },
         _ if address.ends_with(".html") || address.ends_with(".htm") => {
             Box::new(nematic::HtmlFragmentEngine::new())
         },
-        _ if address.ends_with(".knot") => Box::new(nematic::KnotEngine::new()),
+        _ if address.ends_with(".djot") => Box::new(nematic::DjotEngine::new()),
         _ => Box::new(nematic::TextEngine::new()),
     };
-    engine.render(input).map_err(|error| error.to_string())
+    let mut document = engine.render(input).map_err(|error| error.to_string())?;
+    if let Ok(base) = url::Url::parse(&input.address) {
+        for block in &mut document.blocks {
+            if let inker::Block::CodeBlock { language: Some(info), .. } = block
+                && let Some(target) = inker::parse_include(info)
+                && matches!(url::Url::parse(target), Err(url::ParseError::RelativeUrlWithoutBase))
+                && let Ok(resolved) = base.join(target)
+            {
+                *info = format!("include {resolved}");
+            }
+        }
+    }
+    Ok(document)
 }
 
 fn resolve_policy_fingerprint(policy: &KnotEffectPolicy) -> String {
@@ -2489,7 +2595,7 @@ fn has_absolute_uri_scheme(address: &str) -> bool {
 fn is_rosette_media_type(media_type: &str) -> bool {
     matches!(
         media_type,
-        "text/plain" | "text/markdown" | "text/djot" | "text/vnd.knot"
+        "text/plain" | "text/markdown" | "text/djot"
     )
 }
 
@@ -2728,7 +2834,7 @@ impl IntentSink for KnotEndpoint {
                 self.save_text(&document_id, payload)
             },
             KNOT_CLIP_INSERT_INTENT => {
-                if self.clip_evidence.is_some() {
+                if self.clip_evidence.as_ref().is_some_and(|store| store.supports_citation_context()) {
                     let payload: InsertKnotClipV2 = match chirograph::wire::decode(&intent.payload) {
                         Ok(payload) => payload,
                         Err(_) => {
@@ -2958,16 +3064,16 @@ mod tests {
     #[test]
     fn writable_file_discloses_editable_text_only_to_protocol_1_2() {
         let temp = tempdir().unwrap();
-        fs::write(temp.path().join("field.knot"), "# Field\n").unwrap();
+        fs::write(temp.path().join("field.djot"), "# Field\n").unwrap();
         let grant = KnotWriteGrant::new(1024);
         let mut endpoint = KnotEndpoint::open_writable(temp.path(), grant).unwrap();
         let request = endpoint.describe().projections.remove(0).request;
         let snapshot = endpoint.snapshot(request).unwrap();
-        let (_, editable, action) = editable_resource(&mut endpoint, &snapshot, "field.knot");
+        let (_, editable, action) = editable_resource(&mut endpoint, &snapshot, "field.djot");
         assert_eq!(editable.source, "# Field\n");
         assert_eq!(editable.public_revision, None);
         assert_eq!(
-            endpoint.public_document_revision("field.knot"),
+            endpoint.public_document_revision("field.djot"),
             None,
             "files-in-place have no authority-issued durable operation head"
         );
@@ -3025,15 +3131,47 @@ mod tests {
     }
 
     #[test]
+    fn unchanged_save_rechecks_actual_disk_even_before_the_directory_refreshes() {
+        let directory = tempdir().unwrap();
+        let path = directory.path().join("field.md");
+        fs::write(&path, "# Original\r\n").unwrap();
+        let mut endpoint =
+            KnotEndpoint::open_writable(directory.path(), KnotWriteGrant::new(1024)).unwrap();
+        let request = endpoint.describe().projections.remove(0).request;
+        let snapshot = endpoint.snapshot(request).unwrap();
+        let (target, editable, action) = editable_resource(&mut endpoint, &snapshot, "field.md");
+        let unchanged = SaveTextV1 {
+            base_token: editable.base_token,
+            source: editable.source,
+        };
+        let id = endpoint.bindings[&target.0].clone();
+
+        assert_eq!(
+            endpoint.invoke(save_invocation(&snapshot, target, &action, &unchanged)).unwrap(),
+            IntentResult::Accepted,
+        );
+        assert!(endpoint.poll_notice().unwrap().is_none());
+
+        fs::write(&path, "# External change\r\n").unwrap();
+        // Call the save operation without running the endpoint's separate
+        // notice/refresh loop: equality against its cached source is not proof.
+        assert!(matches!(
+            endpoint.save_text(&id, unchanged).unwrap(),
+            IntentResult::Stale { .. }
+        ));
+        assert_eq!(fs::read(&path).unwrap(), b"# External change\r\n");
+    }
+
+    #[test]
     fn file_save_is_revision_checked_and_rings_once() {
         let temp = tempdir().unwrap();
-        let path = temp.path().join("field.knot");
+        let path = temp.path().join("field.djot");
         fs::write(&path, "# Field\n").unwrap();
         let mut endpoint =
             KnotEndpoint::open_writable(temp.path(), KnotWriteGrant::new(1024)).unwrap();
         let request = endpoint.describe().projections.remove(0).request;
         let snapshot = endpoint.snapshot(request).unwrap();
-        let (target, editable, action) = editable_resource(&mut endpoint, &snapshot, "field.knot");
+        let (target, editable, action) = editable_resource(&mut endpoint, &snapshot, "field.djot");
 
         let accepted = endpoint
             .invoke(save_invocation(
@@ -3094,13 +3232,13 @@ mod tests {
     #[test]
     fn clip_insert_records_typed_provenance_and_refuses_stale_or_invalid_input() {
         let temp = tempdir().unwrap();
-        let path = temp.path().join("field.knot");
+        let path = temp.path().join("field.djot");
         fs::write(&path, "# Field\n").unwrap();
         let mut endpoint =
             KnotEndpoint::open_writable(temp.path(), KnotWriteGrant::new(4096)).unwrap();
         let request = endpoint.describe().projections.remove(0).request;
         let snapshot = endpoint.snapshot(request).unwrap();
-        let (target, editable, _) = editable_resource(&mut endpoint, &snapshot, "field.knot");
+        let (target, editable, _) = editable_resource(&mut endpoint, &snapshot, "field.djot");
         assert_eq!(
             endpoint
                 .invoke(clip_invocation(
@@ -3118,10 +3256,7 @@ mod tests {
             IntentResult::Accepted
         );
         let saved = fs::read_to_string(&path).unwrap();
-        assert!(saved.starts_with("# Field\n\n```knot.clip.provenance\n"));
-        assert!(saved.contains(r#""schema":"knot.clip.insert/v1""#));
-        assert!(saved.contains(r#""source_url":"https://example.test/post""#));
-        assert!(saved.ends_with("A useful paragraph.\n"));
+        assert_eq!(saved, "# Field\n\nA useful paragraph.\n");
 
         let notice = endpoint.poll_notice().unwrap().unwrap();
         assert!(notice.revision > snapshot.scene.revision);
@@ -3151,7 +3286,7 @@ mod tests {
         assert!(matches!(stale, IntentResult::Stale { .. }));
         assert_eq!(fs::read_to_string(&path).unwrap(), saved);
 
-        let (_, current_editable, _) = editable_resource(&mut endpoint, &current, "field.knot");
+        let (_, current_editable, _) = editable_resource(&mut endpoint, &current, "field.djot");
         let invalid = endpoint
             .invoke(clip_invocation(
                 &current,
@@ -3173,7 +3308,7 @@ mod tests {
     fn rejected_saved_passages_do_not_write_notes_or_retain_artifacts() {
         let temp = tempdir().unwrap();
         let evidence = tempdir().unwrap();
-        let path = temp.path().join("field.knot");
+        let path = temp.path().join("field.djot");
         fs::write(&path, "My commentary.\n").unwrap();
         let mut endpoint =
             KnotEndpoint::open_writable(temp.path(), KnotWriteGrant::new(8192)).unwrap();
@@ -3181,7 +3316,7 @@ mod tests {
         let snapshot = endpoint
             .snapshot(endpoint.describe().projections.remove(0).request)
             .unwrap();
-        let (target, editable, _) = editable_resource(&mut endpoint, &snapshot, "field.knot");
+        let (target, editable, _) = editable_resource(&mut endpoint, &snapshot, "field.djot");
         let role = KnotClipArtifactRoleV1::ObservedRepresentation;
         let valid = InsertKnotClipV2 {
             base_token: editable.base_token.clone(),
@@ -3243,7 +3378,7 @@ mod tests {
     }
 
     #[test]
-    fn evidence_clip_retains_bytes_and_authors_only_a_portable_reference() {
+    fn evidence_clip_retains_bytes_and_citation_outside_native_source() {
         let temp = tempdir().unwrap();
         let evidence_temp = tempdir().unwrap();
         let evidence = evidence_temp.path();
@@ -3257,6 +3392,7 @@ mod tests {
         let (target, editable, _) = editable_resource(&mut endpoint, &snapshot, "field.djot");
         let action = action_for(&snapshot, target, KNOT_CLIP_INSERT_INTENT);
         assert_eq!(action.payload_schema, KNOT_CLIP_INSERT_SCHEMA_V2);
+        let address = editable.address.clone();
 
         let bytes = b"<article><p>A useful finding.</p></article>".to_vec();
         let digest = blake3::hash(&bytes).to_hex().to_string();
@@ -3300,13 +3436,12 @@ mod tests {
         );
 
         let saved = fs::read_to_string(path).unwrap();
-        assert!(saved.contains(r#""schema":"knot.clip.insert/v2""#));
-        assert!(saved.contains(&chirograph::Sha256NamedInformation::of(&bytes).to_string()));
-        assert!(saved.contains(&format!("blake3:{digest}")));
-        assert!(!saved.contains("urn:blake3:"));
-        assert!(saved.contains(r#""class":"arrangement-unchecked""#));
-        assert!(saved.contains(r#""relation":"link""#));
-        assert!(!saved.contains("<article>"));
+        assert_eq!(saved, "# Field\n\nA useful finding.\n");
+        let records = crate::KnotClipCitationIndex::new(evidence).citations(&address, &saved).unwrap();
+        let [record] = records.as_slice() else { panic!("one retained citation") };
+        assert_eq!(record.citation.evidence[0].digest, digest);
+        assert_eq!(record.record.provenance["fidelity"][0]["class"], "arrangement-unchecked");
+        assert_eq!(record.record.provenance["discovered_edges"][0]["relation"], "link");
     }
 
     #[test]
@@ -3346,20 +3481,17 @@ mod tests {
 
     #[test]
     fn resolve_and_run_are_consented_revisioned_derived_state() {
+        let markdown = "# Field\n\n```include ./included.md\nFallback.\n```\n\n```lua eval\nreturn 40 + 2\n```\n";
+        let djot = "# Field\n\n{include=\"./included.md\"}\n```\nFallback.\n```\n\n{eval=\"true\"}\n```lua\nreturn 40 + 2\n```\n";
+        verify_consented_native_effects("field.md", markdown, "lua eval");
+        verify_consented_native_effects("field.djot", djot, "{eval=\"true\"}");
+    }
+
+    fn verify_consented_native_effects(filename: &str, authored: &str, eval_marker: &str) {
         let temp = tempdir().unwrap();
-        let path = temp.path().join("field.knot");
-        let authored = "\
-# Field
-
-```include file://fixture/included.md
-Fallback.
-```
-
-```lua eval
-40 + 2
-```
-";
+        let path = temp.path().join(filename);
         fs::write(&path, authored).unwrap();
+        fs::write(temp.path().join("included.md"), "# Included\n\nFetched text.\n").unwrap();
         let policy = KnotEffectPolicy {
             resolve: KnotEffectMode::Ask,
             run: KnotEffectMode::Ask,
@@ -3368,15 +3500,16 @@ Fallback.
             max_depth: 1,
             max_ops: 10_000,
         };
-        let effects = KnotEffectAuthority::new(policy)
-            .with_fetcher(StubFetcher)
-            .register_evaluator(script_didge::LuaEvaluator::new());
+        let effects = crate::effect_fetchers::rooted_effect_authority(policy, Some(temp.path()), 4096).unwrap();
         let mut endpoint =
             KnotEndpoint::open_writable(temp.path(), KnotWriteGrant::new(4096)).unwrap();
+        let produced = KnotEffectCheckpointIndex::default();
+        endpoint.observe_effects_for_checkpoints(produced.clone());
         endpoint.grant_effects(effects);
         let request = endpoint.describe().projections.remove(0).request;
         let snapshot = endpoint.snapshot(request).unwrap();
-        let (target, editable, _) = editable_resource(&mut endpoint, &snapshot, "field.knot");
+        let (target, editable, _) = editable_resource(&mut endpoint, &snapshot, filename);
+        let source_address = editable.address.clone();
         assert!(editable.derived.is_none());
         let resolve_action = action_for(&snapshot, target, KNOT_TRANSCLUSION_RESOLVE_INTENT);
         let run_action = action_for(&snapshot, target, KNOT_BLOCK_RUN_INTENT);
@@ -3396,6 +3529,8 @@ Fallback.
             .unwrap();
         assert!(matches!(unconfirmed, IntentResult::Rejected { .. }));
         assert_eq!(endpoint.poll_notice().unwrap(), None);
+        assert_eq!(fs::read_to_string(&path).unwrap(), authored);
+        assert_eq!(produced.snapshot(&source_address, authored.as_bytes()), Default::default());
 
         assert_eq!(
             endpoint
@@ -3424,7 +3559,7 @@ Fallback.
         else {
             panic!("resolve must refresh the derived presentation");
         };
-        let (_, resolved_text, _) = editable_resource(&mut endpoint, &resolved, "field.knot");
+        let (_, resolved_text, _) = editable_resource(&mut endpoint, &resolved, filename);
         let derived = resolved_text.derived.expect("resolve result");
         assert!(
             derived.source.contains("Included"),
@@ -3433,8 +3568,12 @@ Fallback.
             derived.summary
         );
         assert!(derived.source.contains("Fetched text."));
-        assert!(derived.source.contains("lua eval"));
+        assert!(derived.source.contains(eval_marker));
         assert_eq!(derived.summary, "resolved 1; denied 0; failed 0");
+        let observed = produced.snapshot(&source_address, authored.as_bytes());
+        let retained = observed.resolved.unwrap().unwrap();
+        assert_eq!(retained.inputs["input/0"].bytes, b"# Included\n\nFetched text.\n");
+        assert!(observed.computed.is_none());
 
         assert_eq!(
             endpoint
@@ -3451,6 +3590,13 @@ Fallback.
             IntentResult::Accepted
         );
         assert_eq!(fs::read_to_string(&path).unwrap(), authored);
+        let observed = produced.snapshot(&source_address, authored.as_bytes());
+        let retained = observed.computed.unwrap().unwrap();
+        assert!(String::from_utf8(retained.inputs["input/0"].bytes.clone()).unwrap().contains("return 40 + 2"));
+        let result: serde_json::Value = serde_json::from_slice(&retained.output.bytes).unwrap();
+        assert_eq!(result["observations"][0]["result"], "42");
+        assert!(observed.resolved.is_some());
+        assert_eq!(produced.snapshot(&source_address, b"Changed source."), Default::default());
         let run_notice = endpoint.poll_notice().unwrap().unwrap();
         assert!(run_notice.revision > resolved.scene.revision);
         let ResumeReply::Snapshot(ran) = endpoint
@@ -3463,12 +3609,12 @@ Fallback.
         else {
             panic!("run must refresh the derived presentation");
         };
-        let (_, ran_text, _) = editable_resource(&mut endpoint, &ran, "field.knot");
+        let (_, ran_text, _) = editable_resource(&mut endpoint, &ran, filename);
         let ran_base_token = ran_text.base_token.clone();
         let derived = ran_text.derived.expect("run result");
         assert!(derived.source.contains("Included"));
         assert!(derived.source.contains("42"));
-        assert!(!derived.source.contains("lua eval"));
+        assert!(!derived.source.contains(eval_marker));
         assert_eq!(derived.summary, "ran 1; denied 0; failed 0");
 
         fs::write(&path, "# Changed elsewhere\n").unwrap();
@@ -3490,8 +3636,8 @@ Fallback.
     #[test]
     fn html_transclusion_lowers_only_the_sanitized_semantic_fragment() {
         let temp = tempdir().unwrap();
-        let path = temp.path().join("field.knot");
-        let authored = "# Field\n\n```include https://fixture.test/article\nFallback.\n```\n";
+        let path = temp.path().join("field.djot");
+        let authored = "# Field\n\n{include=\"https://fixture.test/article\"}\n```\nFallback.\n```\n";
         fs::write(&path, authored).unwrap();
         let effects = KnotEffectAuthority::new(KnotEffectPolicy {
             resolve: KnotEffectMode::Ask,
@@ -3505,7 +3651,7 @@ Fallback.
         endpoint.grant_effects(effects);
         let request = endpoint.describe().projections.remove(0).request;
         let snapshot = endpoint.snapshot(request).unwrap();
-        let (target, editable, _) = editable_resource(&mut endpoint, &snapshot, "field.knot");
+        let (target, editable, _) = editable_resource(&mut endpoint, &snapshot, "field.djot");
 
         assert_eq!(
             endpoint
@@ -3531,7 +3677,7 @@ Fallback.
         else {
             panic!("HTML resolve must refresh the derived presentation");
         };
-        let (_, current, _) = editable_resource(&mut endpoint, &current, "field.knot");
+        let (_, current, _) = editable_resource(&mut endpoint, &current, "field.djot");
         let derived = current.derived.expect("HTML resolve result");
         assert!(derived.source.contains("Visible HTML"));
         assert!(derived.source.contains("safe link"));
@@ -3546,8 +3692,8 @@ Fallback.
     #[test]
     fn auto_run_stops_at_the_injected_operation_budget() {
         let temp = tempdir().unwrap();
-        let path = temp.path().join("field.knot");
-        let authored = "# Field\n\n```lua eval\nwhile true do end\n```\n";
+        let path = temp.path().join("field.djot");
+        let authored = "# Field\n\n{eval=\"true\"}\n```lua\nwhile true do end\n```\n";
         fs::write(&path, authored).unwrap();
         let policy = KnotEffectPolicy {
             run: KnotEffectMode::Auto,
@@ -3562,7 +3708,7 @@ Fallback.
         endpoint.grant_effects(effects);
         let request = endpoint.describe().projections.remove(0).request;
         let snapshot = endpoint.snapshot(request).unwrap();
-        let (target, editable, _) = editable_resource(&mut endpoint, &snapshot, "field.knot");
+        let (target, editable, _) = editable_resource(&mut endpoint, &snapshot, "field.djot");
 
         assert_eq!(
             endpoint
@@ -3588,7 +3734,7 @@ Fallback.
         else {
             panic!("bounded run must produce a derived receipt");
         };
-        let (_, current, _) = editable_resource(&mut endpoint, &current, "field.knot");
+        let (_, current, _) = editable_resource(&mut endpoint, &current, "field.djot");
         let derived = current.derived.expect("bounded failure result");
         assert_eq!(derived.summary, "ran 0; denied 0; failed 1");
         assert!(derived.source.contains("while true do end"));
@@ -3601,8 +3747,8 @@ Fallback.
     #[test]
     fn a_rhai_fence_is_refused_with_the_lua_form() {
         let temp = tempdir().unwrap();
-        let path = temp.path().join("field.knot");
-        let authored = "# Field\n\n```rhai eval\n40 + 2\n```\n";
+        let path = temp.path().join("field.djot");
+        let authored = "# Field\n\n{eval=\"true\"}\n```rhai\n40 + 2\n```\n";
         fs::write(&path, authored).unwrap();
         let policy = KnotEffectPolicy {
             run: KnotEffectMode::Auto,
@@ -3616,7 +3762,7 @@ Fallback.
         endpoint.grant_effects(effects);
         let request = endpoint.describe().projections.remove(0).request;
         let snapshot = endpoint.snapshot(request).unwrap();
-        let (target, editable, _) = editable_resource(&mut endpoint, &snapshot, "field.knot");
+        let (target, editable, _) = editable_resource(&mut endpoint, &snapshot, "field.djot");
         assert_eq!(
             endpoint
                 .invoke(effect_invocation(
@@ -3641,7 +3787,7 @@ Fallback.
         else {
             panic!("a refused fence still produces a derived receipt");
         };
-        let (_, current, _) = editable_resource(&mut endpoint, &current, "field.knot");
+        let (_, current, _) = editable_resource(&mut endpoint, &current, "field.djot");
         let derived = current.derived.expect("refusal result");
         assert_eq!(derived.summary, "ran 0; denied 0; failed 1");
         assert!(
@@ -3657,15 +3803,15 @@ Fallback.
     #[test]
     fn unrelated_directory_churn_does_not_invalidate_the_document_token() {
         let temp = tempdir().unwrap();
-        let field = temp.path().join("field.knot");
-        let other = temp.path().join("other.knot");
+        let field = temp.path().join("field.djot");
+        let other = temp.path().join("other.djot");
         fs::write(&field, "# Field\n").unwrap();
         fs::write(&other, "# Other\n").unwrap();
         let mut endpoint =
             KnotEndpoint::open_writable(temp.path(), KnotWriteGrant::new(1024)).unwrap();
         let request = endpoint.describe().projections.remove(0).request;
         let snapshot = endpoint.snapshot(request).unwrap();
-        let (_, editable, _) = editable_resource(&mut endpoint, &snapshot, "field.knot");
+        let (_, editable, _) = editable_resource(&mut endpoint, &snapshot, "field.djot");
 
         fs::write(&other, "# Other changed\n").unwrap();
         let resumed = endpoint
@@ -3678,7 +3824,7 @@ Fallback.
         let ResumeReply::Snapshot(current) = resumed else {
             panic!("unrelated edit must advance the scene");
         };
-        let (target, refreshed, action) = editable_resource(&mut endpoint, &current, "field.knot");
+        let (target, refreshed, action) = editable_resource(&mut endpoint, &current, "field.djot");
         assert_eq!(editable.base_token, refreshed.base_token);
         assert_eq!(
             endpoint
@@ -3700,7 +3846,7 @@ Fallback.
     #[test]
     fn disk_edit_is_visible_on_next_resume() {
         let temp = tempdir().unwrap();
-        let path = temp.path().join("field.knot");
+        let path = temp.path().join("field.djot");
         fs::write(&path, "one").unwrap();
         let mut endpoint = KnotEndpoint::open(temp.path()).unwrap();
         let request = endpoint.describe().projections.remove(0).request;
@@ -3733,7 +3879,7 @@ Fallback.
     #[test]
     fn disk_edit_rings_once_before_the_host_resumes() {
         let temp = tempdir().unwrap();
-        let path = temp.path().join("field.knot");
+        let path = temp.path().join("field.djot");
         fs::write(&path, "one").unwrap();
         let mut endpoint = KnotEndpoint::open(temp.path()).unwrap();
         let request = endpoint.describe().projections.remove(0).request;
@@ -3765,14 +3911,14 @@ Fallback.
     #[test]
     fn rosette_sessions_ring_independently_and_drop_deleted_source() {
         let temp = tempdir().unwrap();
-        let poem = temp.path().join("poem.knot");
+        let poem = temp.path().join("poem.djot");
         fs::write(
             &poem,
             "Morning gathers light\nBranches answer night\n\nFootsteps cross the hill\nEvening settles still\n",
         )
         .unwrap();
         fs::write(
-            temp.path().join("lyric.knot"),
+            temp.path().join("lyric.djot"),
             "Raise your open hand\nWe will take a stand\n\nCarry home the song\nLet the road run long\n",
         )
         .unwrap();
@@ -3832,7 +3978,7 @@ Fallback.
     #[test]
     fn unchanged_resume_is_current() {
         let temp = tempdir().unwrap();
-        fs::write(temp.path().join("field.knot"), "one").unwrap();
+        fs::write(temp.path().join("field.djot"), "one").unwrap();
         let mut endpoint = KnotEndpoint::open(temp.path()).unwrap();
         let request = endpoint.describe().projections.remove(0).request;
         let snapshot = endpoint.snapshot(request.clone()).unwrap();
@@ -3849,7 +3995,7 @@ Fallback.
     #[test]
     fn revoked_watcher_holds_the_last_revision_until_regranted() {
         let temp = tempdir().unwrap();
-        let path = temp.path().join("field.knot");
+        let path = temp.path().join("field.djot");
         fs::write(&path, "one").unwrap();
         let mut endpoint = KnotEndpoint::open(temp.path()).unwrap();
         let request = endpoint.describe().projections.remove(0).request;
@@ -3895,7 +4041,7 @@ Fallback.
                 id: "field-note".into(),
                 title: "Field note".into(),
                 body: b"# Private\n".to_vec(),
-                media_type: "text/vnd.knot".into(),
+                media_type: "text/djot".into(),
             }),
         ))
         .unwrap();
@@ -4008,7 +4154,7 @@ Fallback.
                 id: "field-note".into(),
                 title: "Field note".into(),
                 body: b"# Shared\n".to_vec(),
-                media_type: "text/vnd.knot".into(),
+                media_type: "text/djot".into(),
             }),
         ))
         .unwrap();
@@ -4171,9 +4317,9 @@ Fallback.
                 &KnotSyncEvent::Put(VaultDocument {
                     id: "field-note".into(),
                     title: "Field note".into(),
-                    body: b"# Private\n\n```include file://fixture/included.md\nFallback.\n```\n"
+                    body: b"# Private\n\n{include=\"file://fixture/included.md\"}\n```\nFallback.\n```\n"
                         .to_vec(),
-                    media_type: "text/vnd.knot".into(),
+                    media_type: "text/djot".into(),
                 }),
             ),
         )
@@ -4356,8 +4502,8 @@ Fallback.
                 id: "shared-note".into(),
                 title: "Shared note".into(),
                 body:
-                    b"# Shared\n\n```include file://fixture/included.md\nFallback.\n```\n".to_vec(),
-                media_type: "text/vnd.knot".into(),
+                    b"# Shared\n\n{include=\"file://fixture/included.md\"}\n```\nFallback.\n```\n".to_vec(),
+                media_type: "text/djot".into(),
             }),
         ))
         .unwrap();
@@ -4427,7 +4573,7 @@ Fallback.
                 id: "private-note".into(),
                 title: "Private note".into(),
                 body: private_body.to_vec(),
-                media_type: "text/vnd.knot".into(),
+                media_type: "text/djot".into(),
             })
             .unwrap();
         let mut endpoint = KnotEndpoint::from_vault(vault);

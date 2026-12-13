@@ -21,6 +21,9 @@ pub mod edition_frame;
 mod directory;
 mod embedding;
 mod endpoint;
+pub mod effect_fetchers;
+mod effect_checkpoints;
+pub use effect_checkpoints::KnotEffectCheckpointIndex;
 mod listed;
 mod file_revision;
 #[cfg(feature = "peers")]
@@ -55,7 +58,8 @@ pub use endpoint::{CompositionGrant, KnotCompositionPort, KnotResidentCompositio
 #[cfg(feature = "peers")]
 pub use clip_evidence::{BlobClipEvidenceStore, KnotContentRetentionPort};
 pub use clip_evidence::{
-    FileClipEvidenceStore, KnotClipCitation, KnotClipEvidenceRef, KnotClipEvidenceStore,
+    FileClipEvidenceStore, KnotClipCitation, KnotClipCitationIndex, KnotClipCitationRecordV1,
+    KnotClipEvidenceRef, KnotClipEvidenceStore, ResolvedClipCitation,
     clip_citations, clip_evidence_references,
 };
 pub use content_classes::{

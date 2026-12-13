@@ -109,7 +109,7 @@ fn note_view(note: &ReadingNoteV1) -> DesktopView {
     use inker::{Engine, EngineInput};
     let input = EngineInput::new("knot:reading-note", note.text.clone());
     let rendered = match note.format.as_str() {
-        "djot" | "knot" => nematic::DjotKnotEngine::new().render(&input).ok(),
+        "djot" => nematic::DjotEngine::new().render(&input).ok(),
         "markdown" => nematic::MarkdownEngine::new().render(&input).ok(),
         "gemtext" => nematic::GemtextEngine::new()
             .render(&input.with_content_type("text/gemini"))

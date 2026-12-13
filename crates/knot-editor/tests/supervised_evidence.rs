@@ -201,7 +201,7 @@ async fn a_peer_fetches_evidence_from_the_supervised_child_and_revocation_cuts_i
                 id: "supervised".into(),
                 title: "Supervised".into(),
                 body: provenance(&[first_ref.clone(), second_ref.clone()]),
-                media_type: "text/vnd.djot".into(),
+                media_type: "text/djot".into(),
             })
             .unwrap();
         vault.store().space_id()

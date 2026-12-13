@@ -15,7 +15,7 @@ fn note() -> VaultDocument {
         id: "field-note".into(),
         title: "Field note".into(),
         body: b"private field observation".to_vec(),
-        media_type: "text/vnd.knot".into(),
+        media_type: "text/djot".into(),
     }
 }
 

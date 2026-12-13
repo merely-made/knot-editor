@@ -31,7 +31,7 @@ fn opened_link_swatch_reads_checkpointed_signed_knot_history() {
             id: "essay".into(),
             title: "Signed essay".into(),
             body: essay_text.as_bytes().to_vec(),
-            media_type: "text/vnd.knot".into(),
+            media_type: "text/djot".into(),
         }),
         KnotAssertedTime::At(1_600_000_000_000),
     ))
@@ -43,7 +43,7 @@ fn opened_link_swatch_reads_checkpointed_signed_knot_history() {
             id: "source".into(),
             title: "Signed source".into(),
             body: source_text.as_bytes().to_vec(),
-            media_type: "text/vnd.knot".into(),
+            media_type: "text/djot".into(),
         }),
         KnotAssertedTime::At(1_600_000_000_100),
     ))

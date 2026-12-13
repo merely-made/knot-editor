@@ -448,7 +448,7 @@ fn read_document(
             _ => None,
         })
         .ok_or_else(|| {
-            "the holder disclosed no editable document; put a .knot file in its vault".to_string()
+            "the holder disclosed no editable document; put a Djot file in its vault".to_string()
         })
 }
 

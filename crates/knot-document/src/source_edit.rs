@@ -11,6 +11,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 static NEXT_INSTANCE: AtomicU64 = AtomicU64::new(1);
 
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) struct SourceVersion {
     instance: u64,
     revision: u64,

@@ -75,13 +75,13 @@ fn resumed(endpoint: &mut KnotEndpoint, prior: &ProjectionSnapshot) -> Projectio
 #[test]
 fn hest_command_fence_requires_consent_and_only_authors_request_data() {
     let temp = tempdir().unwrap();
-    let path = temp.path().join("commands.knot");
-    let authored = "```lua-command eval\ncommand(\"view:zoom_in\", \"\");\ncommand(\"physics:toggle\", \"\");\n```\n";
+    let path = temp.path().join("commands.djot");
+    let authored = "{eval=\"true\"}\n```lua-command\ncommand(\"view:zoom_in\", \"\");\ncommand(\"physics:toggle\", \"\");\n```\n";
     fs::write(&path, authored).unwrap();
     let mut endpoint = command_endpoint(temp.path(), true, 10_000);
     let request = endpoint.describe().projections.remove(0).request;
     let snapshot = endpoint.snapshot(request).unwrap();
-    let (target, editable, _) = editable_resource(&mut endpoint, &snapshot, "commands.knot");
+    let (target, editable, _) = editable_resource(&mut endpoint, &snapshot, "commands.djot");
 
     let rejected = run(
         &mut endpoint,
@@ -103,7 +103,7 @@ fn hest_command_fence_requires_consent_and_only_authors_request_data() {
     );
     assert_eq!(fs::read_to_string(&path).unwrap(), authored);
     let current = resumed(&mut endpoint, &snapshot);
-    let (_, editable, _) = editable_resource(&mut endpoint, &current, "commands.knot");
+    let (_, editable, _) = editable_resource(&mut endpoint, &current, "commands.djot");
     assert_eq!(
         editable.derived.as_ref().unwrap().summary,
         "ran 1; denied 0; failed 0"
@@ -148,18 +148,18 @@ fn hest_failed_command_fences_preserve_source_without_partial_request_output() {
         "command(\"view:zoom_in\", \"\"); while true do end",
     ] {
         let temp = tempdir().unwrap();
-        let path = temp.path().join("commands.knot");
-        let authored = format!("```lua-command eval\n{script}\n```\n");
+        let path = temp.path().join("commands.djot");
+        let authored = format!("{{eval=\"true\"}}\n```lua-command\n{script}\n```\n");
         fs::write(&path, &authored).unwrap();
         let mut endpoint = command_endpoint(temp.path(), true, 1_000);
         let request = endpoint.describe().projections.remove(0).request;
         let snapshot = endpoint.snapshot(request).unwrap();
-        let (target, editable, _) = editable_resource(&mut endpoint, &snapshot, "commands.knot");
+        let (target, editable, _) = editable_resource(&mut endpoint, &snapshot, "commands.djot");
         let admitted = run(&mut endpoint, &snapshot, target, editable.base_token, true);
         assert_eq!(admitted, IntentResult::Accepted);
         assert_eq!(admitted.command_outcome(), None);
         let current = resumed(&mut endpoint, &snapshot);
-        let (_, editable, _) = editable_resource(&mut endpoint, &current, "commands.knot");
+        let (_, editable, _) = editable_resource(&mut endpoint, &current, "commands.djot");
         let preview = editable.derived.unwrap();
         assert_eq!(preview.summary, "ran 0; denied 0; failed 1");
         assert!(preview.source.contains(script));
@@ -178,13 +178,13 @@ fn hest_failed_command_fences_preserve_source_without_partial_request_output() {
 #[test]
 fn hest_command_language_still_requires_the_hosts_allowlist() {
     let temp = tempdir().unwrap();
-    let path = temp.path().join("commands.knot");
-    let authored = "```lua-command eval\ncommand(\"view:zoom_in\", \"\");\n```\n";
+    let path = temp.path().join("commands.djot");
+    let authored = "{eval=\"true\"}\n```lua-command\ncommand(\"view:zoom_in\", \"\");\n```\n";
     fs::write(&path, authored).unwrap();
     let mut endpoint = command_endpoint(temp.path(), false, 10_000);
     let request = endpoint.describe().projections.remove(0).request;
     let snapshot = endpoint.snapshot(request).unwrap();
-    let (target, editable, _) = editable_resource(&mut endpoint, &snapshot, "commands.knot");
+    let (target, editable, _) = editable_resource(&mut endpoint, &snapshot, "commands.djot");
     assert!(matches!(
         run(&mut endpoint, &snapshot, target, editable.base_token, true),
         IntentResult::Rejected { reason } if reason == "intent was not advertised for this target"

@@ -559,7 +559,7 @@ pub enum KnotShareControlError {
 }
 
 fn is_publishable_media_type(media_type: &str) -> bool {
-    matches!(media_type, "text/vnd.knot" | "text/djot")
+    matches!(media_type, "text/djot" | "text/markdown")
 }
 
 fn share_nonce() -> [u8; 32] {

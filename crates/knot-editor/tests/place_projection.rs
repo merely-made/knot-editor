@@ -56,7 +56,7 @@ use transport::memory::MemoryTransport;
 const NETWORK: NetworkId = NetworkId([3; 32]);
 const ROOT_AUTHORITY: [u8; 32] = [7; 32];
 const NOW_MS: u64 = 50;
-const DOCUMENT: &str = "field.knot";
+const DOCUMENT: &str = "field.djot";
 
 /// The holder: owns the vault, issues the grants, answers for every byte.
 fn holder() -> InMemoryProvider {

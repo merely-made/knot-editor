@@ -10,6 +10,7 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::io::{self, Read};
 use std::path::{Component, Path, PathBuf};
+use std::sync::Arc;
 
 use muniment::{Backend, RedbBackend};
 use serde::{Deserialize, Serialize};
@@ -19,6 +20,12 @@ use zeroize::Zeroize;
 const CATALOG_KEY: &str = "knot/file-catalog/v1";
 const CATALOG_VERSION: u16 = 1;
 const DOCUMENT_ID_PREFIX: &str = "knot:document:";
+const RETIRED_FORMAT: &str = "The .knot file format is retired";
+
+fn retired_path(path: &Path) -> bool {
+    path.extension()
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("knot"))
+}
 
 /// Whether the recorded binding currently resolves to its original canonical file path.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -81,6 +88,30 @@ pub struct KnotFileCatalogRecord {
     pub availability: KnotFileCatalogAvailability,
 }
 
+/// The source identity and exact working bytes from which Save As made a copy.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct KnotFileCatalogParent {
+    pub document_id: String,
+    pub working_digest: [u8; 32],
+}
+
+/// An observed destination and unverified candidates to offer its owner.
+pub struct KnotFileRelinkPlan {
+    destination: PathBuf,
+    observed: same_file::Handle,
+    candidates: Vec<KnotFileCatalogRecord>,
+}
+
+impl KnotFileRelinkPlan {
+    pub fn candidates(&self) -> &[KnotFileCatalogRecord] {
+        &self.candidates
+    }
+
+    pub fn destination(&self) -> &Path {
+        &self.destination
+    }
+}
+
 /// An owned, read-only view of the catalog's admitted bindings.
 ///
 /// A host can move this value to a worker without moving the catalog's sole
@@ -90,6 +121,7 @@ pub struct KnotFileCatalogRecord {
 pub struct KnotFileCatalogSnapshot {
     root: PathBuf,
     bindings: Vec<StoredBinding>,
+    live_handles: std::collections::BTreeMap<String, Arc<same_file::Handle>>,
 }
 
 impl KnotFileCatalogSnapshot {
@@ -100,7 +132,7 @@ impl KnotFileCatalogSnapshot {
     pub fn records(&self) -> Vec<KnotFileCatalogRecord> {
         self.bindings
             .iter()
-            .map(|binding| record_for(&self.root, binding))
+            .map(|binding| record_for(&self.root, binding, self.live_handles.get(&binding.id)))
             .collect()
     }
 
@@ -114,7 +146,7 @@ impl KnotFileCatalogSnapshot {
             .iter()
             .find(|binding| binding.id == id)
             .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "file catalog id is unknown"))?;
-        capture_binding(&self.root, binding, max_bytes)
+        capture_binding(&self.root, binding, self.live_handles.get(id), max_bytes)
     }
 }
 
@@ -122,6 +154,12 @@ impl KnotFileCatalogSnapshot {
 struct StoredBinding {
     id: String,
     relative_path: PathBuf,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    parent: Option<KnotFileCatalogParent>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    proof: Option<file_continuity::FileProof>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    content_hint: Option<[u8; 32]>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -139,17 +177,26 @@ pub struct KnotFileCatalog {
     root: PathBuf,
     backend: RedbBackend,
     state: StoredCatalog,
+    live_handles: std::collections::BTreeMap<String, Arc<same_file::Handle>>,
 }
 
-fn record_for(root: &Path, binding: &StoredBinding) -> KnotFileCatalogRecord {
+fn record_for(
+    root: &Path,
+    binding: &StoredBinding,
+    previous: Option<&Arc<same_file::Handle>>,
+) -> KnotFileCatalogRecord {
     KnotFileCatalogRecord {
         id: binding.id.clone(),
         relative_path: binding.relative_path.clone(),
-        availability: availability(root, binding),
+        availability: availability(root, binding, previous),
     }
 }
 
-fn availability(root: &Path, binding: &StoredBinding) -> KnotFileCatalogAvailability {
+fn availability(
+    root: &Path,
+    binding: &StoredBinding,
+    previous: Option<&Arc<same_file::Handle>>,
+) -> KnotFileCatalogAvailability {
     let path = root.join(&binding.relative_path);
     let Ok(canonical) = fs::canonicalize(&path) else {
         return KnotFileCatalogAvailability::Unavailable;
@@ -157,8 +204,8 @@ fn availability(root: &Path, binding: &StoredBinding) -> KnotFileCatalogAvailabi
     if canonical != path || !canonical.starts_with(root) {
         return KnotFileCatalogAvailability::Unavailable;
     }
-    match fs::metadata(canonical) {
-        Ok(metadata) if metadata.is_file() => KnotFileCatalogAvailability::Available,
+    match open_verified(&canonical, binding, previous) {
+        Ok(_) => KnotFileCatalogAvailability::Available,
         _ => KnotFileCatalogAvailability::Unavailable,
     }
 }
@@ -166,6 +213,7 @@ fn availability(root: &Path, binding: &StoredBinding) -> KnotFileCatalogAvailabi
 fn capture_binding(
     root: &Path,
     binding: &StoredBinding,
+    previous: Option<&Arc<same_file::Handle>>,
     max_bytes: usize,
 ) -> io::Result<KnotFileRevisionV1> {
     let path = root.join(&binding.relative_path);
@@ -176,21 +224,46 @@ fn capture_binding(
             "file catalog binding is unavailable",
         ));
     }
-    if !fs::metadata(&canonical)?.is_file() {
-        return Err(io::Error::new(
-            io::ErrorKind::NotFound,
-            "file catalog binding is not a regular file",
-        ));
-    }
+    let file = open_verified(&canonical, binding, previous)?;
     let (title, media_type) = file_revision_metadata(&canonical);
     let revision = KnotFileRevisionV1 {
         document_id: binding.id.clone(),
         title,
         media_type,
-        body: read_file_bounded(&canonical, max_bytes)?,
+        body: read_bounded_file(file.as_file(), max_bytes)?,
     };
     revision.validate().map_err(io::Error::other)?;
     Ok(revision)
+}
+
+fn open_verified(
+    path: &Path,
+    binding: &StoredBinding,
+    previous: Option<&Arc<same_file::Handle>>,
+) -> io::Result<same_file::Handle> {
+    if retired_path(path) {
+        return Err(io::Error::new(io::ErrorKind::Unsupported, RETIRED_FORMAT));
+    }
+    if !fs::metadata(path)?.is_file() {
+        return Err(io::Error::new(
+            io::ErrorKind::NotFound,
+            "file catalog binding is not a regular file",
+        ));
+    }
+    let current = same_file::Handle::from_path(path)?;
+    let matches = if let Some(previous) = previous {
+        previous.as_ref() == &current
+    } else {
+        let (proof, _) = file_continuity::observe(&current)?;
+        proof.is_some() && proof == binding.proof
+    };
+    if !matches {
+        return Err(io::Error::other(format!(
+            "Could not verify file identity at {}. Confirm a relink before joining its history.",
+            path.display()
+        )));
+    }
+    Ok(current)
 }
 
 /// Read one caller-admitted file without allocating from the requested maximum.
@@ -199,7 +272,10 @@ fn capture_binding(
 /// type. The returned bytes have length at most `max_bytes`; an additional byte
 /// is read solely to distinguish an exact limit from an oversized file.
 pub fn read_file_bounded(path: &Path, max_bytes: usize) -> io::Result<Vec<u8>> {
-    let mut file = fs::File::open(path)?;
+    read_bounded_file(fs::File::open(path)?, max_bytes)
+}
+
+fn read_bounded_file(mut file: impl Read, max_bytes: usize) -> io::Result<Vec<u8>> {
     let mut body = Vec::new();
     let mut chunk = [0_u8; 8192];
     loop {
@@ -244,9 +320,8 @@ pub fn file_revision_metadata(path: &Path) -> (String, String) {
 /// Media type used for a lowercase filename extension.
 pub fn media_type_for_extension(extension: &str) -> &'static str {
     match extension {
-        "knot" => "text/vnd.knot",
         "djot" => "text/djot",
-        "md" | "markdown" => "text/markdown",
+        "md" | "markdown" | "mkd" | "mdown" => "text/markdown",
         "txt" => "text/plain",
         "json" => "application/json",
         _ => "application/octet-stream",
@@ -437,4 +512,5 @@ fn validate_document_id(id: &str) -> Result<(), String> {
 #[cfg(test)]
 mod tests;
 
+mod file_continuity;
 mod operations;

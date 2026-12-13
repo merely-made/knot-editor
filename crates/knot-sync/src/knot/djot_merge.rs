@@ -268,7 +268,7 @@ fn merge_text_document(
     let base_body = std::str::from_utf8(&base.body).ok()?;
     let left_body = std::str::from_utf8(&left.body).ok()?;
     let right_body = std::str::from_utf8(&right.body).ok()?;
-    let body = if matches!(media_type.as_str(), "text/djot" | "text/vnd.knot") {
+    let body = if media_type == "text/djot" {
         merge_djot_sources(base_body, left_body, right_body)
             .or_else(|| merge_text_lines(base_body, left_body, right_body))?
     } else {

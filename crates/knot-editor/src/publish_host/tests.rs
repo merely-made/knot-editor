@@ -93,7 +93,7 @@ async fn host_and_publication() -> HostFixture {
                 id: "selected".into(),
                 title: "Selected".into(),
                 body: b"private source".to_vec(),
-                media_type: "text/vnd.knot".into(),
+                media_type: "text/djot".into(),
             }),
         )
         .await

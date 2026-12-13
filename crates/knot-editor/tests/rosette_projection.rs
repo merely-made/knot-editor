@@ -19,8 +19,8 @@ const LYRIC: &str =
 #[test]
 fn two_real_knot_documents_mount_and_render_as_independent_rosettes() {
     let root = tempdir().unwrap();
-    std::fs::write(root.path().join("poem.knot"), POEM).unwrap();
-    std::fs::write(root.path().join("lyric.knot"), LYRIC).unwrap();
+    std::fs::write(root.path().join("poem.djot"), POEM).unwrap();
+    std::fs::write(root.path().join("lyric.djot"), LYRIC).unwrap();
 
     let endpoint = KnotEndpoint::open(root.path())
         .unwrap()

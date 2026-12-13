@@ -501,7 +501,7 @@ impl DirectorySource {
 }
 
 fn is_note_extension(extension: &str) -> bool {
-    matches!(extension, "knot" | "djot" | "md" | "markdown" | "txt")
+    matches!(extension, "djot" | "md" | "markdown" | "mkd" | "mdown" | "txt")
 }
 
 fn file_address(path: &Path) -> String {
@@ -530,7 +530,7 @@ mod tests {
     #[test]
     fn scan_keeps_file_bytes_out_of_graph_state() {
         let temp = tempdir().unwrap();
-        fs::write(temp.path().join("field.knot"), "# Field note\n").unwrap();
+        fs::write(temp.path().join("field.djot"), "# Field note\n").unwrap();
         let source = DirectorySource::open(temp.path()).unwrap();
         let document = source.documents().next().unwrap();
 
@@ -542,7 +542,7 @@ mod tests {
         );
         assert_eq!(
             document.container.media_type.as_deref(),
-            Some("text/vnd.knot")
+            Some("text/djot")
         );
     }
 

@@ -10,11 +10,18 @@ use std::path::Path;
 #[cfg(feature = "engine")]
 use std::path::PathBuf;
 
-/// Formats Knot can author directly. Djot is the native current format; `.knot`
-/// remains a compatibility format.
+pub const RETIRED_KNOT_FORMAT: &str =
+    "The .knot file format is retired. Open a native Djot or Markdown file instead.";
+
+pub fn is_retired_knot_path(path: &Path) -> bool {
+    path.extension()
+        .and_then(|value| value.to_str())
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("knot"))
+}
+
+/// Formats Knot can author directly.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DocumentFormat {
-    Knot,
     Markdown,
     Djot,
     Scroll,
@@ -36,8 +43,7 @@ impl DocumentFormat {
             .map(str::to_ascii_lowercase)
             .as_deref()
         {
-            Some("knot") => Some(Self::Knot),
-            Some("md" | "markdown") => Some(Self::Markdown),
+            Some("md" | "markdown" | "mkd" | "mdown") => Some(Self::Markdown),
             Some("djot") => Some(Self::Djot),
             Some("scroll") => Some(Self::Scroll),
             Some("gmi" | "gemini") => Some(Self::Gemtext),
@@ -48,7 +54,6 @@ impl DocumentFormat {
     }
     pub fn media_type(self) -> &'static str {
         match self {
-            Self::Knot => "text/vnd.knot",
             Self::Markdown => "text/markdown",
             Self::Djot => "text/djot",
             Self::Scroll => "text/scroll",
@@ -62,8 +67,7 @@ impl DocumentFormat {
     }
     pub fn from_media_type(value: &str) -> Option<Self> {
         match value {
-            "text/vnd.knot" => Some(Self::Knot),
-            "text/markdown" => Some(Self::Markdown),
+            "text/markdown" | "text/x-markdown" => Some(Self::Markdown),
             "text/djot" => Some(Self::Djot),
             "text/scroll" | "text/x-scroll" => Some(Self::Scroll),
             "text/gemini" | "text/x-gemini" => Some(Self::Gemtext),
@@ -72,8 +76,8 @@ impl DocumentFormat {
         }
     }
 
-    /// Formats whose editable representation is the original source text.
-    /// They are intentionally not converted through `EngineDocument` on save.
+    /// Non-note protocols whose previews use specialized native readers.
+    /// The source editor saves bytes directly for these, Djot, and Markdown.
     pub fn native_source(self) -> bool {
         matches!(self, Self::Scroll | Self::Gemtext | Self::Micron)
     }
@@ -415,9 +419,9 @@ pub fn file_address(path: &Path) -> Result<String, String> {
 #[cfg(feature = "engine")]
 mod engine {
     use super::*;
-    use inker::{DocumentTrustState, Engine, EngineDocument, EngineInput};
+    use inker::{Engine, EngineDocument, EngineInput};
     use nematic::knot::djot::blocks_to_djot;
-    use nematic::{DjotKnotEngine, MarkdownEngine};
+    use nematic::{DjotEngine, MarkdownEngine};
     use std::io;
 
     impl DocumentFormat {
@@ -441,7 +445,7 @@ mod engine {
                 content_type: (self != Self::Micron).then(|| self.media_type().to_owned()),
             };
             match self {
-                Self::Knot | Self::Djot => DjotKnotEngine::new()
+                Self::Djot => DjotEngine::new()
                     .render(&input)
                     .map_err(|error| format!("could not parse Djot document: {error}")),
                 Self::Markdown => MarkdownEngine::new()
@@ -461,7 +465,6 @@ mod engine {
         }
         fn serialize(self, document: &EngineDocument) -> Result<Vec<u8>, String> {
             let text = match self {
-                Self::Knot => document_to_knot(document),
                 Self::Markdown => document.to_markdown(),
                 Self::Djot => blocks_to_djot(&document.blocks),
                 Self::Scroll | Self::Gemtext | Self::Micron => return Err("native protocol source must be saved through the source editor; block serialization is unsupported".into()),
@@ -484,6 +487,9 @@ mod engine {
     impl AuthoredFile {
         pub fn open(path: impl Into<PathBuf>) -> Result<Self, String> {
             let path = path.into();
+            if is_retired_knot_path(&path) {
+                return Err(RETIRED_KNOT_FORMAT.into());
+            }
             let format = DocumentFormat::from_path(&path)
                 .ok_or_else(|| format!("unsupported Knot authoring format: {}", path.display()))?;
             let original = fs::read(&path)
@@ -526,11 +532,21 @@ mod engine {
             format: DocumentFormat,
         ) -> Result<SaveOutcome, String> {
             let path = path.as_ref();
+            if is_retired_knot_path(path) {
+                return Err(RETIRED_KNOT_FORMAT.into());
+            }
             let existing = match fs::read(path) {
                 Ok(bytes) => bytes,
                 Err(error) if error.kind() == io::ErrorKind::NotFound => Vec::new(),
                 Err(error) => return Err(format!("could not read {}: {error}", path.display())),
             };
+            if format == self.format && !self.dirty {
+                if !path.exists() && self.original.is_empty() {
+                    create_bytes_new(path, &self.original)?;
+                    return Ok(SaveOutcome::Written);
+                }
+                return write_if_distinct(path, &existing, &self.original);
+            }
             write_if_distinct(path, &existing, &format.serialize(&self.document)?)
         }
         pub fn canonicalize(
@@ -543,43 +559,8 @@ mod engine {
                 .and_then(|document| format.serialize(&document))
         }
     }
-    fn document_to_knot(document: &EngineDocument) -> String {
-        let mut output = String::new();
-        let frontmatter = document.title.is_some()
-            || document.provenance.canonical_uri.is_some()
-            || document.provenance.fetched_at.is_some()
-            || document.provenance.source_label.is_some()
-            || document.trust != DocumentTrustState::Unknown;
-        if frontmatter {
-            output.push_str("---\n");
-            if let Some(value) = &document.title {
-                output.push_str(&format!("title: {value}\n"));
-            }
-            if let Some(value) = &document.provenance.canonical_uri {
-                output.push_str(&format!("source: {value}\n"));
-            }
-            if let Some(value) = &document.provenance.fetched_at {
-                output.push_str(&format!("captured: {value}\n"));
-            }
-            if let Some(value) = &document.provenance.source_label {
-                output.push_str(&format!("source_label: {value}\n"));
-            }
-            let trust = match document.trust {
-                DocumentTrustState::Trusted => Some("trusted"),
-                DocumentTrustState::Tofu => Some("tofu"),
-                DocumentTrustState::Insecure => Some("insecure"),
-                DocumentTrustState::Broken => Some("broken"),
-                DocumentTrustState::Unknown => None,
-            };
-            if let Some(value) = trust {
-                output.push_str(&format!("trust: {value}\n"));
-            }
-            output.push_str("---\n\n");
-        }
-        output.push_str(&blocks_to_djot(&document.blocks));
-        output
-    }
 }
+
 #[cfg(feature = "engine")]
 pub use engine::AuthoredFile;
 
@@ -636,18 +617,6 @@ mod tests {
             let twice = AuthoredFile::canonicalize(format, "memory:test", &once).unwrap();
             assert_eq!(once, twice, "{format:?} did not reach a fixed point");
         }
-    }
-
-    #[test]
-    fn a_canonical_knot_round_trip_is_byte_exact() {
-        let source =
-            b"---\ntitle: Field note\ntrust: tofu\n---\n\n# Field note\n\norchard observations\n";
-        let canonical =
-            AuthoredFile::canonicalize(DocumentFormat::Knot, "memory:field", source).unwrap();
-        assert_eq!(
-            AuthoredFile::canonicalize(DocumentFormat::Knot, "memory:field", &canonical).unwrap(),
-            canonical
-        );
     }
 
     #[test]

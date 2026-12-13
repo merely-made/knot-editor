@@ -87,7 +87,7 @@ fn note(id: &str) -> VaultDocument {
         id: id.into(),
         title: id.into(),
         body: format!("# {id}\n").into_bytes(),
-        media_type: "text/vnd.djot".into(),
+        media_type: "text/djot".into(),
     }
 }
 

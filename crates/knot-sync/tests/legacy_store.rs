@@ -101,7 +101,7 @@ async fn the_old_store_keeps_accepting_writes_from_its_writer() {
                     id: "later".into(),
                     title: "later".into(),
                     body: b"after the carve".to_vec(),
-                    media_type: "text/vnd.knot".into(),
+                    media_type: "text/djot".into(),
                 }),
             )
             .await

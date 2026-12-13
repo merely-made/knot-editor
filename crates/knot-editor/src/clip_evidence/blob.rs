@@ -16,7 +16,9 @@ use std::thread::{self, JoinHandle};
 use chirograph::KnotClipArtifactV1;
 use transport::{BlobLease, BlobReadAuthorizer, BlobScope, BlobStore};
 
-use super::{KnotClipEvidenceRef, KnotClipEvidenceStore};
+use super::{
+    KnotClipCitationIndex, KnotClipCitationRecordV1, KnotClipEvidenceRef, KnotClipEvidenceStore,
+};
 
 /// Clip evidence retained in the Murm-owned iroh blob store.
 pub struct BlobClipEvidenceStore {
@@ -116,9 +118,14 @@ impl Drop for RetentionPortInner {
 #[derive(Clone)]
 pub struct KnotContentRetentionPort {
     inner: Arc<RetentionPortInner>,
+    citation_index: Option<KnotClipCitationIndex>,
 }
 
 impl KnotContentRetentionPort {
+    pub fn citation_index(&self) -> Option<&KnotClipCitationIndex> {
+        self.citation_index.as_ref()
+    }
+
     /// Open one persistent actor-backed retention service.
     pub fn open(root: impl AsRef<Path>, max_artifact_bytes: u64) -> Result<Self, String> {
         Self::open_inner(
@@ -179,6 +186,10 @@ impl KnotContentRetentionPort {
         max_artifact_bytes: u64,
         custody: Option<(BlobReadAuthorizer, BlobScope)>,
     ) -> Result<Self, String> {
+        let citation_index = match &backing {
+            RetentionBacking::Open(root) => Some(KnotClipCitationIndex::new(root)),
+            _ => None,
+        };
         let (commands, receiver) = mpsc::channel();
         let (ready, opened) = mpsc::sync_channel(1);
         let join = thread::Builder::new()
@@ -266,6 +277,7 @@ impl KnotContentRetentionPort {
             },
         };
         Ok(Self {
+            citation_index,
             inner: Arc::new(RetentionPortInner {
                 commands,
                 join: Mutex::new(Some(join)),
@@ -310,6 +322,17 @@ enum RetentionBacking {
 impl KnotClipEvidenceStore for KnotContentRetentionPort {
     fn retain(&mut self, artifact: &KnotClipArtifactV1) -> Result<KnotClipEvidenceRef, String> {
         pollster::block_on(self.retain_async(artifact))
+    }
+
+    fn supports_citation_context(&self) -> bool {
+        self.citation_index.is_some()
+    }
+
+    fn record_citation(&mut self, record: &KnotClipCitationRecordV1) -> Result<(), String> {
+        self.citation_index
+            .as_ref()
+            .ok_or("The resident has no local citation context index")?
+            .record(record)
     }
 }
 
@@ -383,7 +406,12 @@ mod tests {
                 .build()
                 .unwrap();
             let bytes = runtime
-                .block_on(store.blob_store().unwrap().get_bytes(reference.blob_hash().unwrap()))
+                .block_on(
+                    store
+                        .blob_store()
+                        .unwrap()
+                        .get_bytes(reference.blob_hash().unwrap()),
+                )
                 .unwrap();
             reference.verify_bytes(&bytes).unwrap();
             reference
@@ -449,7 +477,7 @@ mod tests {
                 "selectors":citation.selectors, "evidence":citation.evidence,
             })
         );
-        let path = temp.path().join("note.knot");
+        let path = temp.path().join("note.djot");
         fs::write(&path, note).unwrap();
         let reopened = BlobClipEvidenceStore::open(temp.path(), 4096).unwrap();
         let runtime = tokio::runtime::Builder::new_current_thread()

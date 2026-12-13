@@ -6,6 +6,106 @@
 
 use super::*;
 
+#[test]
+fn observed_move_reuses_only_the_live_filesystem_identity() {
+    let workspace = tempfile::tempdir().unwrap();
+    let root = workspace.path().join("notes");
+    fs::create_dir(&root).unwrap();
+    let original = root.join("original.djot");
+    let equal_copy = root.join("equal.djot");
+    let moved = root.join("moved.djot");
+    fs::write(&original, b"same bytes").unwrap();
+    fs::write(&equal_copy, b"same bytes").unwrap();
+    let mut catalog = KnotFileCatalog::open(&root, workspace.path().join("catalog.redb")).unwrap();
+    assert!(catalog.lookup(&original).unwrap().is_none());
+    let id = catalog.bind(&original).unwrap();
+    fs::rename(&original, &moved).unwrap();
+    assert!(catalog.follow_observed_move(&equal_copy).unwrap().is_none());
+    assert_eq!(
+        catalog.follow_observed_move(&moved).unwrap().as_deref(),
+        Some(id.as_str())
+    );
+    assert!(catalog.lookup(&original).unwrap().is_none());
+    assert_eq!(catalog.lookup(&moved).unwrap().unwrap().id, id);
+}
+
+#[test]
+fn path_reuse_with_identical_bytes_is_not_an_existing_binding() {
+    let (_temp, root, catalog_path) = setup();
+    let path = root.join("field.djot");
+    fs::write(&path, b"equal bytes").unwrap();
+    let mut catalog = KnotFileCatalog::open(&root, catalog_path).unwrap();
+    let id = catalog.bind(&path).unwrap();
+    let previous = root.join("previous.djot");
+    fs::rename(&path, &previous).unwrap();
+    fs::write(&path, b"equal bytes").unwrap();
+    assert!(
+        catalog
+            .lookup(&path)
+            .unwrap_err()
+            .contains("Confirm a relink")
+    );
+    assert!(catalog.bind(&path).is_err());
+    assert!(catalog.follow_observed_move(&previous).unwrap().is_none());
+    assert_eq!(catalog.records()[0].id, id);
+}
+
+#[test]
+fn equal_bytes_suggest_a_move_but_only_a_current_explicit_selection_can_link_it() {
+    let (_temp, root, catalog_path) = setup();
+    let original = root.join("original.md");
+    let copied = root.join("copied.md");
+    let displaced = root.join("displaced.md");
+    fs::write(&original, b"matching passage").unwrap();
+    let mut catalog = KnotFileCatalog::open(&root, &catalog_path).unwrap();
+    let id = catalog.bind(&original).unwrap();
+
+    fs::copy(&original, &copied).unwrap();
+    fs::remove_file(&original).unwrap();
+    assert!(catalog.follow_observed_move(&copied).unwrap().is_none());
+    let plan = catalog.relink_candidates(&copied).unwrap();
+    assert_eq!(plan.candidates()[0].id, id);
+    fs::rename(&copied, &displaced).unwrap();
+    fs::write(&copied, b"matching passage").unwrap();
+    assert!(catalog.confirm_relink(&id, &plan).is_err());
+    assert!(catalog.lookup(&copied).unwrap().is_none());
+    let current = catalog.relink_candidates(&copied).unwrap();
+    catalog.confirm_relink(&id, &current).unwrap();
+    assert_eq!(catalog.lookup(&copied).unwrap().unwrap().id, id);
+}
+
+#[cfg(windows)]
+#[test]
+fn persistent_proof_follows_an_offline_move_and_excludes_same_path_replacement() {
+    let (_temp, root, catalog_path) = setup();
+    let file = root.join("offline.md");
+    let moved = root.join("moved.md");
+    fs::write(&file, b"draft").unwrap();
+    let mut catalog = KnotFileCatalog::open(&root, &catalog_path).unwrap();
+    let id = catalog.bind(&file).unwrap();
+    assert!(catalog.state.bindings[0].proof.is_some());
+    drop(catalog);
+    fs::rename(&file, &moved).unwrap();
+    let mut catalog = KnotFileCatalog::open(&root, &catalog_path).unwrap();
+    assert_eq!(
+        catalog.follow_observed_move(&moved).unwrap(),
+        Some(id.clone())
+    );
+    drop(catalog);
+
+    let replacement = root.join("replacement.md");
+    fs::write(&replacement, b"draft").unwrap();
+    fs::remove_file(&moved).unwrap();
+    fs::rename(&replacement, &moved).unwrap();
+    let catalog = KnotFileCatalog::open(&root, &catalog_path).unwrap();
+    assert!(catalog.lookup(&moved).is_err());
+    assert!(catalog.capture_file_revision(&id, 16).is_err());
+    assert_eq!(
+        catalog.record(&id).unwrap().availability,
+        KnotFileCatalogAvailability::Unavailable
+    );
+}
+
 fn setup() -> (tempfile::TempDir, PathBuf, PathBuf) {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path().join("root");
@@ -205,6 +305,9 @@ fn malformed_persisted_bindings_are_refused() {
         bindings: vec![StoredBinding {
             id: "knot:document:not-a-uuid".into(),
             relative_path: PathBuf::from("../escape.djot"),
+            parent: None,
+            proof: None,
+            content_hint: None,
         }],
     };
     persist_state(&backend, &invalid).unwrap();
@@ -228,10 +331,16 @@ fn persisted_duplicate_ids_and_paths_and_second_owner_are_refused() {
             StoredBinding {
                 id: id.clone(),
                 relative_path: PathBuf::from("one.djot"),
+                parent: None,
+                proof: None,
+                content_hint: None,
             },
             StoredBinding {
                 id,
                 relative_path: PathBuf::from("two.djot"),
+                parent: None,
+                proof: None,
+                content_hint: None,
             },
         ],
     };

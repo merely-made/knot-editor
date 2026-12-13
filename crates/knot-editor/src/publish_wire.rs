@@ -258,7 +258,7 @@ pub fn candidate_fixture_corpus() -> Vec<CandidateFixture> {
     let publication = PublicationId::from_uuid(uuid::Uuid::from_u128(1));
     let document = PublishResponse::Document {
         publication,
-        media_type: "text/vnd.knot".into(),
+        media_type: "text/djot".into(),
         body: b"fixture".to_vec(),
         operation: [1; 32],
         body_digest: *blake3::hash(b"fixture").as_bytes(),
@@ -360,7 +360,7 @@ mod tests {
         let publication = PublicationId::from_uuid(uuid::Uuid::from_u128(2));
         let response = PublishResponse::Document {
             publication,
-            media_type: "text/vnd.knot".into(),
+            media_type: "text/djot".into(),
             body: vec![1; 5],
             operation: [2; 32],
             body_digest: [0; 32],

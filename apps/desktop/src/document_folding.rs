@@ -43,7 +43,7 @@ pub(crate) struct NormalizedFold {
 }
 
 pub(crate) fn supported(format: DocumentFormat) -> bool {
-    matches!(format, DocumentFormat::Djot | DocumentFormat::Knot)
+    format == DocumentFormat::Djot
 }
 
 pub(crate) fn snapshot_matches(

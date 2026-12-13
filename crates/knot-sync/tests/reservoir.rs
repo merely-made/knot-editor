@@ -52,7 +52,7 @@ async fn knots_store_opens_writes_folds_and_reopens_through_the_reservoir() {
                 id: "essay".into(),
                 title: "Essay".into(),
                 body: b"# through the reservoir\n".to_vec(),
-                media_type: "text/vnd.knot".into(),
+                media_type: "text/djot".into(),
             }),
         )
         .await

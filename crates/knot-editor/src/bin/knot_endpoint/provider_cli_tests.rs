@@ -62,7 +62,7 @@ fn provider_factory_opens_a_real_read_only_directory_endpoint() {
     use graphshell_endpoint::{ProjectionCatalog, ProjectionSource};
 
     let root = tempfile::tempdir().unwrap();
-    std::fs::write(root.path().join("field.knot"), "# Field\n").unwrap();
+    std::fs::write(root.path().join("field.djot"), "# Field\n").unwrap();
     let mut first = open_directory_projection(root.path()).unwrap();
 
     // The directory canonicalizes its root (`/tmp` is `/private/tmp` on macOS).

@@ -8,13 +8,13 @@ use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
+pub use crate::retained::EditOutcome;
+use crate::retained::KnotEditor as SharedKnotEditor;
 use cambium::{CaretSelection, TextCommand, TextInput};
 #[cfg(feature = "engine")]
 use illume::{Fold, OutlineItem, Span};
 #[cfg(feature = "engine")]
 use inker::EngineDocument;
-pub use crate::retained::EditOutcome;
-use crate::retained::KnotEditor as SharedKnotEditor;
 use same_file::Handle;
 
 use crate::{DocumentFormat, KnotOutlineItemV1, SaveOutcome, write_if_distinct};
@@ -64,11 +64,14 @@ pub struct KnotEditor {
 impl KnotEditor {
     pub fn open(path: impl Into<PathBuf>) -> Result<Self, String> {
         let requested_path = path.into();
+        if crate::is_retired_knot_path(&requested_path) {
+            return Err(crate::RETIRED_KNOT_FORMAT.into());
+        }
         let format = DocumentFormat::from_path(&requested_path)
             .filter(|format| {
                 matches!(
                     format,
-                    DocumentFormat::Knot
+                    DocumentFormat::Markdown
                         | DocumentFormat::Djot
                         | DocumentFormat::Scroll
                         | DocumentFormat::Gemtext
@@ -77,7 +80,7 @@ impl KnotEditor {
             })
             .ok_or_else(|| {
                 format!(
-                    "KnotEditor requires a .djot, .knot, .scroll, .gmi, .gemini, or .mu file: {}",
+                    "KnotEditor requires a .djot, .md, .scroll, .gmi, .gemini, or .mu file: {}",
                     requested_path.display()
                 )
             })?;
@@ -85,6 +88,9 @@ impl KnotEditor {
         // rather than later replacing the symlink itself during atomic save.
         let path = fs::canonicalize(&requested_path)
             .map_err(|error| format!("could not resolve {}: {error}", requested_path.display()))?;
+        if crate::is_retired_knot_path(&path) {
+            return Err(crate::RETIRED_KNOT_FORMAT.into());
+        }
         let baseline = FileBaseline::observe(&path)?;
         let source = String::from_utf8(baseline.bytes.clone())
             .map_err(|error| format!("{} is not UTF-8: {error}", path.display()))?;
@@ -127,6 +133,11 @@ impl KnotEditor {
     pub fn source(&self) -> &str {
         self.editor.source()
     }
+    pub(crate) fn saved_bytes(&self) -> Option<&[u8]> {
+        self.baseline
+            .as_ref()
+            .map(|baseline| baseline.bytes.as_slice())
+    }
     pub fn address(&self) -> &str {
         &self.address
     }
@@ -147,6 +158,31 @@ impl KnotEditor {
     }
     pub fn path(&self) -> Option<&Path> {
         self.path.as_deref()
+    }
+
+    pub(crate) fn follow_observed_move(&mut self, path: &Path) -> Result<(), String> {
+        let old_path = self.path.as_deref().ok_or("This document has no file")?;
+        if !fs::symlink_metadata(old_path)
+            .is_err_and(|error| error.kind() == std::io::ErrorKind::NotFound)
+        {
+            return Err("The original file path still exists or could not be checked".into());
+        }
+        let path = fs::canonicalize(path).map_err(|error| error.to_string())?;
+        let format =
+            DocumentFormat::from_path(&path).ok_or("The moved file has an unsupported format")?;
+        let baseline = self
+            .baseline
+            .as_ref()
+            .ok_or("The original file has no saved baseline")?;
+        if !baseline.still_matches(&path)? {
+            return Err("The moved file differs from this editor's saved baseline".into());
+        }
+        let address = crate::writer::file_address(&path)?;
+        self.editor.relocate(address.clone());
+        self.path = Some(path);
+        self.address = address;
+        self.format = format;
+        Ok(())
     }
     pub fn is_file_read_only(&self) -> bool {
         self.path.as_ref().is_some_and(|path| {
@@ -228,11 +264,16 @@ impl KnotEditor {
         target: impl Into<PathBuf>,
     ) -> Result<SaveOutcome, KnotEditorSaveError> {
         let target = target.into();
+        if crate::is_retired_knot_path(&target) {
+            return Err(KnotEditorSaveError::Failed(
+                crate::RETIRED_KNOT_FORMAT.into(),
+            ));
+        }
         let format = DocumentFormat::from_path(&target)
             .filter(|format| {
                 matches!(
                     format,
-                    DocumentFormat::Knot
+                    DocumentFormat::Markdown
                         | DocumentFormat::Djot
                         | DocumentFormat::Scroll
                         | DocumentFormat::Gemtext
@@ -241,7 +282,7 @@ impl KnotEditor {
             })
             .ok_or_else(|| {
                 KnotEditorSaveError::Failed(format!(
-                    "KnotEditor requires a .djot, .knot, .scroll, .gmi, .gemini, or .mu save target: {}",
+                    "KnotEditor requires a .djot, .md, .scroll, .gmi, .gemini, or .mu save target: {}",
                     target.display()
                 ))
             })?;
@@ -306,7 +347,7 @@ impl KnotEditor {
     pub(crate) fn outline_items(&self) -> Vec<KnotOutlineItemV1> {
         // The shared readout is Djot-specific. Native protocol previews keep
         // their own structure; source-addressed outlines are separate work.
-        if self.format.native_source() {
+        if self.format != DocumentFormat::Djot {
             return Vec::new();
         }
         self.editor
@@ -323,27 +364,36 @@ impl KnotEditor {
 
     #[cfg(feature = "engine")]
     pub fn highlights(&self) -> Vec<Span> {
-        if self.format.native_source() {
+        if self.format == DocumentFormat::Markdown {
+            return self.editor.markdown_highlights();
+        }
+        if self.format != DocumentFormat::Djot {
             return Vec::new();
         }
         self.editor.highlights()
     }
     #[cfg(feature = "engine")]
     pub fn outline(&self) -> Vec<OutlineItem> {
-        if self.format.native_source() {
+        if self.format != DocumentFormat::Djot {
             return Vec::new();
         }
         self.editor.outline()
     }
     #[cfg(feature = "engine")]
     pub fn folds(&self) -> Vec<Fold> {
-        if self.format.native_source() {
+        if self.format != DocumentFormat::Djot {
             return Vec::new();
         }
         self.editor.folds()
     }
     #[cfg(feature = "engine")]
     pub fn preview(&self) -> Result<EngineDocument, String> {
+        if self.format == DocumentFormat::Markdown {
+            use inker::{Engine, EngineInput};
+            return nematic::MarkdownEngine::new()
+                .render(&EngineInput::new(&self.address, self.source()))
+                .map_err(|error| error.to_string());
+        }
         if self.format == DocumentFormat::Scroll {
             use inker::{Engine, EngineInput};
             return nematic::ScrollEngine::new()
@@ -373,214 +423,7 @@ impl KnotEditor {
 }
 
 #[cfg(test)]
-mod tests {
-    use std::fs;
+mod native_format_tests;
 
-    use cambium::{CaretAffinity, CaretPosition};
-    use tempfile::tempdir;
-
-    use super::*;
-
-    #[test]
-    fn scroll_save_preserves_native_source_and_rejects_implicit_conversion() {
-        let temp = tempdir().unwrap();
-        let path = temp.path().join("native.scroll");
-        let source = "# Café\r\n=> /about.scroll About [+Citation]\r\n\r\n";
-        fs::write(&path, source).unwrap();
-        let mut editor = KnotEditor::open(&path).unwrap();
-        assert_eq!(editor.format(), DocumentFormat::Scroll);
-        assert_eq!(editor.source(), source);
-        assert_eq!(editor.save().unwrap(), SaveOutcome::Unchanged);
-        editor.apply(TextCommand::SelectAll);
-        let edited = format!("{source}* Native _text_\r\n");
-        editor.apply(TextCommand::Insert(edited.clone()));
-        editor.save().unwrap();
-        assert_eq!(fs::read(&path).unwrap(), edited.as_bytes());
-        assert!(editor.save_as(temp.path().join("converted.djot")).is_err());
-        assert!(!temp.path().join("converted.djot").exists());
-        fs::write(&path, "external").unwrap();
-        editor.apply(TextCommand::Insert("later".into()));
-        assert_eq!(
-            editor.save_guarded(),
-            Err(KnotEditorSaveError::ExternalChange)
-        );
-    }
-
-    #[test]
-    fn gemtext_and_micron_save_exact_source_and_refuse_conversion() {
-        let temp = tempdir().unwrap();
-        for (name, other, source, format) in [
-            (
-                "capsule.gmi",
-                "converted.djot",
-                "# Café\r\n=> /about About\r\n",
-                DocumentFormat::Gemtext,
-            ),
-            (
-                "page.mu",
-                "converted.gmi",
-                "# Micron\r\n[[/about|About]]\r\n",
-                DocumentFormat::Micron,
-            ),
-        ] {
-            let path = temp.path().join(name);
-            fs::write(&path, source).unwrap();
-            let mut editor = KnotEditor::open(&path).unwrap();
-            assert_eq!(editor.format(), format);
-            editor.apply(TextCommand::SelectAll);
-            let edited = format!("{source}\r\nNative bytes stay source-first.\r\n");
-            editor.apply(TextCommand::Insert(edited.clone()));
-            assert_eq!(editor.save().unwrap(), SaveOutcome::Written);
-            assert_eq!(fs::read(&path).unwrap(), edited.as_bytes());
-            assert!(editor.save_as(temp.path().join(other)).is_err());
-            assert!(!temp.path().join(other).exists());
-        }
-    }
-
-    #[test]
-    fn djot_cannot_be_relabelled_as_a_native_protocol_file() {
-        let temp = tempdir().unwrap();
-        let path = temp.path().join("note.djot");
-        let target = temp.path().join("capsule.gmi");
-        fs::write(&path, "# Note\n").unwrap();
-        let mut editor = KnotEditor::open(&path).unwrap();
-        editor.apply(TextCommand::Insert("body\n".into()));
-        assert!(editor.save_as(&target).is_err());
-        assert!(!target.exists());
-        assert_eq!(fs::read_to_string(&path).unwrap(), "# Note\n");
-    }
-
-    #[cfg(feature = "engine")]
-    #[test]
-    fn gemtext_preview_uses_the_native_engine_without_rewriting_source() {
-        let temp = tempdir().unwrap();
-        let path = temp.path().join("capsule.gmi");
-        let source = "# Capsule\r\n\r\n=> /next Next\r\n";
-        fs::write(&path, source).unwrap();
-        let editor = KnotEditor::open(&path).unwrap();
-        let preview = editor.preview().unwrap();
-        assert_eq!(
-            preview.provenance.source_kind.as_deref(),
-            Some("nematic.gemtext")
-        );
-        assert_eq!(preview.outgoing_links(), vec!["/next"]);
-        assert_eq!(fs::read(&path).unwrap(), source.as_bytes());
-    }
-
-    #[cfg(feature = "engine")]
-    #[test]
-    fn micron_preview_uses_the_native_engine_without_rewriting_source() {
-        let temp = tempdir().unwrap();
-        let path = temp.path().join("page.mu");
-        let source = ">Heading\n---\nplain\n`[Next`:/page/next.mu]\n";
-        fs::write(&path, source).unwrap();
-        let editor = KnotEditor::open(&path).unwrap();
-        let preview = editor.preview().unwrap();
-        assert_eq!(
-            preview.provenance.source_kind.as_deref(),
-            Some("nematic.micron")
-        );
-        assert!(preview.content_type.is_empty());
-        assert_eq!(
-            preview.outgoing_links(),
-            vec![":/page/next.mu"],
-            "the preview retains same-node aliases for the site authority"
-        );
-        assert!(preview.diagnostics.iter().any(|diagnostic| matches!(
-            diagnostic,
-            inker::DocumentDiagnostic::UnsupportedConstruct(_)
-        )));
-        assert_eq!(fs::read(&path).unwrap(), source.as_bytes());
-    }
-
-    #[cfg(feature = "engine")]
-    #[test]
-    fn scroll_preview_uses_native_engine_and_retains_relations() {
-        let temp = tempdir().unwrap();
-        let path = temp.path().join("native.scroll");
-        fs::write(&path, "##### Deep\n=> /other.scroll Evidence [-Citation]\n").unwrap();
-        let editor = KnotEditor::open(path).unwrap();
-        let preview = editor.preview().unwrap();
-        assert_eq!(
-            preview.provenance.source_kind.as_deref(),
-            Some("nematic.scroll")
-        );
-        assert!(matches!(
-            preview.blocks[0],
-            inker::Block::Heading { level: 5, .. }
-        ));
-        assert!(
-            matches!(&preview.blocks[1], inker::Block::Paragraph { spans }
-            if matches!(&spans[0], inker::InlineSpan::Link { predicate: Some(p), .. } if p == "-Citation"))
-        );
-    }
-
-    #[cfg(feature = "engine")]
-    #[test]
-    fn commands_drive_the_one_source_used_by_every_readout() {
-        let mut editor = KnotEditor::scratch("memory:note", "# One\n");
-        assert_eq!(editor.outline().len(), 1);
-
-        let outcome = editor.apply(TextCommand::Insert("\n## Two\n".into()));
-        assert_eq!(
-            outcome,
-            EditOutcome {
-                state_changed: true,
-                source_changed: true,
-            }
-        );
-        assert_eq!(editor.outline().len(), 2);
-        assert!(!editor.highlights().is_empty());
-        assert!(!editor.preview().unwrap().blocks.is_empty());
-
-        editor.apply(TextCommand::Undo);
-        assert_eq!(editor.source(), "# One\n");
-        assert_eq!(editor.outline().len(), 1);
-    }
-
-    #[test]
-    fn layout_selection_preserves_byte_affinity() {
-        let mut editor = KnotEditor::scratch("memory:note", "abc");
-        let selection = CaretSelection {
-            anchor: CaretPosition {
-                byte: 0,
-                affinity: CaretAffinity::Downstream,
-            },
-            focus: CaretPosition {
-                byte: 2,
-                affinity: CaretAffinity::Upstream,
-            },
-        };
-        editor.apply_layout_selection(selection);
-        assert_eq!(editor.selection(), selection);
-    }
-
-    #[cfg(feature = "engine")]
-    #[test]
-    fn ime_preedit_is_not_committed_or_fed_to_the_readout() {
-        let mut editor = KnotEditor::scratch("memory:note", "# One\n");
-        let before = editor.preview().unwrap();
-        let outcome = editor.apply(TextCommand::SetComposition {
-            text: "仮".into(),
-            selection: Some((3, 3)),
-        });
-        assert!(outcome.state_changed);
-        assert!(!outcome.source_changed);
-        assert_eq!(editor.source(), "# One\n");
-        assert_eq!(editor.preview().unwrap(), before);
-        assert_eq!(editor.input().render_text(), "# One\n仮");
-    }
-
-    #[test]
-    fn committed_commands_write_back_to_the_native_file() {
-        let temp = tempdir().unwrap();
-        let path = temp.path().join("note.djot");
-        fs::write(&path, "# One\n").unwrap();
-        let mut editor = KnotEditor::open(&path).unwrap();
-        editor.apply(TextCommand::Insert("\n## Two\n".into()));
-        assert!(editor.is_dirty());
-        assert_eq!(editor.save().unwrap(), SaveOutcome::Written);
-        assert_eq!(editor.save().unwrap(), SaveOutcome::Unchanged);
-        assert_eq!(fs::read_to_string(path).unwrap(), "# One\n\n## Two\n");
-    }
-}
+#[cfg(test)]
+mod tests;

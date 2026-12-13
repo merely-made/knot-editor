@@ -51,7 +51,7 @@ pub(crate) const MAX_SOURCE_BYTES: usize = 1024 * 1024;
 pub(crate) const MAX_LINKS: usize = 4096;
 
 pub(crate) fn supported(format: DocumentFormat) -> bool {
-    matches!(format, DocumentFormat::Djot | DocumentFormat::Knot)
+    format == DocumentFormat::Djot
 }
 
 /// Read links through the same parsed preview used by readings and navigation.
@@ -250,7 +250,7 @@ mod tests {
             "*strong* `code` ![image](x) {attributes}",
             "a_b ~c~ $d$ <e> &f; ^g^ +h+ =i= \"j\" 'k'",
         ];
-        for format in [DocumentFormat::Djot, DocumentFormat::Knot] {
+        for format in [DocumentFormat::Djot] {
             assert!(supported(format));
             for label in labels {
                 for relationship in std::iter::once(None)

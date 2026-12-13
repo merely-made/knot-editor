@@ -11,7 +11,7 @@ holders = [
 
 [[duplicate]]
 crate = "getrandom"
-copies = ["0.2.17 from crates.io", "0.4.3 from crates.io"]
+copies = ["0.2.17 from crates.io", "0.4.4 from crates.io"]
 holders = [
   { holds = "0.2.17", holder = "ring 0.17.14", class = "latest" },
 ]
@@ -35,9 +35,7 @@ crate = "syn"
 copies = ["2.0.119 from crates.io", "3.0.10 from crates.io"]
 holders = [
   { holds = "2.0.119", holder = "enumn 0.1.14", class = "latest" },
-  { holds = "2.0.119", holder = "logos-codegen 0.16.1", class = "latest" },
   { holds = "2.0.119", holder = "munge_macro 0.4.7", class = "latest" },
-  { holds = "2.0.119", holder = "tracing-attributes 0.1.31", class = "latest" },
   { holds = "2.0.119", holder = "windows-implement 0.60.2", class = "still needs it", newer = "0.101.0" },
   { holds = "2.0.119", holder = "windows-interface 0.59.3", class = "still needs it", newer = "0.101.0" },
 ]

@@ -30,15 +30,21 @@ const KEPT: &str = "# Kept 🍂\n";
 struct Host {
     lock: AtomicU8,
     completion: AtomicU8,
+    initial: Option<Vec<u8>>,
 }
 
 impl DocumentCheckpointHooks for Host {
+    fn initial_draft_facets(&self, _: &Path) -> Result<Option<Vec<u8>>, String> {
+        Ok(self.initial.clone())
+    }
+
     fn prepare_save(
         &self,
         _: &Path,
         source: KnotDocumentCheckpointSourceV1,
     ) -> Result<String, String> {
         assert_eq!(source.draft_facets, Some(vec![42]));
+        assert_eq!(source.saved_facets, self.initial);
         assert!(source.draft_facets_dirty);
         Ok("save-ticket".into())
     }
@@ -281,6 +287,44 @@ fn read_only_document_rejects_even_a_facet_only_restore() {
     assert!(session.restore_draft(LIVE.into(), Some(vec![42])).is_err());
     assert_eq!(session.snapshot(), before);
     assert_eq!(session.draft_facets(), None);
+}
+
+#[test]
+fn reopened_owner_facets_supply_the_save_guard_and_survive_a_stale_publication() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("note.md");
+    let host = Arc::new(Host {
+        initial: Some(vec![7]),
+        ..Host::default()
+    });
+    let mut state = file_surface(&path, host.clone());
+    let clean = state.session().checkpoint_source();
+    assert_eq!(clean.saved_facets, Some(vec![7]));
+    assert_eq!(clean.saved_facets, clean.draft_facets);
+    assert!(!state.snapshot().dirty);
+    assert!(!state.session().input().can_undo());
+
+    state
+        .session_mut()
+        .restore_draft(LIVE.into(), Some(vec![42]))
+        .unwrap();
+    host.completion.store(2, Ordering::SeqCst);
+    let saved = state.apply(KnotDocumentIntentV1::Save).unwrap();
+    assert_eq!(
+        saved.last_save_outcome,
+        Some(KnotDocumentSaveOutcomeV1::Unchanged)
+    );
+    assert!(saved.dirty);
+    assert_eq!(
+        state.session().checkpoint_source().saved_facets,
+        Some(vec![7])
+    );
+    assert_eq!(fs::read_to_string(&path).unwrap(), LIVE);
+    state
+        .apply(KnotDocumentIntentV1::Edit(TextCommand::Undo))
+        .unwrap();
+    assert_eq!(state.session().draft_facets(), Some(vec![7]));
+    assert!(!state.snapshot().dirty);
 }
 
 #[test]

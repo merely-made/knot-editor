@@ -159,6 +159,15 @@ impl KnotEditor {
     pub fn draft_facets(&self) -> Option<Vec<u8>> {
         self.editor.draft_facets()
     }
+    pub(crate) fn saved_facets(&self) -> Option<Vec<u8>> {
+        self.editor.saved_facets()
+    }
+    pub(crate) fn initialize_saved_facets(
+        &mut self,
+        facets: Option<Vec<u8>>,
+    ) -> Result<(), String> {
+        self.editor.initialize_saved_facets(facets)
+    }
     pub fn restore_draft(&mut self, source: String, facets: Option<Vec<u8>>) -> Result<(), String> {
         self.editor.restore_draft(source, facets)
     }

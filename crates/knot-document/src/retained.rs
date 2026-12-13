@@ -124,6 +124,30 @@ impl KnotEditor {
         self.input.draft_facets().map(|facets| facets.to_vec())
     }
 
+    /// The exact facets last accepted by the document owner, if overridden.
+    pub fn saved_facets(&self) -> Option<Vec<u8>> {
+        self.original_facets.clone()
+    }
+
+    /// Open the owner's saved facets without creating an edit or undo step.
+    pub fn initialize_saved_facets(&mut self, facets: Option<Vec<u8>>) -> Result<(), String> {
+        if self.original_facets == facets {
+            return Ok(());
+        }
+        if self.is_dirty()
+            || self.input.can_undo()
+            || self.input.can_redo()
+            || self.input.composition().is_some()
+        {
+            return Err("Saved facets cannot replace an active draft".into());
+        }
+        let selection = self.input.caret_selection();
+        self.input = TextInput::new_draft(self.original.clone(), facets.as_deref().map(Into::into));
+        self.input.set_caret_selection(selection);
+        self.original_facets = facets;
+        Ok(())
+    }
+
     /// Apply accepted retained source and facets as one edit, without saving.
     pub fn restore_draft(&mut self, source: String, facets: Option<Vec<u8>>) -> Result<(), String> {
         self.input.replace_draft(source, facets.map(Into::into))?;
@@ -203,6 +227,24 @@ mod tests {
         assert_eq!(editor.draft_facets(), None);
         assert!(editor.is_dirty());
         editor.apply(TextCommand::Redo);
+        assert!(!editor.is_dirty());
+    }
+
+    #[test]
+    fn reopening_loads_clean_facets_and_cannot_replace_an_active_journal() {
+        let mut editor = KnotEditor::scratch("memory:note", "same");
+        editor.initialize_saved_facets(Some(vec![7])).unwrap();
+        assert_eq!(editor.saved_facets(), Some(vec![7]));
+        assert_eq!(editor.draft_facets(), Some(vec![7]));
+        assert!(!editor.apply(TextCommand::Undo).state_changed);
+        assert!(!editor.is_dirty());
+
+        editor.restore_draft("same".into(), None).unwrap();
+        assert!(editor.is_dirty());
+        assert!(editor.initialize_saved_facets(Some(vec![8])).is_err());
+        assert_eq!(editor.draft_facets(), None);
+        editor.apply(TextCommand::Undo);
+        assert_eq!(editor.draft_facets(), Some(vec![7]));
         assert!(!editor.is_dirty());
     }
 

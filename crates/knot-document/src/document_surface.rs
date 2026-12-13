@@ -74,6 +74,8 @@ pub struct KnotDocumentCheckpointSourceV1 {
     pub baseline: KnotDocumentCheckpointBaselineV1,
     /// `None` inherits the current profile; bytes are an opaque override.
     pub draft_facets: Option<Vec<u8>>,
+    /// The owner's last accepted facet override, the baseline for Save.
+    pub saved_facets: Option<Vec<u8>>,
     pub draft_facets_dirty: bool,
     pub effects: crate::KnotCheckpointEffectsV1,
 }
@@ -327,6 +329,7 @@ impl KnotDocumentSession {
             working,
             baseline,
             draft_facets: self.draft_facets(),
+            saved_facets: self.editor.saved_facets(),
             draft_facets_dirty: self.draft_facets_dirty(),
             effects: Default::default(),
         }
@@ -360,6 +363,18 @@ impl KnotDocumentSession {
 
     pub(crate) fn draft_facets_dirty(&self) -> bool {
         self.editor.draft_facets_dirty()
+    }
+
+    pub(crate) fn initialize_saved_facets(
+        &mut self,
+        facets: Option<Vec<u8>>,
+    ) -> Result<(), String> {
+        let before = self.input().draft_facets().cloned();
+        self.editor.initialize_saved_facets(facets)?;
+        if self.input().draft_facets() != before.as_ref() {
+            self.source_version.advance();
+        }
+        Ok(())
     }
 
     pub(crate) fn accept_saved_facets(&mut self, facets: Option<Vec<u8>>) {

@@ -10,9 +10,15 @@ use crate::KnotDocumentCheckpointSourceV1;
 
 /// The host admits capture and owns retention; this surface owns source bytes.
 pub trait DocumentCheckpointHooks: Send + Sync {
+    /// Read an already accepted override from the document owner.
+    fn initial_draft_facets(&self, _path: &Path) -> Result<Option<Vec<u8>>, String> {
+        Ok(None)
+    }
     fn accepted_edit(&self, _path: &Path) -> Result<(), String> {
         Ok(())
     }
+    /// Stage any owned facet publication and selected automatic history for
+    /// this guarded Save. Facet publication does not depend on capture policy.
     fn prepare_save(
         &self,
         path: &Path,
@@ -69,7 +75,8 @@ pub trait DocumentCheckpointHooks: Send + Sync {
     ) -> Result<(String, Option<Vec<u8>>), String> {
         Err("The host does not restore kept versions to draft".into())
     }
-    /// Describe the exact selected version and export kind without writing.
+    /// Describe the selected version and export kind without writing. Show any
+    /// omissions in portable selections and private identifiers in exact output.
     fn preview_export(&self, _id: &str, _kind: &str) -> Result<(String, String), String> {
         Err("The host does not offer reviewed version exports".into())
     }

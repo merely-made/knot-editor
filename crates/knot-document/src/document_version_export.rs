@@ -13,6 +13,7 @@ enum Kind {
     TriG,
     NQuads,
     Context,
+    Portable,
 }
 
 impl Kind {
@@ -22,6 +23,7 @@ impl Kind {
             Self::TriG => "trig",
             Self::NQuads => "nquads",
             Self::Context => "context",
+            Self::Portable => "portable",
         }
     }
 }
@@ -98,10 +100,11 @@ fn confirm(state: &mut KnotDocumentSurfaceState) -> Result<String, String> {
 
 pub(crate) fn export_view(state: &KnotDocumentSurfaceState) -> KnotDocumentView {
     let choices: Vec<KnotDocumentView> = [
-        (Kind::File, "Review native source export"),
-        (Kind::TriG, "Review TriG export"),
-        (Kind::NQuads, "Review N-Quads export"),
-        (Kind::Context, "Review context export"),
+        (Kind::File, "Review exact native source"),
+        (Kind::TriG, "Review exact TriG"),
+        (Kind::NQuads, "Review exact N-Quads"),
+        (Kind::Context, "Review exact context"),
+        (Kind::Portable, "Review portable selection"),
     ]
     .into_iter()
     .map(|(kind, label)| {
@@ -115,7 +118,7 @@ pub(crate) fn export_view(state: &KnotDocumentSurfaceState) -> KnotDocumentView 
     .collect();
     let review = state.history.export.review.as_ref().map(|review| {
         let destination_label = match review.kind {
-            Kind::Context => "New export directory path",
+            Kind::Context | Kind::Portable => "New export directory path",
             _ => "New export file path",
         };
         div((
@@ -183,8 +186,13 @@ mod tests {
         }
 
         fn preview_export(&self, id: &str, kind: &str) -> Result<(String, String), String> {
-            assert_eq!((id, kind), ("kept", "file"));
-            Ok(("Exact native source, 5 bytes".into(), "guard".into()))
+            assert_eq!(id, "kept");
+            let summary = match kind {
+                "file" => "Exact native source, 5 bytes",
+                "portable" => "Omitted: private identifiers and recorded effects",
+                _ => panic!("unexpected export kind"),
+            };
+            Ok((summary.into(), kind.into()))
         }
 
         fn export_version(
@@ -194,8 +202,15 @@ mod tests {
             kind: &str,
             guard: &str,
         ) -> Result<String, String> {
-            assert_eq!((id, kind, guard), ("kept", "file", "guard"));
-            crate::writer::create_bytes_new(destination, b"kept\n")?;
+            assert_eq!(id, "kept");
+            assert_eq!(kind, guard);
+            match kind {
+                "file" => crate::writer::create_bytes_new(destination, b"kept\n")?,
+                "portable" => {
+                    std::fs::create_dir(destination).map_err(|error| error.to_string())?
+                },
+                _ => panic!("unexpected export kind"),
+            }
             Ok("Export complete".into())
         }
     }
@@ -230,6 +245,27 @@ mod tests {
         state.history.export.destination = TextInput::new(destination.to_string_lossy());
         assert_eq!(confirm(&mut state).unwrap(), "Export complete");
         assert_eq!(std::fs::read(&destination).unwrap(), b"kept\n");
+        assert_eq!(confirm(&mut state).unwrap_err(), "Review the export first");
+    }
+
+    #[test]
+    fn portable_export_reviews_omissions_before_using_a_new_directory() {
+        let mut state = KnotDocumentSurfaceState::new(KnotDocumentSession::scratch(
+            "test:source",
+            "not exported",
+        ))
+        .with_checkpoint_hooks(Arc::new(ExportHost::default()));
+        crate::document_checkpoint_history::set_test_opened(&mut state, "kept");
+        let directory = tempfile::tempdir().unwrap();
+        let destination = directory.path().join("portable");
+
+        preview(&mut state, Kind::Portable).unwrap();
+        let reviewed = state.history.export.review.as_ref().unwrap();
+        assert!(reviewed.summary.contains("Omitted: private identifiers"));
+        assert!(!destination.exists());
+        state.history.export.destination = TextInput::new(destination.to_string_lossy());
+        assert_eq!(confirm(&mut state).unwrap(), "Export complete");
+        assert!(destination.is_dir());
         assert_eq!(confirm(&mut state).unwrap_err(), "Review the export first");
     }
 }

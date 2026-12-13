@@ -104,9 +104,16 @@ existing file guard. An accepted file write while locked still reports “Saved,
 version not kept”; facets remain dirty until the host durably accepts the
 submitted values, including a facet-only change.
 
-Historical export reviews the exact selected version and format before the user
-confirms a fresh destination. Native source, TriG and N-Quads use new files;
-context uses a new directory. A retired review or custody refuses the export.
+D30: “Save publishes the owned facet edit through the document owner,
+independently of automatic history. If custody is locked, save the file and
+leave those facets dirty.” Reopening loads the owner's accepted facets without
+an undo entry. A Save carries the previous and submitted facets so the owner
+can refuse a stale facet publication without marking the edit clean.
+
+D31: “Offer both a portable, explicitly reduced selection and a reviewed exact
+export. Show omissions or private identifiers before writing either.” Native
+source, TriG and N-Quads use new files; exact context and portable selection
+use new directories. A retired review or custody refuses the export.
 
 ### O1. A1/A2 headed IME and large-document acceptance
 

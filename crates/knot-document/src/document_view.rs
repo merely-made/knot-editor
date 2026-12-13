@@ -69,7 +69,18 @@ impl KnotDocumentSurfaceState {
     }
     pub fn with_checkpoint_hooks(mut self, hooks: Arc<dyn DocumentCheckpointHooks>) -> Self {
         self.checkpoints = Some(hooks);
+        self.load_saved_facets();
         self
+    }
+
+    fn load_saved_facets(&mut self) {
+        let Some((hooks, path)) = self.checkpoints.as_ref().zip(self.session.source_path()) else {
+            return;
+        };
+        let facets = hooks.initial_draft_facets(path);
+        if let Err(error) = facets.and_then(|facets| self.session.initialize_saved_facets(facets)) {
+            self.checkpoint_status = Some(error);
+        }
     }
     pub fn session(&self) -> &KnotDocumentSession {
         &self.session
@@ -87,12 +98,12 @@ impl KnotDocumentSurfaceState {
         &mut self,
         intent: KnotDocumentIntentV1,
     ) -> Result<KnotDocumentSnapshotV1, KnotDocumentIntentErrorV1> {
-        self.pending_facets
-            .retain(|receipt| receipt.belongs_to(&self.session));
+        self.poll_saved_draft_facets();
         if matches!(intent, KnotDocumentIntentV1::Reload) && self.session.recovery_observation().3 {
             let _ = self.keep_version("pre-destructive");
         }
         let edit = matches!(intent, KnotDocumentIntentV1::Edit(_));
+        let reload = matches!(intent, KnotDocumentIntentV1::Reload);
         let navigation = matches!(
             intent,
             KnotDocumentIntentV1::Reload | KnotDocumentIntentV1::SaveAs(_)
@@ -135,6 +146,10 @@ impl KnotDocumentSurfaceState {
         if navigation && result.is_ok() && before != self.session.source_version {
             self.history = Default::default();
             self.pending_facets.clear();
+            if reload {
+                self.load_saved_facets();
+                return Ok(self.session.snapshot());
+            }
         }
         if edit && before != self.session.source_version {
             self.note_accepted_edit();

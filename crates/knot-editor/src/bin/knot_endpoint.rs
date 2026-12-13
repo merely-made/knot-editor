@@ -511,9 +511,9 @@ fn communal_fixture_endpoint(
     let source = "\
 # Received calculation
 
-{eval="true"}
+{eval=\"true\"}
 ```lua
-40 + 2
+return 40 + 2
 ```
 ";
     pollster::block_on(store.author_communal(

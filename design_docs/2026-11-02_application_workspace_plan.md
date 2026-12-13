@@ -29,7 +29,27 @@ Links: area documentation · summary live docs cite main hashes; archived docs k
 
 ## Open work
 
-Each item keeps the done-condition the archived plan gave it. The constraints that bind all of them are the archived plan's: no new `.knot` format, RDF database, generic query language or replication protocol; one durable owner per fact; a reading proposes and the writer's explicit command is the only path into the vault.
+Each item keeps the done-condition the archived plan gave it. The constraints that bind all of them are the archived plan's: native files instead of `.knot`, no new RDF database, generic query language or replication protocol; one durable owner per fact; a reading proposes and the writer's explicit command is the only path into the vault.
+
+### Native authoring and checkpoints (2026-12-12, open)
+
+Apply D1–D4 in `repos/mere/design_docs/mere_docs/implementation_strategy/2026-12-12_document_checkpoints_plan.md`.
+Retire `DocumentFormat::Knot`, its reader, writer, MIME and filename choices.
+Explicitly refuse old files without modifying them or offering a migration.
+Keep Knot's application identity, vault, clip commands and native formats.
+For Djot and Markdown preserve authored bytes, including unrecognized syntax,
+through ordinary edits. A rendered block tree is not a lossless source.
+
+Supply P1 from the document owner. Save checkpoints the accepted revision by
+default; show the domain's automatic settings and a separate Checkpoint command.
+Retain both a dirty buffer and its loaded or last saved base even before the
+first checkpoint. A never-saved document has no base. Pre-macro capture does
+not save. Keep Changes scoped to saved revisions; label draft history separately.
+
+**Done when:** in both formats reopen a dirty checkpoint after restart and an
+external edit. Compare draft, base and disk, detect conflict on restore and
+keep all three intact on refusal. Exercise a late Save result with newer edits,
+a failed checkpoint after a successful write, and a context-only change.
 
 ### O1. A1/A2 headed IME and large-document acceptance
 

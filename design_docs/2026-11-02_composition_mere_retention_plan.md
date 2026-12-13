@@ -56,6 +56,22 @@ Links: area sync · area settings · draws on graphshell:long-runs D70, graphshe
 
 ## Open work
 
+### Document identity and retained evidence (2026-12-12, open)
+
+Apply `repos/mere/design_docs/mere_docs/implementation_strategy/2026-12-12_document_checkpoints_plan.md` P2–P4.
+The current `KnotSyncEvent` variants distinguish a vault write (`Put`), a
+native file observation (`CaptureFileRevision`) and a selected collection
+item (`RetainCompositionV1`). Keep those meanings and the existing custody
+checks. Share immutable content references, not a single mutation meaning.
+A C8 checkpoint names a verified root. Inline `Put(VaultDocument)` is not
+the reference-only C8 operation and must not be copied as its wire shape.
+
+Bind citation selectors, source revision and exact evidence to typed retained
+members rather than requiring private markup in a quote. Keep visible links
+in native source. Verify offline targeting, ambiguous matches and withdrawal;
+a selected excerpt must not disclose its backing draft. Two observations
+of identical bytes may share storage without merging identities or provenance.
+
 ### O1. Personal-custody native acceptance
 
 The archived plan's native matrices use marked synthetic authority and are "not personal-wallet, human assistive-technology, cross-platform native, signing/release, inferred ambient neighborhood or G4b live-execution qualification" (archived lines 667-670); its responsive UI qualification is "not successful native personal-wallet retention, fresh-process collection restoration, release signing, or other-platform acceptance" (lines 991-996).

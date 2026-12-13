@@ -29,6 +29,20 @@ Links: area documentation · draws on DOC_POLICY addendum · summary this reposi
 
 ## Open work
 
+### Export boundaries (2026-12-12, open)
+
+Apply `repos/mere/design_docs/mere_docs/implementation_strategy/2026-12-12_document_checkpoints_plan.md` P4–P5.
+Export file writes the chosen native source as-is. Export with context derives
+a separately disclosed codicil. Publishing remains an explicit action with its
+own destination and trust checks. The [Mark read adapter](2026-08-08_knot_mark_read_adapter.md)
+still takes an owner-selected snapshot projected to CommonMark. Convert Djot
+where required and report unsupported content rather than relabeling bytes.
+
+**Done when:** serve the selected revision while live text changes. Verify
+that the private baseline, evidence, paths and unrelated relationships remain
+absent unless selected and allowed, and that none of these routes emits
+`.knot` or silently publishes a checkpoint.
+
 ### O1. Phase B: the stable contract
 
 Phase B is not entered (archived plan lines 561-566). It starts when Phase A's grammar has stopped changing under real use and a second party intends to implement it (lines 229-231). There is no `knot-protocol` crate (`crates/` holds knot-capture, knot-composition, knot-document, knot-editor, knot-file-catalog, knot-readings and knot-site), and the bounded versioned codec in `crates/knot-editor/src/publish_wire.rs` is still an implementation detail, not a published grammar (archived plan lines 429-430).

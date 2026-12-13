@@ -33,7 +33,7 @@ Each item keeps the done-condition the archived plan gave it. The constraints th
 
 ### Native authoring and checkpoints (2026-12-13, open)
 
-Apply D1–D22 in `repos/mere/design_docs/mere_docs/implementation_strategy/2026-12-12_document_checkpoints_plan.md`.
+Apply D1–D28 in `repos/mere/design_docs/mere_docs/implementation_strategy/2026-12-12_document_checkpoints_plan.md`.
 Retire `DocumentFormat::Knot`, its reader, writer, MIME and filename choices.
 Explicitly refuse old files without modifying them or offering a migration.
 Keep Knot's application identity, vault, clip commands and native formats.
@@ -93,6 +93,20 @@ A kept version must reopen without the path. Restore its working source and
 owned facets together after checking the live draft, disk and facet revisions.
 Review passage and relationship changes separately. Exercise the same restore
 against A4's two-writer conflict below; an independent assertion survives.
+
+D28 refines D8: “restore should be an undoable edit to the working draft and
+its facets. Save to disk separately.” The retained and embedded editors use the
+same journal. Compare may issue a guard for Restore to draft; a changed draft,
+navigated tile or retired custody invalidates the review. Restore does not
+update the guarded file baseline or apply relationship differences. Pending
+composition blocks restore. The separate Save accepts native bytes under the
+existing file guard. An accepted file write while locked still reports “Saved,
+version not kept”; facets remain dirty until the host durably accepts the
+submitted values, including a facet-only change.
+
+Historical export reviews the exact selected version and format before the user
+confirms a fresh destination. Native source, TriG and N-Quads use new files;
+context uses a new directory. A retired review or custody refuses the export.
 
 ### O1. A1/A2 headed IME and large-document acceptance
 

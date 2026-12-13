@@ -17,6 +17,10 @@ pub(crate) struct SourceVersion {
     revision: u64,
 }
 impl SourceVersion {
+    pub(crate) fn instance(self) -> u64 {
+        self.instance
+    }
+
     pub(crate) fn new() -> Self {
         Self {
             instance: NEXT_INSTANCE

@@ -72,6 +72,9 @@ pub struct KnotDocumentCheckpointSourceV1 {
     pub format: DocumentFormat,
     pub working: Vec<u8>,
     pub baseline: KnotDocumentCheckpointBaselineV1,
+    /// `None` inherits the current profile; bytes are an opaque override.
+    pub draft_facets: Option<Vec<u8>>,
+    pub draft_facets_dirty: bool,
     pub effects: crate::KnotCheckpointEffectsV1,
 }
 
@@ -323,8 +326,44 @@ impl KnotDocumentSession {
             format: self.editor.format(),
             working,
             baseline,
+            draft_facets: self.draft_facets(),
+            draft_facets_dirty: self.draft_facets_dirty(),
             effects: Default::default(),
         }
+    }
+
+    pub fn draft_facets(&self) -> Option<Vec<u8>> {
+        self.editor.draft_facets()
+    }
+
+    pub fn restore_draft(&mut self, source: String, facets: Option<Vec<u8>>) -> Result<(), String> {
+        self.check_restore_draft()?;
+        let changed = self.editor.source() != source
+            || self.input().draft_facets().map(AsRef::as_ref) != facets.as_deref();
+        self.editor.restore_draft(source, facets)?;
+        if changed {
+            self.source_version.advance();
+        }
+        self.refusal = None;
+        Ok(())
+    }
+
+    pub(crate) fn check_restore_draft(&self) -> Result<(), String> {
+        if self.write_posture == KnotDocumentWritePostureV1::ReadOnly {
+            return Err("This document is read-only".into());
+        }
+        if self.input().composition().is_some() {
+            return Err("Finish the current text composition first".into());
+        }
+        Ok(())
+    }
+
+    pub(crate) fn draft_facets_dirty(&self) -> bool {
+        self.editor.draft_facets_dirty()
+    }
+
+    pub(crate) fn accept_saved_facets(&mut self, facets: Option<Vec<u8>>) {
+        self.editor.accept_saved_facets(facets);
     }
 
     pub fn follow_observed_move(&mut self, path: &Path) -> Result<(), String> {
@@ -551,7 +590,10 @@ impl KnotDocumentSession {
                         KnotDocumentRefusalV1::ReadOnly,
                     ));
                 }
-                if self.editor.apply(command).source_changed {
+                let facets = self.input().draft_facets().cloned();
+                if self.editor.apply(command).source_changed
+                    || facets.as_ref() != self.input().draft_facets()
+                {
                     self.source_version.advance();
                 }
                 self.refusal = None;

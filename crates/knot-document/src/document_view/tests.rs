@@ -4,7 +4,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // SPDX-License-Identifier: MPL-2.0
 
-use std::{cell::RefCell, rc::Rc};
+use std::{cell::RefCell, path::Path, rc::Rc};
 
 #[cfg(feature = "highlight")]
 use cambium::{Key, KeyEvent, Modifiers};
@@ -12,6 +12,7 @@ use genet_scripted_dom::ScriptedDom;
 use layout_dom_api::LayoutDom;
 
 use super::*;
+use crate::KnotDocumentCheckpointSourceV1;
 
 #[test]
 fn guarded_save_stages_the_exact_source_before_the_native_write() {

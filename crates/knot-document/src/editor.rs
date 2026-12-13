@@ -156,6 +156,18 @@ impl KnotEditor {
     pub fn is_dirty(&self) -> bool {
         self.editor.is_dirty()
     }
+    pub fn draft_facets(&self) -> Option<Vec<u8>> {
+        self.editor.draft_facets()
+    }
+    pub fn restore_draft(&mut self, source: String, facets: Option<Vec<u8>>) -> Result<(), String> {
+        self.editor.restore_draft(source, facets)
+    }
+    pub(crate) fn draft_facets_dirty(&self) -> bool {
+        self.editor.draft_facets_dirty()
+    }
+    pub(crate) fn accept_saved_facets(&mut self, facets: Option<Vec<u8>>) {
+        self.editor.accept_saved_facets(facets);
+    }
     pub fn path(&self) -> Option<&Path> {
         self.path.as_deref()
     }
@@ -218,9 +230,6 @@ impl KnotEditor {
         let path = self.path.as_deref().ok_or_else(|| {
             KnotEditorSaveError::Failed("scratch Knot editor has no save path".to_owned())
         })?;
-        if !self.editor.is_dirty() {
-            return Ok(SaveOutcome::Unchanged);
-        }
         let baseline = self.baseline.as_ref().ok_or_else(|| {
             KnotEditorSaveError::Failed("file document has no disk baseline".to_owned())
         })?;
@@ -246,6 +255,9 @@ impl KnotEditor {
             .map_err(KnotEditorSaveError::Failed)?;
         if !matches_baseline {
             return Err(KnotEditorSaveError::ExternalChange);
+        }
+        if self.editor.source() == self.editor.saved_source() {
+            return Ok(SaveOutcome::Unchanged);
         }
         let source = self.editor.source().to_owned();
         let outcome = write_if_distinct(path, &baseline.bytes, source.as_bytes())

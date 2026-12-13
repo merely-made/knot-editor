@@ -43,8 +43,14 @@ copying the file to another editor does not carry that authorization.
 
 In a host with version retention, **Keep version** captures the current working
 text without saving it to the file. **Version history** opens kept text and its
-context read-only. **Export file** writes the exact kept source to a new path
-without binding it to that history.
+context read-only. Choose **Compare with live** to review the changes. If the
+host offers **Restore to draft**, it changes the working text and its owned
+facets in one undoable edit. It leaves the file and relationship changes alone.
+Use **Save** separately to write the file. If version storage is locked, the
+file can still save, but restored facets stay unsaved. To export, choose a review
+action for native source, TriG, N-Quads, or context. Check what it will include,
+enter a new path, then choose **Export reviewed version**. Exporting does not
+bind the new file or directory to the document's history.
 
 Hosted Knot can supply an already-produced Resolve or Run result and its exact
 inputs to the host's evidence profile. The record is tied to the authored

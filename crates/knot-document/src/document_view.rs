@@ -5,8 +5,8 @@
 // SPDX-License-Identifier: MPL-2.0
 
 use crate::{
-    DocumentFormat, KnotDocumentCheckpointSourceV1, KnotDocumentIntentErrorV1,
-    KnotDocumentIntentV1, KnotDocumentSaveFailureV1, KnotDocumentSession, KnotDocumentSnapshotV1,
+    DocumentCheckpointHooks, DocumentFormat, KnotDocumentIntentErrorV1, KnotDocumentIntentV1,
+    KnotDocumentSaveFailureV1, KnotDocumentSession, KnotDocumentSnapshotV1,
     KnotDocumentSourceKindV1, KnotDocumentWritePostureV1,
 };
 use cambium::{
@@ -18,8 +18,7 @@ use cambium::{Highlight, highlighted_textarea};
 use mere_surface_api::{
     ProviderId, SourceKindId, SurfaceAvailability, SurfaceDescriptor, SurfaceId, SurfaceSourceShape,
 };
-use std::path::Path;
-use std::sync::Arc;
+use std::{path::PathBuf, sync::Arc};
 
 pub const KNOT_DOCUMENT_CSS: &str = r#"
 .knot-document { display: flex; flex-direction: column; gap: 8px; }
@@ -34,72 +33,29 @@ pub const KNOT_DOCUMENT_CSS: &str = r#"
 .knot-document .syntax-comment { color: var(--tabard-syntax-comment, currentColor); font-style: italic; }
 "#;
 
-/// The host admits capture and owns retention; this surface owns source bytes.
-pub trait DocumentCheckpointHooks: Send + Sync {
-    fn accepted_edit(&self, _path: &Path) -> Result<(), String> {
-        Ok(())
-    }
-    fn prepare_save(
-        &self,
-        path: &Path,
-        source: KnotDocumentCheckpointSourceV1,
-    ) -> Result<String, String>;
-    fn finish_save(&self, ticket: &str, written: bool) -> Result<String, String>;
-    fn keep(
-        &self,
-        path: &Path,
-        source: KnotDocumentCheckpointSourceV1,
-        reason: &str,
-    ) -> Result<String, String>;
-    fn version_status(&self, _path: &Path) -> Option<String> {
-        None
-    }
-    fn versions(&self, _path: &Path) -> Result<Vec<(String, String)>, String> {
-        Err("The host does not expose kept versions".into())
-    }
-    fn open_version(&self, _id: &str) -> Result<(Vec<u8>, String), String> {
-        Err("The host does not expose kept versions".into())
-    }
-    fn compare_version(
-        &self,
-        _id: &str,
-        _path: &Path,
-        _source: KnotDocumentCheckpointSourceV1,
-    ) -> Result<String, String> {
-        Err("The host does not compare kept versions".into())
-    }
-    fn can_release_versions(&self) -> bool {
-        false
-    }
-    fn release_version(&self, _id: &str) -> Result<(), String> {
-        Err("The host does not release kept versions".into())
-    }
-    fn periodic_due(&self, _path: &Path) -> bool {
-        false
-    }
-    fn history_available(&self) -> bool {
-        true
-    }
-    fn history_generation(&self) -> u64 {
-        0
-    }
-    fn saved_copy(
-        &self,
-        _original: &Path,
-        _destination: &Path,
-        _source: KnotDocumentCheckpointSourceV1,
-    ) -> Result<String, String> {
-        Err("The host does not record Save As lineage".into())
-    }
-}
-
 pub struct KnotDocumentSurfaceState {
     session: KnotDocumentSession,
     pub(crate) checkpoints: Option<Arc<dyn DocumentCheckpointHooks>>,
     pub(crate) checkpoint_status: Option<String>,
     pub(crate) history: crate::document_checkpoint_history::CheckpointHistory,
     pub(crate) copy_path: Option<TextInput>,
+    pending_facets: Vec<PendingFacetSave>,
 }
+
+struct PendingFacetSave {
+    ticket: String,
+    facets: Option<Vec<u8>>,
+    instance: u64,
+    path: PathBuf,
+}
+
+impl PendingFacetSave {
+    fn belongs_to(&self, session: &KnotDocumentSession) -> bool {
+        self.instance == session.source_version.instance()
+            && Some(self.path.as_path()) == session.source_path()
+    }
+}
+
 impl KnotDocumentSurfaceState {
     pub fn new(session: KnotDocumentSession) -> Self {
         Self {
@@ -108,6 +64,7 @@ impl KnotDocumentSurfaceState {
             checkpoint_status: None,
             history: Default::default(),
             copy_path: None,
+            pending_facets: Vec::new(),
         }
     }
     pub fn with_checkpoint_hooks(mut self, hooks: Arc<dyn DocumentCheckpointHooks>) -> Self {
@@ -130,18 +87,27 @@ impl KnotDocumentSurfaceState {
         &mut self,
         intent: KnotDocumentIntentV1,
     ) -> Result<KnotDocumentSnapshotV1, KnotDocumentIntentErrorV1> {
+        self.pending_facets
+            .retain(|receipt| receipt.belongs_to(&self.session));
         if matches!(intent, KnotDocumentIntentV1::Reload) && self.session.recovery_observation().3 {
             let _ = self.keep_version("pre-destructive");
         }
         let edit = matches!(intent, KnotDocumentIntentV1::Edit(_));
+        let navigation = matches!(
+            intent,
+            KnotDocumentIntentV1::Reload | KnotDocumentIntentV1::SaveAs(_)
+        );
         let before = self.session.source_version;
         let mut ticket = None;
         if matches!(intent, KnotDocumentIntentV1::Save)
             && self.session.snapshot().write_posture == KnotDocumentWritePostureV1::FileTarget
             && let (Some(path), Some(hooks)) = (self.session.source_path(), &self.checkpoints)
         {
-            match hooks.prepare_save(path, self.session.checkpoint_source()) {
-                Ok(request) => ticket = Some(request),
+            let submitted = self.session.checkpoint_source();
+            let facets = (self.session.draft_facets_dirty() || !self.pending_facets.is_empty())
+                .then(|| (path.to_owned(), submitted.draft_facets.clone()));
+            match hooks.prepare_save(path, submitted) {
+                Ok(request) => ticket = Some((request, facets)),
                 Err(message) => {
                     self.checkpoint_status = Some(message.clone());
                     return Err(KnotDocumentIntentErrorV1::SaveFailed(
@@ -151,17 +117,57 @@ impl KnotDocumentSurfaceState {
             }
         }
         let result = self.session.apply(intent);
-        if let (Some(ticket), Some(hooks)) = (ticket, &self.checkpoints) {
-            self.checkpoint_status = Some(
-                hooks
-                    .finish_save(&ticket, result.is_ok())
-                    .unwrap_or_else(|error| error),
-            );
+        if let (Some((ticket, facets)), Some(hooks)) = (ticket, &self.checkpoints) {
+            let finished = hooks.finish_save(&ticket, result.is_ok());
+            if result.is_ok()
+                && finished.is_ok()
+                && let Some((path, facets)) = facets
+            {
+                self.pending_facets.push(PendingFacetSave {
+                    ticket,
+                    facets,
+                    instance: before.instance(),
+                    path,
+                });
+            }
+            self.checkpoint_status = Some(finished.unwrap_or_else(|error| error));
+        }
+        if navigation && result.is_ok() && before != self.session.source_version {
+            self.history = Default::default();
+            self.pending_facets.clear();
         }
         if edit && before != self.session.source_version {
             self.note_accepted_edit();
         }
+        if self.poll_saved_draft_facets() {
+            return result.map(|_| self.session.snapshot());
+        }
         result
+    }
+
+    fn poll_saved_draft_facets(&mut self) -> bool {
+        let Some(hooks) = &self.checkpoints else {
+            return false;
+        };
+        let mut newest = None;
+        for receipt in std::mem::take(&mut self.pending_facets) {
+            if !receipt.belongs_to(&self.session) {
+                continue;
+            }
+            match hooks.saved_draft_facets(&receipt.ticket) {
+                Some(true) => {
+                    self.pending_facets.clear();
+                    newest = Some(receipt.facets);
+                },
+                Some(false) => (),
+                None => self.pending_facets.push(receipt),
+            }
+        }
+        if let Some(facets) = newest {
+            self.session.accept_saved_facets(facets);
+            return true;
+        }
+        false
     }
 
     pub fn keep_version(&mut self, reason: &str) -> Result<String, String> {
@@ -190,6 +196,12 @@ impl KnotDocumentSurfaceState {
     pub fn checkpoint_poll_due(&self) -> bool {
         (self.history.is_open() && !self.history_current())
             || self.periodic_due()
+            || self.checkpoints.as_ref().is_some_and(|hooks| {
+                self.pending_facets.iter().any(|receipt| {
+                    !receipt.belongs_to(&self.session)
+                        || hooks.saved_draft_facets(&receipt.ticket).is_some()
+                })
+            })
             || self.checkpoint_status_label() != self.checkpoint_status
     }
 
@@ -198,6 +210,7 @@ impl KnotDocumentSurfaceState {
             self.history = Default::default();
             self.checkpoint_status = Some("Version history is unavailable".into());
         }
+        self.poll_saved_draft_facets();
         if self.periodic_due() {
             let _ = self.keep_version("periodic");
         }
@@ -212,13 +225,15 @@ impl KnotDocumentSurfaceState {
 
     pub(crate) fn history_current(&self) -> bool {
         self.history_available()
+            && self.history.source_path.as_deref() == self.session.source_path()
+            && self.history.document_instance == Some(self.session.source_version.instance())
             && self
                 .checkpoints
                 .as_ref()
                 .is_some_and(|hooks| self.history.generation == Some(hooks.history_generation()))
     }
 
-    fn note_accepted_edit(&mut self) {
+    pub(crate) fn note_accepted_edit(&mut self) {
         if let (Some(path), Some(hooks)) = (self.session.source_path(), &self.checkpoints)
             && let Err(error) = hooks.accepted_edit(path)
         {
@@ -355,7 +370,7 @@ pub fn knot_document_view_with_status(
             el("div", {
                 // Lens access also happens on pure build/rebuild. Keep a
                 // transient before-message witness, not another editor.
-                let before = std::rc::Rc::new(std::cell::RefCell::new(None::<String>));
+                let before = std::rc::Rc::new(std::cell::RefCell::new(None));
                 let capture = before.clone();
                 map_message_result(
                     lens(
@@ -363,16 +378,17 @@ pub fn knot_document_view_with_status(
                             editable_document_textarea(input, highlight_note, &markdown)
                         },
                         move |state: &mut KnotDocumentSurfaceState| {
-                            *capture.borrow_mut() = Some(state.session.input().text().to_owned());
+                            let input = state.session.input();
+                            *capture.borrow_mut() =
+                                Some((input.text().to_owned(), input.draft_facets().cloned()));
                             state.input_mut_for_editable_view()
                         },
                     ),
                     move |state: &mut KnotDocumentSurfaceState, result| {
-                        if before
-                            .borrow_mut()
-                            .take()
-                            .is_some_and(|text| text != state.session.input().text())
-                        {
+                        if before.borrow_mut().take().is_some_and(|(text, facets)| {
+                            let live = state.session.input();
+                            text != live.text() || facets.as_ref() != live.draft_facets()
+                        }) {
                             state.session.source_version.advance();
                             state.note_accepted_edit();
                         }

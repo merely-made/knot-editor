@@ -32,6 +32,7 @@ pub struct KnotEditor {
     #[cfg_attr(not(feature = "engine"), allow(dead_code))]
     address: String,
     original: String,
+    original_facets: Option<Vec<u8>>,
     input: TextInput,
     readout: KnotReadout,
 }
@@ -46,6 +47,7 @@ impl KnotEditor {
         Self {
             address: address.into(),
             original: source.clone(),
+            original_facets: None,
             input: TextInput::new(source),
             readout: KnotReadout::new(),
         }
@@ -109,7 +111,23 @@ impl KnotEditor {
     }
 
     pub fn is_dirty(&self) -> bool {
-        self.input.text() != self.original
+        self.input.text() != self.original || self.draft_facets_dirty()
+    }
+
+    pub fn draft_facets_dirty(&self) -> bool {
+        self.input.draft_facets().map(AsRef::as_ref) != self.original_facets.as_deref()
+    }
+
+    /// `None` inherits the current profile. `Some` is an opaque host-owned
+    /// override, including an explicit removal encoded by the host.
+    pub fn draft_facets(&self) -> Option<Vec<u8>> {
+        self.input.draft_facets().map(|facets| facets.to_vec())
+    }
+
+    /// Apply accepted retained source and facets as one edit, without saving.
+    pub fn restore_draft(&mut self, source: String, facets: Option<Vec<u8>>) -> Result<(), String> {
+        self.input.replace_draft(source, facets.map(Into::into))?;
+        Ok(())
     }
 
     /// Record the exact source an external authority accepted.
@@ -117,6 +135,17 @@ impl KnotEditor {
     /// The local buffer may already contain later edits; those remain dirty.
     pub fn accept_saved_source(&mut self, source: &str) {
         self.original = source.to_string();
+    }
+
+    /// Accept the exact draft submitted for Save, not the current buffer.
+    pub fn accept_saved_draft(&mut self, source: &str, facets: Option<Vec<u8>>) {
+        self.accept_saved_source(source);
+        self.accept_saved_facets(facets);
+    }
+
+    /// Accept only the submitted facets after the host commits them.
+    pub fn accept_saved_facets(&mut self, facets: Option<Vec<u8>>) {
+        self.original_facets = facets;
     }
 }
 
@@ -153,6 +182,28 @@ mod tests {
 
         assert!(editor.is_dirty());
         assert_eq!(editor.source(), "one two three");
+    }
+
+    #[test]
+    fn facet_only_restore_is_dirty_and_undoable_across_a_later_save() {
+        let mut editor = KnotEditor::scratch("memory:note", "same");
+        editor.restore_draft("same".into(), Some(vec![])).unwrap();
+        assert!(editor.is_dirty());
+        assert_eq!(editor.draft_facets(), Some(vec![]));
+
+        let submitted = editor.draft_facets();
+        editor.restore_draft("same".into(), Some(vec![1])).unwrap();
+        editor.accept_saved_draft("same", submitted);
+        assert!(editor.is_dirty(), "newer facets were not submitted");
+        let undo = editor.apply(TextCommand::Undo);
+        assert!(undo.state_changed);
+        assert!(!undo.source_changed);
+        assert!(!editor.is_dirty());
+        editor.apply(TextCommand::Undo);
+        assert_eq!(editor.draft_facets(), None);
+        assert!(editor.is_dirty());
+        editor.apply(TextCommand::Redo);
+        assert!(!editor.is_dirty());
     }
 
     #[test]

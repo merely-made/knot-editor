@@ -5407,7 +5407,7 @@ pub fn desktop_view(state: &DesktopState) -> DesktopView {
                         (
                             scope_context_view(state),
                             crate::scroll_site::site_popover(state),
-                            button("Commands", |state: &mut DesktopState, _| {
+                            cambium::icon_button("⌘", "Commands", |state: &mut DesktopState, _| {
                                 state.activate_command(commands::PALETTE)
                             })
                             .attr("id", "knot-command-palette-trigger"),
@@ -5429,7 +5429,7 @@ pub fn desktop_view(state: &DesktopState) -> DesktopView {
                     ),
                     document_preview_button,
                     document_folding_button,
-                    button("Appearance", |state: &mut DesktopState, _| {
+                    cambium::icon_button("◐", "Appearance", |state: &mut DesktopState, _| {
                         state.activate_command(commands::APPEARANCE);
                     })
                     .attr("aria-expanded", state.appearance_open.to_string())
@@ -5505,7 +5505,14 @@ pub fn desktop_view(state: &DesktopState) -> DesktopView {
 /// A toolbar control projected from the catalog's current availability.
 fn command_button(state: &DesktopState, id: &'static str, label: &'static str) -> DesktopView {
     let reason = commands::disabled_reason(state, id);
-    let mut control = button(label, move |state: &mut DesktopState, _| {
+    let mark = match id {
+        commands::NEW => "+",
+        commands::SAVE => "▣",
+        commands::RELOAD => "↻",
+        commands::COMPARE => "⇄",
+        _ => "⋯",
+    };
+    let mut control = cambium::icon_button(mark, label, move |state: &mut DesktopState, _| {
         state.activate_command(id)
     })
     .attr("data-command-id", id)
@@ -5598,7 +5605,17 @@ fn reading_toggle(
 ) -> DesktopView {
     let following = state.docs.following_reading(kind);
     let reason = commands::disabled_reason(state, command);
-    let mut toggle = button(
+    let mark = match command {
+        commands::CHANGES => "±",
+        commands::PREVIEW => "◉",
+        commands::FOLDS => "↕",
+        commands::OUTLINE => "☷",
+        commands::READINGS => "▤",
+        commands::SUBMIT => "↑",
+        _ => "⋯",
+    };
+    let mut toggle = cambium::icon_button(
+        mark,
         if following.is_some() { hide } else { show },
         move |state: &mut DesktopState, _| state.activate_command(command),
     )
@@ -5618,7 +5635,8 @@ fn reading_toggle(
 /// it is open.
 fn navigator_toggle(state: &DesktopState) -> DesktopView {
     let open = state.docs.navigator();
-    let toggle = button(
+    let toggle = cambium::icon_button(
+        "⌖",
         if open.is_some() {
             "Hide Navigator"
         } else {
@@ -5635,7 +5653,8 @@ fn navigator_toggle(state: &DesktopState) -> DesktopView {
 
 fn graph_toggle(state: &DesktopState) -> DesktopView {
     let open = state.docs.graph();
-    let toggle = button(
+    let toggle = cambium::icon_button(
+        "◇",
         if open.is_some() {
             "Hide Graph"
         } else {
@@ -5697,8 +5716,9 @@ fn path_popover(state: &DesktopState, command: PathCommand, hidden_trigger: bool
             .with_trigger_attr("aria-disabled", "true")
             .with_trigger_attr("aria-description", reason);
     }
-    popover(
+    cambium::popover_with_icon(
         model,
+        Some(match command { PathCommand::Open => "↗", PathCommand::SaveAs => "⇩" }),
         move |state: &mut DesktopState, event| state.path_popover_event(command, event),
         || {
             let body = el(
@@ -5800,7 +5820,15 @@ fn command_menu_bar_view(state: &DesktopState) -> DesktopView {
     let compact = state.command_menu_compact;
     Box::new(map_action(
         lens(
-            move |menu: &mut CommandMenuBarState| cambium::command_menu_bar(menu, &groups, compact),
+            move |menu: &mut CommandMenuBarState| cambium::command_menu_bar_with_icons(menu, &groups, compact, |id| Some(match id {
+                "group.file" => "▱",
+                "group.edit" => "✎",
+                "group.view" => "◉",
+                "group.document" => "▤",
+                "group.site" => "◎",
+                "group.packs" => "⊞",
+                _ => "⋯",
+            })),
             |state: &mut DesktopState| &mut state.command_menu_bar,
         ),
         move |state: &mut DesktopState, event: CommandEvent| {
@@ -5823,7 +5851,7 @@ fn client_titlebar(state: &DesktopState) -> DesktopView {
             "div",
             (
                 command_menu_bar_view(state),
-                command_button(state, commands::SAVE, "Save"),
+                (state.viewport.0 >= 480.).then(|| command_button(state, commands::SAVE, "Save")),
                 if !show_outline_action {
                     Box::new(el("div", ())) as DesktopView
                 } else {
@@ -7607,7 +7635,13 @@ pub const DESKTOP_CSS: &str = concat!(
     ".knot-workspace [role=\"textbox\"][data-cambium-text-value] { min-height:1.2em; }",
     ".knot-workspace [role=\"textbox\"][data-cambium-text-value]:not([aria-multiline=\"true\"]) { padding:4px 6px; border:1px solid; border-radius:4px; box-sizing:border-box; background:transparent; color:inherit; }",
     ".knot-workspace { display:flex; flex-direction:column; gap:12px; padding:20px 20px 0; height:100vh; box-sizing:border-box; }",
-    ".knot-workspace-toolbar { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }",
+    ".knot-workspace-toolbar { display:flex; align-items:center; gap:2px; flex-wrap:nowrap; min-width:0; }",
+    ".knot-workspace-toolbar .knot-context-entry { flex:1 1 auto; min-width:0; display:flex; align-items:center; gap:2px; }",
+    ".knot-workspace-toolbar .knot-context-navigation { flex:1 1 320px; min-width:94px; }",
+    ".knot-workspace-toolbar .popover-anchor, .knot-workspace-toolbar .command-menu-bar { flex:none; }",
+    ".knot-workspace .command-menu-bar-item { box-sizing:border-box; width:30px; height:30px; text-align:center; padding:5px 0; }",
+    ".knot-workspace .command-menu-bar-menu { text-align:left; }",
+    "@media (max-width:700px) { .knot-workspace .command-menu-bar-menu { position:fixed; left:8px; right:8px; top:56px; max-height:75vh; overflow:auto; } .knot-workspace .command-menu-bar-submenu { top:64px; } }",
     ".knot-context-navigation { display:flex; align-items:center; gap:6px; flex:0 0 320px; width:320px; min-width:0; max-width:320px; padding:0 2px; }",
     ".knot-context-navigation .cambium-scope-trail { flex:1 1 auto; min-width:0; max-width:100%; overflow:hidden; }",
     ".knot-context-navigation .cambium-scope-trail > button { flex:0 1 auto; min-width:0; max-width:92px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }",
@@ -7619,7 +7653,7 @@ pub const DESKTOP_CSS: &str = concat!(
     ".knot-client-titlebar button { --app-region:no-drag; flex:none; }",
     ".knot-client-titlebar [data-window-action] { width:30px; min-width:30px; padding:4px; box-sizing:border-box; }",
     ".knot-client-titlebar .command-menu-bar { --app-region:no-drag; flex:none; }",
-    ".knot-titlebar-actions { display:flex; align-items:center; gap:8px; min-width:0; max-width:100%; white-space:nowrap; }",
+    ".knot-titlebar-actions { display:flex; align-items:center; gap:2px; min-width:0; max-width:100%; white-space:nowrap; }",
     ".knot-client-titlebar > .title-bar-actions { flex:1 1 auto; min-width:0; }",
     ".knot-client-titlebar > .title-bar-captions { flex:0 0 auto; }",
     ".knot-client-titlebar .title-bar-captions { margin-right:12px; }",
@@ -7629,7 +7663,8 @@ pub const DESKTOP_CSS: &str = concat!(
     ".knot-client-titlebar .title-bar-title { min-width:96px; }",
     ".knot-title-context > .knot-context-navigation { --app-region:no-drag; flex:0 1 180px; width:180px; min-width:92px; max-width:180px; }",
     "@media (max-width:700px) { .knot-title-context > .knot-context-navigation { flex-basis:120px; width:120px; max-width:120px; } }",
-    ".knot-client-command-popovers { position:relative; height:0; width:0; overflow:visible; }",
+    "@media (max-width:760px) { .knot-client-titlebar .title-bar-ornament { display:none; } .knot-client-titlebar .title-bar-captions { margin-right:0; } .knot-client-titlebar .cambium-title-bar { gap:2px; } }",
+    "    .knot-client-command-popovers { position:relative; height:0; width:0; overflow:visible; }",
     ".knot-command-backdrop { position:fixed; left:0; top:0; right:0; bottom:0; z-index:199; background:#0004; }",
     ".knot-command-palette { position:fixed; top:58px; left:0; right:0; margin:0 auto; z-index:200; display:flex; flex-direction:column; gap:8px; width:560px; max-width:88vw; max-height:72vh; box-sizing:border-box; overflow:visible; padding:12px; border:1px solid; border-radius:8px; box-shadow:0 12px 30px #0004; }",
     ".knot-command-query { display:flex; flex-direction:column; gap:4px; }",
@@ -7755,10 +7790,11 @@ mod tests {
     #[test]
     fn compass_leads_both_window_frames_in_compact_and_wide_layouts() {
         for frame in [CommandChrome::ClientTitlebar, CommandChrome::PlainRow] {
-            for width in [640., 1280.] {
+            for width in [320., 420., 640., 1280.] {
                 let mut host = harness(KnotDocumentSession::scratch(SCRATCH_ADDRESS, "Body"));
                 host.update(|state| {
                     state.set_command_chrome(frame);
+                    state.viewport = (width, 640.);
                     state.command_menu_compact = width < 700.;
                 });
                 host.layout_at(width, 640.);
@@ -7770,8 +7806,12 @@ mod tests {
                 let (x, _, w, _) = rect("cambium-scope-controls");
                 assert!(x >= 0. && w >= 88., "{frame:?} {width}: {x} {w}");
                 if frame == CommandChrome::ClientTitlebar {
-                    let (mark, _, mw, _) = rect("knot-titlebar-mark");
-                    assert!(x >= mark + mw && x < mark + mw + 28., "{x} after {mark} + {mw}");
+                    if width > 760. {
+                        let (mark, _, mw, _) = rect("knot-titlebar-mark");
+                        assert!(x >= mark + mw && x < mark + mw + 28., "{x} after {mark} + {mw}");
+                    }
+                    let (mx, _, mw, _) = rect("command-menu-bar");
+                    assert!(mx + mw <= width, "{width}: {mx} + {mw}");
                     assert!(x + w <= rect("mere-title-button").0);
                 } else {
                     assert!(x < rect("knot-workspace-toolbar").0 + 24., "{x}");

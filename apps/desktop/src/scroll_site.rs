@@ -8,7 +8,7 @@ use crate::documents::{DocKey, ReadingKind, SiteKey, TileRole};
 use crate::workspace::{DesktopState, DesktopView, DocumentEntry};
 use cambium::{
     El, GenetCtx, GenetElement, KeyEvent, Keyed, Popover, PopoverEvent, PopoverPlacement,
-    PopoverState, TextFieldMode, TextInput, View, button, button_with, el, lens, on_key, popover,
+    PopoverState, TextFieldMode, TextInput, View, button, button_with, el, lens, on_key,
     span, text_field_typed, textarea_typed,
 };
 use cambium_genet_winit_host::{AppCtx, HostWake, ScrollAlign};
@@ -1840,8 +1840,8 @@ pub(crate) fn site_popover_with_hidden_trigger(
             .with_trigger_attr("aria-hidden", "true")
             .with_trigger_attr("tabindex", "-1");
     }
-    Box::new(popover(
-        model,
+    Box::new(cambium::popover_with_icon(
+        model, Some("◎"),
         |state: &mut DesktopState, event| state.site_popover_event(event),
         move || {
             let format_picker = [

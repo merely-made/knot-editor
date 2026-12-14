@@ -5389,8 +5389,8 @@ pub fn desktop_view(state: &DesktopState) -> DesktopView {
             el(
                 "nav",
                 (
-                    crate::scroll_site::site_popover(state),
                     scope_context_view(state),
+                    crate::scroll_site::site_popover(state),
                     command_menu_bar_view(state),
                 ),
             )
@@ -5405,8 +5405,8 @@ pub fn desktop_view(state: &DesktopState) -> DesktopView {
                     el(
                         "div",
                         (
-                            crate::scroll_site::site_popover(state),
                             scope_context_view(state),
+                            crate::scroll_site::site_popover(state),
                             button("Commands", |state: &mut DesktopState, _| {
                                 state.activate_command(commands::PALETTE)
                             })
@@ -5823,7 +5823,6 @@ fn client_titlebar(state: &DesktopState) -> DesktopView {
             "div",
             (
                 command_menu_bar_view(state),
-                scope_context_view(state),
                 command_button(state, commands::SAVE, "Save"),
                 if !show_outline_action {
                     Box::new(el("div", ())) as DesktopView
@@ -5866,7 +5865,12 @@ fn client_titlebar(state: &DesktopState) -> DesktopView {
     );
     product_titlebar(
         state,
-        Box::new(span(title).attr("class", "knot-client-titlebar-title").attr("aria-label", "Document title")),
+        Box::new(
+            el("div", (
+                scope_context_view(state),
+                span(title).attr("class", "knot-client-titlebar-title").attr("aria-label", "Document title"),
+            )).attr("class", "knot-title-context"),
+        ),
         actions,
         |state| {
             let tile = state.context_active_tile.or_else(|| {
@@ -7621,8 +7625,10 @@ pub const DESKTOP_CSS: &str = concat!(
     ".knot-client-titlebar .title-bar-captions { margin-right:12px; }",
     ".knot-titlebar-actions > .command-menu-bar { flex:0 0 auto; }",
     ".knot-client-titlebar .command-menu-bar { display:flex; flex-direction:row; align-items:center; flex:0 0 auto; }",
-    ".knot-titlebar-actions > .knot-context-navigation { flex:0 1 180px; width:180px; min-width:0; max-width:180px; }",
-    "@media (max-width:700px) { .knot-titlebar-actions > .knot-context-navigation { flex:0 1 120px; width:120px; max-width:120px; } }",
+    ".knot-title-context { display:flex; align-items:center; flex:1; min-width:0; }",
+    ".knot-client-titlebar .title-bar-title { min-width:96px; }",
+    ".knot-title-context > .knot-context-navigation { --app-region:no-drag; flex:0 1 180px; width:180px; min-width:92px; max-width:180px; }",
+    "@media (max-width:700px) { .knot-title-context > .knot-context-navigation { flex-basis:120px; width:120px; max-width:120px; } }",
     ".knot-client-command-popovers { position:relative; height:0; width:0; overflow:visible; }",
     ".knot-command-backdrop { position:fixed; left:0; top:0; right:0; bottom:0; z-index:199; background:#0004; }",
     ".knot-command-palette { position:fixed; top:58px; left:0; right:0; margin:0 auto; z-index:200; display:flex; flex-direction:column; gap:8px; width:560px; max-width:88vw; max-height:72vh; box-sizing:border-box; overflow:visible; padding:12px; border:1px solid; border-radius:8px; box-shadow:0 12px 30px #0004; }",
@@ -7745,6 +7751,34 @@ mod tests {
     use std::sync::{Arc, Mutex, mpsc};
     use taproot::Selector;
     use tempfile::tempdir;
+
+    #[test]
+    fn compass_leads_both_window_frames_in_compact_and_wide_layouts() {
+        for frame in [CommandChrome::ClientTitlebar, CommandChrome::PlainRow] {
+            for width in [640., 1280.] {
+                let mut host = harness(KnotDocumentSession::scratch(SCRATCH_ADDRESS, "Body"));
+                host.update(|state| {
+                    state.set_command_chrome(frame);
+                    state.command_menu_compact = width < 700.;
+                });
+                host.layout_at(width, 640.);
+                let rect = |class| {
+                    let nodes = host.with_dom(|dom| dom.all_with_class(dom.document(), class));
+                    assert_eq!(nodes.len(), 1, "{class}");
+                    host.painted_rect(nodes[0]).unwrap()
+                };
+                let (x, _, w, _) = rect("cambium-scope-controls");
+                assert!(x >= 0. && w >= 88., "{frame:?} {width}: {x} {w}");
+                if frame == CommandChrome::ClientTitlebar {
+                    let (mark, _, mw, _) = rect("knot-titlebar-mark");
+                    assert!(x >= mark + mw && x < mark + mw + 28., "{x} after {mark} + {mw}");
+                    assert!(x + w <= rect("mere-title-button").0);
+                } else {
+                    assert!(x < rect("knot-workspace-toolbar").0 + 24., "{x}");
+                }
+            }
+        }
+    }
 
     #[test]
     fn short_zoomed_viewport_keeps_source_status_and_drawer_inside_the_window() {

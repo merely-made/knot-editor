@@ -3,6 +3,8 @@
 **Date:** 2026-11-02
 **Status (2026-11-02):** cut from [the workspace slice 1 plan](archive_docs/2026-11-02/2026-09-23_knot_workspace_slice1_plan.md), archived whole with its steps, 1,200-line Progress log and inline run evidence. Slice 1 is complete with recorded visual differences (archived Status, line 6), and the Forme second-host continuation of 2026-10-29 is implemented with receiving and bounded native qualification. Open: user-created splits and the side-by-side command, pointer dragging, automatic session restoration, and the follow-ups carried from the archived native review, document-links and context-navigation records.
 
+**Status (2026-12-13):** Compass placement updated for both window frames.
+
 ## Rulings in force
 
 The archived plan's design calls and its steps and done-conditions (sections "Decisions ruled 2026-09-23", "Design calls this plan makes", "Steps and done-conditions") stay in force, cited by section and grandfathered. The Forme continuation's ownership split stands: Knot owns the open documents, tile roles and the local preferences store; Platen's `workspace-editor` owns the layout draft and acknowledged-save lifecycle; no document text, dirty state, source identity, catalog graph or source undo is part of a layout save (archived lines 1614-1620). DOC_POLICY section 11 applies forward from 2026-11-02; new decisions are keyed `workspace_slice1 D<n>`.
@@ -26,6 +28,10 @@ Links: area documentation · replaces 2026-09-23_knot_workspace_slice1_plan · s
 Mark, 2026-11-02: "Same: live docs only". This plan cites main hashes; the archived plan keeps its own. Mapping: [the receipts file](archive_docs/receipts/2026-09-23_knot_workspace_slice1_plan_receipts.md).
 
 Links: area documentation · summary live docs cite main hashes; archived docs keep old ones
+
+## Compass placement (2026-12-13)
+
+Applies `graphshell/design_docs/cambium_docs/implementation_strategy/2026-12-05_mere_title_bar_plan.md` D2. Done when navigation follows the K mark before the document title, Mere and menus in the client frame, and leads the plain toolbar before Site at compact and wide widths. Only interactive controls take the drag region away from the title.
 
 ## Open work
 
@@ -67,10 +73,14 @@ Down from a site chooses the last visited matching page, then the first open bou
 
 ## Findings
 
+- 2026-12-13: `apps/desktop/src/workspace.rs` composes the context in three places: the client titlebar and both plain command rows.
+
 - 2026-11-02: the slice's scenario-scroll follow-up and the Taproot/Mesquite runner unification, which the archived Status calls "recorded below", landed on 2026-09-27 (archived "step 7c scenario-scroll follow-up" and "Taproot/Mesquite unification" entries); they are not open work.
 - 2026-11-02: `apps/desktop/src/documents.rs` keeps document payloads apart from Workbench's tree, which is why a layout preview needs no snapshot of document contents (archived Findings, line 1645).
 - 2026-11-02: the Forme implementation is `apps/desktop/src/workspace_forme.rs` and `documents.rs`; the complete desktop library gate passed 372 cases with one ignored timing probe on 2026-10-29 (archived Progress, lines 1675-1681).
 
 ## Progress
+
+- 2026-12-13: Moved context navigation into the leading title slot and before Site in both plain rows. Added compact and wide layout coverage.
 
 - 2026-11-02: plan cut from the workspace slice 1 plan; decisions D1 to D3 recorded. The evidence index and old-to-main hash table are in `archive_docs/receipts/2026-09-23_knot_workspace_slice1_plan_receipts.md`.

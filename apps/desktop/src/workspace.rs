@@ -20,7 +20,7 @@ mod context_navigation;
 use cambium::{
     AnyView, CommandEvent, CommandMenuBarState, CommandState, GenetCtx, GenetElement, Keyed,
     Popover, PopoverEvent, PopoverPlacement, PopoverState, Slot, TextInput, WorkspaceModel, button,
-    el, lens, map_action, on_click, on_key, on_wheel, popover, span, text_field_typed,
+    el, lens, map_action, on_click, on_key, on_wheel, span, text_field_typed,
     workspace_view_presented_with_marks,
 };
 use cambium::scope_navigation::{
@@ -12496,7 +12496,7 @@ mod tests {
     }
 
     #[test]
-    fn saved_revision_review_excludes_dirty_edits_and_survives_inner_save_until_refresh() {
+    fn saved_revision_review_excludes_dirty_edits_and_survives_desktop_save_until_refresh() {
         let source = "<script>saved α</script>\n";
         let (_temp, path, mut host) = review_fixture(source);
         host.update(|state| {
@@ -12526,13 +12526,13 @@ mod tests {
         assert!(!rendered.contains("UNSAVED"));
         assert!(rendered.contains("Unsaved changes are excluded"));
         assert!(rendered.contains("Reviewing does not store or share bytes."));
-        host.update(|state| {
-            state
-                .document_mut()
-                .apply(KnotDocumentIntentV1::Save)
-                .unwrap();
-        });
-        host.after_dispatch();
+        // Desktop owns Save. Its guarded write records the replacement in
+        // the catalog, while the open review keeps its historical bytes.
+        let id = host.state().entry().catalog_id.clone().unwrap();
+        assert!(host.click_on(&Selector::role("button").with_attr("data-command-id", commands::SAVE)));
+        assert!(!host.state().document().snapshot().dirty);
+        assert_eq!(host.state().entry().catalog_id.as_ref(), Some(&id));
+        assert!(std::fs::read_to_string(&path).unwrap().contains("UNSAVED"));
         assert_eq!(
             host.state().entry().prepared_capture.as_ref().unwrap().body,
             source.as_bytes()
@@ -12839,7 +12839,11 @@ mod tests {
         );
         unsaved.layout_at(1100.0, 700.0);
         open_chip(&mut unsaved, crate::status::CATALOG);
-        assert!(popover_text(&unsaved).contains("Not catalogued: unsaved document"));
+        assert_eq!(
+            catalog_state(unsaved.state()),
+            Some(crate::status::Catalog::Unsaved)
+        );
+        assert_eq!(popover_text(&unsaved), "Not catalogued");
     }
 
     fn drain_wake(host: &mut Harness<DesktopState, fn(&DesktopState) -> DesktopView, DesktopView>) {

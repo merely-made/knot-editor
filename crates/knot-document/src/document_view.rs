@@ -15,7 +15,7 @@ use cambium::{
 };
 #[cfg(feature = "highlight")]
 use cambium::{Highlight, highlighted_textarea};
-use mere_surface_api::{
+use surface_api::{
     ProviderId, SourceKindId, SurfaceAvailability, SurfaceDescriptor, SurfaceId, SurfaceSourceShape,
 };
 use std::{path::PathBuf, sync::Arc};

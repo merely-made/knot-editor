@@ -31,7 +31,7 @@ Links: area documentation · summary live docs cite main hashes; archived docs k
 
 ## Compass placement (2026-12-13)
 
-Applies `graphshell/design_docs/cambium_docs/implementation_strategy/2026-12-05_mere_title_bar_plan.md` D2. Done when navigation follows the K mark before the document title, Mere and menus in the client frame, and leads the plain toolbar before Site at compact and wide widths. Only interactive controls take the drag region away from the title.
+Applies `cambium/design_docs/cambium_docs/implementation_strategy/2026-12-05_mere_title_bar_plan.md` D2. Done when navigation follows the K mark before the document title, Mere and menus in the client frame, and leads the plain toolbar before Site at compact and wide widths. Only interactive controls take the drag region away from the title.
 
 Applies D3 and D4 of the same plan. The title and plain command rows use named icon triggers. The mark yields before commands; the compact menu retains the File, Edit, View, Document, Site and Packs groups when shortcuts leave the row. At 320 px the compass and menu must fit without wrapping or covering captions. A document title may elide.
 

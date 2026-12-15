@@ -514,7 +514,7 @@ slice order above:
 - [Native small-web authoring](archive_docs/2026-11-02/2026-09-11_small_web_authoring_plan.md)
 - `genet/design_docs/archive_docs/2026-12-07/2026-08-10_window_decorations_brief.md`
 - `repos/mere/design_docs/archive_docs/2026-10-28/2026-07-05_theme_modes_plan.md`
-- `mere/crates/cambium/cambium/src/{command_surface,frisket,workspace,overlay_surface,detail_panel,fold_projection}.rs`
-- `mere/crates/cambium/workbench/lib.rs`
+- `cambium/crates/cambium/cambium/src/{command_surface,frisket,workspace,overlay_surface,detail_panel,fold_projection}.rs`
+- `cambium/crates/cambium/workbench/lib.rs`
 - `genet/components/genet-livery/src/text.rs` (`TextSystem`, `ch_advances`, font registration)
-- `mere/crates/cambium/cambium-rootstock/src/host.rs` (`HostFont`)
+- `cambium/crates/cambium/cambium-rootstock/src/host.rs` (`HostFont`)

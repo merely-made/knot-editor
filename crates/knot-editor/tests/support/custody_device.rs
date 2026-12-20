@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! This device's Knot keys as the in-process resident's custody holds them:
-//! the author and carrier the supervised child asks for through the door.
-
 use std::path::Path;
 use std::sync::Arc;
 
@@ -16,9 +7,6 @@ use dramatis_resident::custody_host::ResidentCustody;
 use knot_editor::{KNOT_DEVICE_LABEL, KnotDevice, Writer};
 use personae::{IdentityProvider, InMemoryProvider, PersonaId};
 
-/// The device, and its carrier's public key for a peer to dial. The writer
-/// signs in custody; the carrier here is a stand-in, since only the child
-/// binds the real one.
 pub fn custody_device(
     host: Arc<PersonaeHost<InMemoryStorage>>,
     root: &Path,

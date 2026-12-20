@@ -93,7 +93,6 @@ fn replacement_for_dropped_choice_survives_unchanged_refresh_and_apply() {
     let mut choices = BTreeMap::from([(key.clone(), MergeOption::Source)]);
     reconcile_merge_choices(&mut choices, None, Some(&plan));
     assert!(choices.is_empty(), "the new plan drops the old choice");
-    // The same local update as MergeRequest::Choose, followed by its worker refresh.
     choices.insert(key.clone(), MergeOption::Target);
     reconcile_merge_choices(&mut choices, Some(&plan), Some(&plan.clone()));
     assert_eq!(choices.get(&key), Some(&MergeOption::Target));
@@ -122,7 +121,6 @@ fn changed_carried_choice_survives_unchanged_refresh_and_apply() {
         pandect::MergeChoice::Target
     );
 
-    // Full material equality defines a plan, including names and carry/drop details.
     let mut changed = plan.clone();
     changed.target_name = "Renamed main".into();
     reconcile_merge_choices(&mut choices, Some(&plan), Some(&changed));
@@ -158,8 +156,6 @@ fn refresh_prunes_vanished_conflicts_and_clears_changed_or_absent_merge() {
     assert!(choices.is_empty());
 }
 
-/// Exercise the real client boundary: a failed descriptor refresh must
-/// invalidate every cached action before another request can reach the wire.
 #[cfg(unix)]
 #[tokio::test]
 async fn failed_refresh_purges_cached_actions_and_merge_choices() {

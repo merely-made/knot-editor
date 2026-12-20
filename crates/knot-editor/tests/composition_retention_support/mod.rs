@@ -1,5 +1,3 @@
-//! Shared helpers for the composition retention tests.
-
 use knot_capture::KnotPersonaDisplayV1;
 use knot_editor::KnotFileStoreExt as _;
 use knot_editor::{
@@ -23,8 +21,6 @@ pub fn adapter(resident: &KnotResidentSource) -> KnotResidentCompositionPort {
     )
     .unwrap()
 }
-/// A store created the way the resident creates one, so it carries the sealed
-/// marker and reopens as current rather than as an old form.
 pub fn created(path: &std::path::Path, vault: &KnotVault, writer: [u8; 32]) -> KnotSyncFileStore {
     pollster::block_on(KnotSyncFileStore::open_with_checkpoint_repair(
         path,

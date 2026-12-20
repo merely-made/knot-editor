@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-//! Exercise Knot's actual platform projections through the host. Window verbs
-//! are recorded here; this is not a Windows/Linux window-manager receipt.
-
 use cambium_genet_winit_host::{
     AppRegion, CloseRequest, Harness, Init, KeyPress, Modifiers, NamedKey, WindowCommand, WindowCommands,
     WindowFrame, platform_window_frame,
@@ -43,8 +37,6 @@ fn harness_at(chrome: CommandChrome, width: f32, height: f32) -> DesktopHarness 
         },
         host_hooks(),
     );
-    // Wire the same queue the real host supplies at launch, rather than an
-    // orphan queue that would make caption tests pass without enacting verbs.
     let commands = h.commands();
     h.update(|current| *current = state(commands, chrome));
     h.layout_at(width, height);
@@ -173,8 +165,6 @@ fn full_menu_actions_end_before_caption_controls_at_user_selected_widths() {
     if cfg!(target_os = "macos") {
         return;
     }
-    // At the default threshold, equality selects the full menu. The second
-    // case models a user who prefers the full menu at a narrower window.
     for (width, menu_below) in [(1150.0, 1150), (1000.0, 900)] {
         let mut h = harness_with_menu_threshold(width, menu_below);
         assert!(h.resolve(&Selector::role("menubar")).is_some());
@@ -256,8 +246,6 @@ fn dirty_caption_close_uses_the_existing_unsaved_guard() {
     h.key_char("changed");
     assert!(h.state().document().snapshot().dirty);
     if cfg!(target_os = "macos") {
-        // The OS draws the close control, so exercise the platform close path
-        // that its button reaches instead of a client caption button.
         h.request_close(CloseRequest::Native);
         h.layout_at(1400.0, 800.0);
     } else {
@@ -389,7 +377,6 @@ fn client_menu_collapses_and_reopens_safely_after_resize() {
     h.layout_at(540.0, 800.0);
     let compact = Selector::role("menuitem").with_attr("data-key", "menu");
     assert!(h.resolve(&compact).is_some(), "narrow chrome exposes Menu");
-    // macOS draws caption controls in the OS, so the client strip has none.
     if !cfg!(target_os = "macos") {
         for label in ["Minimize window", "Maximize window", "Close window"] {
             let (x, y) = h
@@ -432,8 +419,6 @@ fn hest_window_invocation_uses_knots_actual_host_queue_without_claiming_completi
     let invocation = WindowCommand::Resize(960.5, 720.25).invocation();
     assert_eq!(invocation.id, "window:resize");
     assert_eq!(commands.invoke(&invocation), Ok(()));
-    // Admission to the queue gives no terminal Done; this harness does not
-    // stand in for a window manager accepting the resize.
     assert_eq!(commands.drain(), vec![WindowCommand::Resize(960.5, 720.25)]);
     let mut malformed = WindowCommand::Close.invocation();
     malformed.schema_id.push_str("-other");

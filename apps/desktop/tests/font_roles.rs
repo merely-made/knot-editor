@@ -1,6 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
 use cambium::{TextInput, el, span};
 use cambium_genet_winit_host::{Harness, Init, Key, KeyPress, NamedKey, WindowCommands};
 use knot_desktop::{
@@ -458,7 +455,6 @@ fn fonts_only_apply_retains_the_frozen_same_identity_theme_until_theme_apply() {
     assert_eq!(retained.theme, frozen.theme);
     assert_eq!(retained.presentation, frozen.presentation);
     assert_eq!(requested(&host), requested_fonts);
-    // Refused font persistence keeps both the current presentation and choice.
     std::fs::remove_file(&preference).unwrap();
     std::fs::create_dir(&preference).unwrap();
     host.update(|state| state.apply_font_preferences(prefs(FontRole::Label, &["IBM Plex Mono"])));

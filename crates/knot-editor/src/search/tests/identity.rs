@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
 #[test]
@@ -12,7 +6,6 @@ fn an_index_sealed_under_another_identity_is_refused_naming_both_and_offers_rebu
     let vault = orchard_vault(temp.path(), 0x66);
     let lexical = KnotSearch::build(None, Some(&vault), SearchConfig::default()).unwrap();
 
-    // A BERT index sealed by some other session over the same vault.
     let bert = canned_bert_identity(&"c".repeat(64));
     let bert_vectors: VectorIndex<String> = VectorIndex::new(384, SimilarityMetric::Cosine);
     vault.store_search_index(&bert, &bert_vectors).unwrap();
@@ -38,11 +31,9 @@ fn an_index_sealed_under_another_identity_is_refused_naming_both_and_offers_rebu
     assert!(error.offers_rebuild());
     assert_eq!(error.rebuild_identity(), Some(lexical.identity()));
 
-    // Refused means untouched: the BERT record is still there.
     let still = vault.load_search_index().unwrap().unwrap();
     assert_eq!(still.identity, Some(bert.clone()));
 
-    // A build over it refuses the same way, before sealing anything.
     let error = KnotSearch::build(None, Some(&vault), SearchConfig::default())
         .err()
         .expect("a build must not silently replace another identity's index");
@@ -52,7 +43,6 @@ fn an_index_sealed_under_another_identity_is_refused_naming_both_and_offers_rebu
         Some(bert)
     );
 
-    // The offered rebuild is the explicit command, and it reports progress.
     let mut reports = Vec::new();
     lexical
         .rebuild_vault_index(&vault, |report| reports.push(report))
@@ -91,7 +81,6 @@ fn a_moved_weights_digest_is_refused_against_the_sealed_record() {
     let vectors: VectorIndex<String> = VectorIndex::new(384, SimilarityMetric::Cosine);
     vault.store_search_index(&sealed, &vectors).unwrap();
 
-    // Same provider, model name and shape; only the weights moved.
     let mut requested = sealed.clone();
     requested.weights_digest = Some("e".repeat(64));
     let error = admit(vault.load_search_index().unwrap().unwrap(), &requested).unwrap_err();
@@ -107,7 +96,6 @@ fn a_moved_weights_digest_is_refused_against_the_sealed_record() {
         "{message}"
     );
 
-    // Moved and renamed: each side is still named by its own label.
     requested.model = "bge-micro-v2".into();
     let message = admit(vault.load_search_index().unwrap().unwrap(), &requested)
         .unwrap_err()
@@ -124,8 +112,6 @@ fn a_record_sealed_by_b7168a3_still_loads_and_compares_by_digest() {
     let vault = orchard_vault(temp.path(), 0x6c);
     let digest = "d".repeat(64);
 
-    // The record b7168a3 sealed, written by hand rather than by today's
-    // serializer, so a drift in either direction shows up here.
     let identity = serde_json::json!({
         "version": 1,
         "provider": "bert-cpu",
@@ -152,7 +138,6 @@ fn a_record_sealed_by_b7168a3_still_loads_and_compares_by_digest() {
     assert_eq!(recorded.version, KNOT_INDEX_IDENTITY_VERSION);
     assert_eq!(serde_json::to_value(&recorded).unwrap(), identity);
 
-    // The same weights under another directory name answer from it.
     let renamed = KnotIndexIdentity {
         model: "minilm".into(),
         dimensions: 4,
@@ -164,7 +149,6 @@ fn a_record_sealed_by_b7168a3_still_loads_and_compares_by_digest() {
         Some(&vec![1.0, 0.0, 0.0, 0.0])
     );
 
-    // The same name over other weights does not.
     let reweighted = KnotIndexIdentity {
         dimensions: 4,
         ..canned_bert_identity(&"e".repeat(64))

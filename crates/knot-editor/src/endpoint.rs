@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Graphshell disclosure for Knot directory state.
-
 #[path = "capture_retention.rs"]
 mod capture_retention;
 #[path = "composition_retention.rs"]
@@ -72,12 +64,9 @@ const SOURCE_KIND: &str = "knot.file";
 const FILE_TOKEN_CONTEXT: &str = "mere.knot.file-base-token.v1";
 const VAULT_TOKEN_CONTEXT: &str = "mere.knot.vault-base-token.v1";
 
-/// Host-selected limits and geometry for Knot's Rosette projections.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct KnotRosetteConfig {
-    /// Scene geometry used by every document-scoped Rosette from this endpoint.
     pub geometry: RosetteConfig,
-    /// Largest authored UTF-8 document the endpoint will disclose as a Rosette.
     pub max_source_bytes: u64,
 }
 
@@ -90,9 +79,6 @@ impl Default for KnotRosetteConfig {
     }
 }
 
-/// Authority injected into one endpoint session after its caller has been
-/// admitted. Keeping this separate from `IntentInvocation` prevents payloads
-/// from claiming their own grant.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct KnotWriteGrant {
     pub max_source_bytes: u64,
@@ -112,8 +98,6 @@ pub enum KnotEffectMode {
     Never,
 }
 
-/// Languages Knot no longer runs, with the message a fence in one fails with
-/// (Lua evaluator plan D27). The fence stays and an error block follows it.
 pub const KNOT_RETIRED_LANGUAGES: [(&str, &str); 2] = [
     (
         "rhai",
@@ -125,7 +109,6 @@ pub const KNOT_RETIRED_LANGUAGES: [(&str, &str); 2] = [
     ),
 ];
 
-/// User settings and hard limits for Knot's derived document effects.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct KnotEffectPolicy {
     pub resolve: KnotEffectMode,
@@ -149,20 +132,14 @@ impl Default for KnotEffectPolicy {
     }
 }
 
-/// Fetch authority injected by the endpoint host. Implementations own any
-/// path, network, or vault checks before returning source bytes.
 pub trait KnotEffectFetcher: Send {
     fn fetch(&mut self, address: &str) -> Result<Fetched, String>;
 
-    /// Stable implementation identity bound into reusable derived cache
-    /// entries. Providers with behavior-affecting configuration must include
-    /// it here and change the value when their interpretation changes.
     fn cache_version(&self) -> String {
         std::any::type_name::<Self>().to_string()
     }
 }
 
-/// Effect capabilities admitted for one endpoint process.
 pub struct KnotEffectAuthority {
     policy: KnotEffectPolicy,
     fetcher: Option<Box<dyn KnotEffectFetcher>>,
@@ -198,11 +175,6 @@ enum Source {
     Vault(KnotResidentSource),
 }
 
-/// One opened Knot vault authority shared by every admitted local session.
-///
-/// The resident owns source truth and serializes its mutations. Each
-/// [`KnotEndpoint`] created from it keeps its own disclosure caches, revision
-/// cursor, effects, and Graphshell session id.
 #[derive(Clone)]
 pub struct KnotResidentSource {
     inner: Arc<ResidentVault>,
@@ -250,7 +222,6 @@ impl KnotResidentSource {
         }
     }
 
-    /// Open one read-only resident source around an already-unlocked vault.
     pub fn from_vault(vault: KnotVault) -> Self {
         Self::new(VaultSource {
             vault,
@@ -261,10 +232,6 @@ impl KnotResidentSource {
         })
     }
 
-    /// Open one personal signed source authority.
-    ///
-    /// Existing file stores must first pass unlocked checkpoint repair; this
-    /// constructor refuses legacy storage rather than adopting its ownership.
     pub fn from_synced_vault(
         vault: KnotVault,
         store: KnotSyncFileStore,
@@ -288,7 +255,6 @@ impl KnotResidentSource {
         Ok(Self::new(state))
     }
 
-    /// Open one Commons signed source authority.
     pub fn from_communal_vault(
         vault: KnotVault,
         store: KnotSyncFileStore,
@@ -314,7 +280,6 @@ impl KnotResidentSource {
         Ok(Self::new(state))
     }
 
-    /// Create an independently revisioned Graphshell session over this source.
     pub fn session(&self, write_grant: Option<KnotWriteGrant>) -> KnotEndpoint {
         let sequence = self.inner.next_session.fetch_add(1, Ordering::Relaxed);
         KnotEndpoint::from_resident_source(
@@ -324,7 +289,6 @@ impl KnotResidentSource {
         )
     }
 
-    /// Clone the one signed operation store for a resident sync host.
     pub fn sync_store(&self) -> Option<KnotSyncFileStore> {
         let state = self.state();
         match &state.sync {
@@ -334,14 +298,6 @@ impl KnotResidentSource {
         }
     }
 
-    /// Return the authority-issued public revision for one synced document.
-    ///
-    /// The value is the exact signed operation hash retained as the document's
-    /// current head. It is safe to place in provenance or a durable source
-    /// binding because it identifies an accepted Knot operation rather than
-    /// exposing the endpoint's private optimistic-concurrency capability.
-    /// Files-in-place, fixtures, conflicts, and unsynced vaults have no such
-    /// revision and return `None`.
     pub fn public_document_revision(&self, document_id: &str) -> Option<[u8; 32]> {
         let state = self.state();
         let id = document_id
@@ -353,8 +309,6 @@ impl KnotResidentSource {
         state.document_heads.get(id).copied()
     }
 
-    /// Install the one source-owned evidence service cloned into later
-    /// sessions and shared with the resident sync host.
     #[cfg(feature = "peers")]
     pub fn grant_content_retention(&self, port: KnotContentRetentionPort) {
         *self
@@ -364,7 +318,6 @@ impl KnotResidentSource {
             .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(port);
     }
 
-    /// Remove source-owned evidence authority for later sessions.
     #[cfg(feature = "peers")]
     pub fn revoke_content_retention(&self) -> bool {
         self.inner
@@ -375,18 +328,12 @@ impl KnotResidentSource {
             .is_some()
     }
 
-    /// Shared Murm blob handle for the resident sync host.
     #[cfg(feature = "peers")]
     pub fn content_blob_store(&self) -> Option<Arc<transport::BlobStore>> {
         self.content_retention()
             .and_then(|retention| retention.blob_store())
     }
 
-    /// Portable evidence references currently named by resident documents.
-    ///
-    /// A sync host replays this at startup to restore serving custody for
-    /// bytes retained on an earlier run. The Djot source remains the authority
-    /// for which hashes belong to the Knot space.
     pub fn retained_evidence_references(&self) -> Result<Vec<KnotClipEvidenceRef>, String> {
         let state = self.state();
         let mut references = Vec::new();
@@ -454,8 +401,6 @@ struct PresentedDocument {
     byte_size: u64,
 }
 
-/// Fixed three-column card grid for the directory projection. Placement and the
-/// scene bounds are derived from the same numbers here so the two cannot drift.
 struct CardGrid {
     columns: usize,
     card: Size2,
@@ -464,8 +409,6 @@ struct CardGrid {
 }
 
 impl CardGrid {
-    /// Where the first card sits. The scene bounds begin above and to the left
-    /// of it, leaving the margin the host draws its chrome into.
     const ORIGIN: (f32, f32) = (156.0, 146.0);
 
     fn new() -> Self {
@@ -484,8 +427,6 @@ impl CardGrid {
         )
     }
 
-    /// Bounds stay a full `columns` wide even when fewer documents are present,
-    /// so the viewport does not reflow horizontally as documents come and go.
     fn bounds(&self, count: usize) -> Rect {
         let rows = count.div_ceil(self.columns).max(1);
         Rect::new(
@@ -529,10 +470,7 @@ enum StoredDerivedCache {
 
 const DERIVED_CACHE_RECORD_VERSION: u64 = 1;
 
-/// Knot's read-only Graphshell endpoint.
 pub struct KnotEndpoint {
-    // Drop the session's retention handle before its resident source clone so
-    // the source can join the final blob actor before dropping vault stores.
     clip_evidence: Option<Box<dyn KnotClipEvidenceStore>>,
     source: Source,
     session: ProjectionSession,
@@ -555,17 +493,14 @@ pub struct KnotEndpoint {
 }
 
 impl KnotEndpoint {
-    /// Serve a real directory. The session id is derived from its canonical path.
     pub fn open(root: impl AsRef<Path>) -> io::Result<Self> {
         Self::open_with_identity(root, &InMemoryProvider::random())
     }
 
-    /// Serve a real directory with one explicitly injected write grant.
     pub fn open_writable(root: impl AsRef<Path>, grant: KnotWriteGrant) -> io::Result<Self> {
         Self::open_writable_with_identity(root, &InMemoryProvider::random(), grant)
     }
 
-    /// Serve a real directory with the watcher key derived from `identity`.
     pub fn open_with_identity(
         root: impl AsRef<Path>,
         identity: &impl IdentityProvider,
@@ -589,8 +524,6 @@ impl KnotEndpoint {
         Self::from_directory_source(DirectorySource::open(root)?, identity, write_grant)
     }
 
-    /// Serve an explicitly configured directory source, including an opt-in
-    /// durable file catalog. The caller still supplies any write authority.
     pub fn from_directory_source(
         source: DirectorySource,
         identity: &impl IdentityProvider,
@@ -624,7 +557,6 @@ impl KnotEndpoint {
         })
     }
 
-    /// Deterministic fixed disclosure used by K0's process receipt.
     pub fn fixture() -> Self {
         use periplus::Container;
         use std::path::PathBuf;
@@ -688,7 +620,6 @@ impl KnotEndpoint {
         }
     }
 
-    /// Serve one unlocked sealed vault read-only.
     pub fn from_vault(vault: KnotVault) -> Self {
         KnotResidentSource::from_vault(vault).session(None)
     }
@@ -727,8 +658,6 @@ impl KnotEndpoint {
         }
     }
 
-    /// Serve a personal sealed vault whose recorded truth is a signed Knot
-    /// sync log. The sealed vault index is rematerialized from that log.
     pub fn from_synced_vault(
         vault: KnotVault,
         store: KnotSyncFileStore,
@@ -738,7 +667,6 @@ impl KnotEndpoint {
         Ok(KnotResidentSource::from_synced_vault(vault, store, signing_seed)?.session(Some(grant)))
     }
 
-    /// Serve a Commons-backed vault using the group's retained data epochs.
     pub fn from_communal_vault(
         vault: KnotVault,
         store: KnotSyncFileStore,
@@ -752,18 +680,10 @@ impl KnotEndpoint {
         )
     }
 
-    /// The opaque Graphshell session.
     pub fn session(&self) -> &ProjectionSession {
         &self.session
     }
 
-    /// Return the authority-issued public revision for one synced document.
-    ///
-    /// This is the signed operation hash of the current document head. It is
-    /// distinct from the private `base_token` disclosed in an editable
-    /// resource and may be retained as source provenance. Directory and
-    /// fixture endpoints return `None` because their observations are not
-    /// signed durable document operations.
     pub fn public_document_revision(&self, document_id: &str) -> Option<[u8; 32]> {
         let Source::Vault(source) = &self.source else {
             return None;
@@ -771,18 +691,15 @@ impl KnotEndpoint {
         source.public_document_revision(document_id)
     }
 
-    /// Configure the Rosette scene before serving projection requests.
     pub fn with_rosette_config(mut self, config: KnotRosetteConfig) -> Self {
         self.rosette_config = config;
         self
     }
 
-    /// The host-selected Rosette configuration.
     pub fn rosette_config(&self) -> KnotRosetteConfig {
         self.rosette_config
     }
 
-    /// Access the directory source when this endpoint owns one.
     pub fn directory(&self) -> Option<&DirectorySource> {
         match &self.source {
             Source::Directory { source, .. } => Some(source),
@@ -790,8 +707,6 @@ impl KnotEndpoint {
         }
     }
 
-    /// Revoke the directory watcher grant. The endpoint keeps serving its last
-    /// accepted revision.
     pub fn revoke_watcher(&mut self) -> bool {
         let Source::Directory { watcher, .. } = &mut self.source else {
             return false;
@@ -800,7 +715,6 @@ impl KnotEndpoint {
         true
     }
 
-    /// Restore the directory watcher grant.
     pub fn grant_watcher(&mut self) -> bool {
         let Source::Directory { watcher, .. } = &mut self.source else {
             return false;
@@ -809,7 +723,6 @@ impl KnotEndpoint {
         true
     }
 
-    /// The watcher's attributed journal when this is a directory endpoint.
     pub fn watcher_audit(
         &self,
     ) -> Option<&periplus::GraphLog<periplus::Container, periplus::Relation>> {
@@ -853,8 +766,6 @@ impl KnotEndpoint {
         self.effects = Some(authority);
         self.derived.clear();
         if self.restore_derived_caches().is_err() {
-            // A cache is never authority. Corruption, a missing epoch, or an
-            // incompatible record degrades to a miss.
             self.derived.clear();
         }
         self.snapshot = None;
@@ -876,7 +787,6 @@ impl KnotEndpoint {
         had_authority
     }
 
-    /// Lock a vault endpoint, dropping its key and decrypted documents.
     pub fn lock_vault(&mut self) -> bool {
         let Source::Vault(resident) = &self.source else {
             return false;
@@ -893,7 +803,6 @@ impl KnotEndpoint {
         true
     }
 
-    /// Unlock a vault endpoint with a recovered root key.
     pub fn unlock_vault(&mut self, key: [u8; 32]) -> Result<bool, String> {
         let Source::Vault(resident) = &self.source else {
             return Ok(false);
@@ -909,9 +818,6 @@ impl KnotEndpoint {
         Ok(true)
     }
 
-    /// Replace the Commons data-key view after the admitted membership layer
-    /// rotates or prunes epochs. Knot owns the keys after handoff and drops
-    /// every disclosed/derived resource before re-projecting under them.
     pub fn replace_communal_keys(&mut self, keys: DataKeyring) -> Result<bool, String> {
         let changed = {
             let Source::Vault(resident) = &self.source else {
@@ -1019,9 +925,6 @@ impl KnotEndpoint {
         }
     }
 
-    /// Install host-owned clip evidence retention. The configured store is the
-    /// authority for all paths, limits, and persistence; clip payloads cannot
-    /// choose a destination.
     pub fn grant_clip_evidence(&mut self, store: impl KnotClipEvidenceStore + 'static) {
         self.clip_evidence = Some(Box::new(store));
         self.snapshot = None;
@@ -1029,7 +932,6 @@ impl KnotEndpoint {
         self.bindings.clear();
     }
 
-    /// Remove clip evidence authority and return to the v1 clip contract.
     pub fn revoke_clip_evidence(&mut self) -> bool {
         let had_authority = self.clip_evidence.take().is_some();
         if had_authority {
@@ -1337,8 +1239,6 @@ impl KnotEndpoint {
 
     fn persist_derived_cache(&self, id: &str, record: &DerivedCacheRecord) -> Result<(), String> {
         let Source::Vault(source) = &self.source else {
-            // Files-in-place have no sealing profile. They retain only the
-            // in-memory projection.
             return Ok(());
         };
         let source = source.state();
@@ -1357,12 +1257,6 @@ impl KnotEndpoint {
         source.vault.store_derived_cache(id, &stored)
     }
 
-    /// Which clip-insert contract this endpoint advertises. Retaining observed
-    /// source bytes needs an evidence store, so granting one moves the
-    /// advertised schema to v2. `IntentSink::invoke` gates arriving intents on
-    /// the same decision, and the two must not drift: an intent admitted
-    /// against one schema but parsed as the other would silently drop or
-    /// invent provenance.
     fn clip_insert_schema(&self) -> &'static str {
         if self.clip_evidence.as_ref().is_some_and(|store| store.supports_citation_context()) {
             KNOT_CLIP_INSERT_SCHEMA_V2
@@ -1371,9 +1265,6 @@ impl KnotEndpoint {
         }
     }
 
-    /// Human-facing wording for the clip action, keyed off the same decision as
-    /// [`Self::clip_insert_schema`] so the promise made to the host matches the
-    /// contract it is offered.
     fn clip_insert_explanation(&self) -> &'static str {
         if self.clip_insert_schema() == KNOT_CLIP_INSERT_SCHEMA_V2 {
             "Retain observed source bytes and append a semantic clip with content-addressed provenance through Knot authority."
@@ -1382,18 +1273,12 @@ impl KnotEndpoint {
         }
     }
 
-    /// A Resolve offer needs both a granted fetcher and a policy that admits
-    /// fetching; either alone leaves the effect unadvertised.
     fn resolve_effect_admitted(&self) -> bool {
         self.effects.as_ref().is_some_and(|effects| {
             effects.policy.resolve != KnotEffectMode::Never && effects.fetcher.is_some()
         })
     }
 
-    /// A Run offer needs an evaluator for at least one language the policy
-    /// admits. An evaluator for a language outside `allowed_languages` never
-    /// makes Run advertisable, and neither does an allowed language with no
-    /// evaluator behind it.
     fn run_effect_admitted(&self) -> bool {
         self.effects.as_ref().is_some_and(|effects| {
             effects.policy.run != KnotEffectMode::Never
@@ -1407,13 +1292,6 @@ impl KnotEndpoint {
         })
     }
 
-    /// The effects a host may invoke on an editable document, in advertised
-    /// order. This is the whole effect-gating policy for the editable-text
-    /// offer: Save and Insert clip ride along with editable text itself, while
-    /// the two external effects are each gated above.
-    ///
-    /// `IntentSink::invoke` re-checks every arriving intent against the
-    /// advertised list, so an effect omitted here cannot be invoked.
     fn advertised_actions(&self) -> Vec<AdvertisedAction> {
         let mut actions = vec![
             AdvertisedAction {
@@ -1462,10 +1340,6 @@ impl KnotEndpoint {
         actions
     }
 
-    /// The portable card a host without any richer codec falls back to. Badges
-    /// disclose both where the bytes live and whether they can be written back;
-    /// a vault conflict outranks editability because the document is not
-    /// authorable until the conflict is settled.
     fn card_payload(
         &self,
         document: &PresentedDocument,
@@ -1547,8 +1421,6 @@ impl KnotEndpoint {
             });
 
             let title = document.container.title().unwrap_or("Untitled").to_string();
-            // Read the editable projection before the card, so the vault lock is
-            // taken in the same order it always was.
             let editable = (self.protocol_version.minor >= ProtocolVersion::V1_2.minor)
                 .then(|| self.editable_text(document))
                 .flatten();
@@ -1825,8 +1697,6 @@ impl KnotEndpoint {
         }
 
         let stale_result = self.stale_result();
-        // Every arm installs whatever it produced before returning; nothing is
-        // handed back for the caller to install.
         match &mut self.source {
             Source::Directory { source, .. } => {
                 let path = source
@@ -2027,8 +1897,6 @@ impl KnotEndpoint {
             }
         }
 
-        // Check the revision before retaining bytes. A stale gesture must not
-        // grow the evidence store.
         let current = match self.current_clip_target(id, &payload.base_token)? {
             Ok(current) => current,
             Err(result) => return Ok(result),
@@ -2312,8 +2180,6 @@ impl KnotEndpoint {
                 }),
             )
         });
-        // An evaluated preview never becomes an executable cache. Only an
-        // admitted checkpoint may retain the witnessed inputs and result.
         let accepted = self.accept_derived(id, current.base_token, document, summary, None, false)?;
         if let (Some(index), Some(completed)) = (&self.effect_checkpoints, completed) {
             index.record(current.address, current.source.as_bytes(), CheckpointEffect::Run, completed);
@@ -3153,8 +3019,6 @@ mod tests {
         assert!(endpoint.poll_notice().unwrap().is_none());
 
         fs::write(&path, "# External change\r\n").unwrap();
-        // Call the save operation without running the endpoint's separate
-        // notice/refresh loop: equality against its cached source is not proof.
         assert!(matches!(
             endpoint.save_text(&id, unchanged).unwrap(),
             IntentResult::Stale { .. }
@@ -3738,7 +3602,6 @@ mod tests {
         let derived = current.derived.expect("bounded failure result");
         assert_eq!(derived.summary, "ran 0; denied 0; failed 1");
         assert!(derived.source.contains("while true do end"));
-        // The fence stays and an error block after it says why (D31).
         assert!(derived.source.contains("lua eval failed"), "{}", derived.source);
         assert!(derived.source.contains("didgeridoo refused"), "{}", derived.source);
         assert_eq!(fs::read_to_string(path).unwrap(), authored);
@@ -4297,9 +4160,6 @@ mod tests {
         let space = [0x52; 32];
         let database = sync_dir.path().join("knot.redb");
         let vault = KnotVault::open(vault_dir.path(), key).unwrap();
-        // Create the store the way the resident does, so it carries the clean
-        // storage marker and reopens as current. A plain `open` leaves an
-        // unmarked file, which reopens as an old form and is refused.
         let (store, created) =
             pollster::block_on(KnotSyncFileStore::open_with_checkpoint_repair(
                 &database,
@@ -4430,10 +4290,6 @@ mod tests {
 
         reopened.snapshot = None;
         reopened.resources.clear();
-        // The version has to travel in the request, because that is where a
-        // real client puts it. `describe` advertises the endpoint's newest, and
-        // `snapshot` adopts whatever the request carries, so assigning the
-        // field alone is overwritten before the resource is ever built.
         let mut request = reopened.describe().projections.remove(0).request;
         request.version = ProtocolVersion::V1_2;
         let snapshot = reopened.snapshot(request).unwrap();

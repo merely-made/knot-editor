@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -52,7 +46,6 @@ impl FileBaseline {
     }
 }
 
-/// One source-first document session. Its Cambium input is the only source buffer.
 pub struct KnotEditor {
     path: Option<PathBuf>,
     address: String,
@@ -84,8 +77,6 @@ impl KnotEditor {
                     requested_path.display()
                 )
             })?;
-        // A document opened through a symlink keeps editing the resolved file,
-        // rather than later replacing the symlink itself during atomic save.
         let path = fs::canonicalize(&requested_path)
             .map_err(|error| format!("could not resolve {}: {error}", requested_path.display()))?;
         if crate::is_retired_knot_path(&path) {
@@ -108,7 +99,6 @@ impl KnotEditor {
         Self::scratch_with_format(address, source, DocumentFormat::Djot)
     }
 
-    /// Build an in-memory source with an explicit parser format.
     pub fn scratch_with_format(
         address: impl Into<String>,
         source: impl Into<String>,
@@ -366,8 +356,6 @@ impl KnotEditor {
     }
 
     pub(crate) fn outline_items(&self) -> Vec<KnotOutlineItemV1> {
-        // The shared readout is Djot-specific. Native protocol previews keep
-        // their own structure; source-addressed outlines are separate work.
         if self.format != DocumentFormat::Djot {
             return Vec::new();
         }

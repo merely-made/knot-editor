@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Resident-owned retention of immutable catalog file observations.
-
 use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex};
 
@@ -14,7 +6,6 @@ use crate::{KnotEncryptionProfile, KnotFileRevisionV1, KnotSyncCipher, KnotSyncE
 
 use super::{KnotResidentSource, VaultSyncAuthority};
 
-/// Authority for which catalog documents a capture port may retain.
 pub struct KnotCaptureGrant {
     document_ids: BTreeSet<String>,
     max_source_bytes: u64,
@@ -29,7 +20,6 @@ impl KnotCaptureGrant {
     }
 }
 
-/// Destination identity and encryption contract for one resident sync space.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct KnotCaptureDestination {
     pub space_id: [u8; 32],
@@ -37,7 +27,6 @@ pub struct KnotCaptureDestination {
     pub encryption: KnotEncryptionProfile,
 }
 
-/// Errors returned while authorizing, preparing, or retaining a capture.
 #[derive(Debug, thiserror::Error)]
 pub enum KnotCaptureError {
     #[error("capture grant has been revoked")]
@@ -62,20 +51,17 @@ pub enum KnotCaptureError {
     Sync(#[from] KnotSyncError),
 }
 
-/// Cloneable resident-owned capture authority.
 #[derive(Clone)]
 pub struct KnotFileCapturePort {
     resident: KnotResidentSource,
     grant: Arc<Mutex<Option<KnotCaptureGrant>>>,
 }
 
-/// An immutable, authorized capture awaiting retention.
 pub struct KnotPreparedFileCaptureV1 {
     destination: KnotCaptureDestination,
     revision: KnotFileRevisionV1,
 }
 
-/// Receipt for one retained file observation.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct KnotCaptureReceipt {
     pub destination: KnotCaptureDestination,
@@ -85,7 +71,6 @@ pub struct KnotCaptureReceipt {
 }
 
 impl KnotResidentSource {
-    /// Issue a resident-owned port whose authority can be revoked in place.
     pub fn capture_retention(
         &self,
         grant: KnotCaptureGrant,
@@ -99,7 +84,6 @@ impl KnotResidentSource {
 }
 
 impl KnotFileCapturePort {
-    /// Return the currently live destination after checking resident authority.
     pub fn destination(&self) -> Result<KnotCaptureDestination, KnotCaptureError> {
         let grant = self
             .grant
@@ -112,7 +96,6 @@ impl KnotFileCapturePort {
         destination_for_state(&state)
     }
 
-    /// Authorize and freeze one bounded file revision in memory.
     pub fn prepare(
         &self,
         revision: KnotFileRevisionV1,
@@ -139,7 +122,6 @@ impl KnotFileCapturePort {
         })
     }
 
-    /// Revoke every clone of this port.
     pub fn revoke(&self) {
         let mut grant = self
             .grant
@@ -148,17 +130,6 @@ impl KnotFileCapturePort {
         grant.take();
     }
 
-    /// Retain a prepared revision as a signed capture event.
-    ///
-    /// The grant mutex is acquired before the resident state mutex and both
-    /// remain held through lookup and authoring. This serializes capture ports
-    /// sharing a resident. The store's async mutation gate also coordinates
-    /// lookup and authoring with Knot authors and replication acceptance.
-    /// Direct writes through the low-level Muniment handle remain outside it.
-    /// Exact document metadata and body bytes are used for retry lookup, so a
-    /// matching same-writer operation is returned across reopen.
-    /// This is a blocking API. Run it on a worker, not on an input/render thread
-    /// or an async executor thread needed to complete an existing store write.
     pub fn retain(
         &self,
         prepared: &KnotPreparedFileCaptureV1,

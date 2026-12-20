@@ -1,4 +1,3 @@
-# Fresh process with the same isolated APPDATA and KNOT_THEME_LIBRARY profile.
 assert snap theme_library_available == true
 assert snap theme_id == theme:copy-1
 assert snap theme_mode == hc_dark

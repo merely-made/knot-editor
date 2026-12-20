@@ -1,7 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-//! Knot opens a clip edition by address and republishes it as a fork.
-
 use knot_editor::edition_frame::{EditionFrame, FrameError};
 use site_model::clip::{ClipPayloadV1, clip_address, clip_body};
 use site_model::editions::{
@@ -42,7 +38,6 @@ fn opens_by_address_and_republishes_with_fork_lineage() {
     assert_eq!(chain.fork_source(), Some(frame.edition_id()));
     assert_eq!(chain.head().body.kind, EditionKind::Clip);
     assert_eq!(chain.head().body.provenance.source, "knot");
-    // Copy link for the new edition opens it again.
     let reopened = EditionFrame::open(
         &fork.address.to_string(),
         std::slice::from_ref(&fork.operation),

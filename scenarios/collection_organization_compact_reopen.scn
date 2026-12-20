@@ -1,4 +1,3 @@
-# Fresh process over the compact scenario's marked encrypted fixture.
 settle 120
 assert snap dirty == false
 click role:menuitem @data-key=menu

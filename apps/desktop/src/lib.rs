@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-//! Desktop workspace with destinations supplied by an existing resident owner.
-//! The host binds persona display identities to granted retention capabilities
-//! before launch. This entrypoint never opens a vault or creates an identity.
 pub mod appearance;
 pub mod changes;
 pub mod collapse;
@@ -52,10 +46,6 @@ pub fn host_hooks() -> HostHooks<DesktopState, fn(&DesktopState) -> DesktopView,
     let mut hooks: HostHooks<DesktopState, fn(&DesktopState) -> DesktopView, DesktopView> = inert_hooks();
     let mut previews = theme_session::PreviewBindings::default();
     let mut metre = composition::metre::Bindings::default();
-    // Rootstock clears the current redraw receipt before the pre-frame hook.
-    // Observe its result after-frame instead, retaining only session-local
-    // eligibility for the following attempt. A failed presentation freezes
-    // motion on the next frame and never silently resumes it.
     let last_presented = std::rc::Rc::new(std::cell::Cell::new(false));
     let frame_presented = last_presented.clone();
     hooks.frame = Box::new(move |ctx| {
@@ -93,8 +83,6 @@ pub fn host_hooks() -> HostHooks<DesktopState, fn(&DesktopState) -> DesktopView,
     hooks
 }
 
-/// The desktop stylesheet, in cascade order: Cambium's frame first, so Knot's
-/// rules dress it.
 pub fn desktop_sheet() -> String {
     format!(
         "{}{}{FRISKET_CSS}{WORKSPACE_CSS}{POPOVER_CSS}{COMMAND_MENU_BAR_CSS}{STATUS_BAR_CSS}{FOLD_ROWS_CSS}{GRAPH_CANVAS_SWATCH_CSS}{}{DESKTOP_CSS}{KNOT_DOCUMENT_CSS}{}{}{}{}{}{}",
@@ -116,28 +104,14 @@ pub fn desktop_sheet() -> String {
     )
 }
 
-/// The documents a launch opens, in the order they were named.
 pub struct DesktopLaunch {
-    /// The document in front: the first path that opened, else a scratch.
     pub first: KnotDocumentSession,
-    /// The path it was named by, which the path field shows. A site folder
-    /// here also opens that site, whose index page `first` is.
     pub first_path: Option<PathBuf>,
-    /// The documents named after it, opened behind it in order.
     pub behind: Vec<KnotDocumentSession>,
-    /// Site folders named after the first path; their index pages are among
-    /// `behind`. A leading site folder is attached through `first_path`.
     pub sites: Vec<PathBuf>,
-    /// One line for each path that would not open.
     pub failures: Vec<String>,
-    /// Private local recovery root. None keeps optional embeddings free of
-    /// plaintext recovery writes until their host grants that policy.
     pub recovery_path: Option<PathBuf>,
-    /// A resident mere's domain to read as the overmap layer above the
-    /// catalog graph: Djinn's `mere/<domain>` route, as `knot-editor`. None
-    /// leaves the layer empty.
     pub mere_overlay: Option<String>,
-    /// Explicit host-supplied checkpoint storage. None disables site history.
     pub site_history: Option<site_history::SiteHistoryStore>,
 }
 
@@ -164,8 +138,6 @@ pub fn run_desktop_with_targets(
     )
 }
 
-/// Desktop entrypoint that additionally receives an already authenticated,
-/// read-only personal relation projection adapted for the opened-link view.
 pub fn run_desktop_with_targets_and_relations(
     launch: DesktopLaunch,
     catalog: Option<KnotFileCatalog>,
@@ -182,15 +154,12 @@ pub fn run_desktop_with_targets_and_relations(
     let mut hooks = host_hooks();
     let lane_config = LaneConfig::from_env("KNOT");
     let receipt = lane_config.is_some();
-    // Window placement follows the user across documents and working directories.
     let placement_path = if receipt || preferences_path.is_none() {
         None
     } else {
         directories::BaseDirs::new().map(|dirs| dirs.data_local_dir().join("Knot/window.json"))
     };
     let initial_geometry = placement_path.as_deref().and_then(placement::load);
-    // Command packs install per app (macro packs D5): beside window.json, or
-    // under the isolated settings root a receipt launches with.
     let command_packs_root = if receipt {
         preferences_path
             .as_deref()
@@ -253,8 +222,6 @@ pub fn run_desktop_with_targets_and_relations(
             window_frame: cambium_genet_winit_host::platform_window_frame(),
             maximize_control_label: "Maximize window".into(),
             initial_logical_size: (1100.0, 700.0),
-            // Explicit acceptance sizes use the host's normal window-size
-            // seam. Without a scenario, ordinary startup is unchanged.
             size_env: receipt.then(|| ("KNOT_TEST_WIDTH".into(), "KNOT_TEST_HEIGHT".into())),
             vector_images: {
                 let faces = appearance::inline_faces();

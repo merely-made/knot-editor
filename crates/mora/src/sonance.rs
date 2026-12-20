@@ -1,27 +1,6 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Sonance: sound kinship between two pronunciations.
-//!
-//! Named for the stem the phenomena share: as-sonance, con-sonance,
-//! dis-sonance, re-sonance. Every relation here is a comparison of phone
-//! sequences against a shared symbol table, so any language that supplies
-//! phones gets all of them at once.
-//!
-//! This is the canonical public API for Sonance. Import it as `mora::sonance`;
-//! the standalone `sonance` repository is an archive pointer only.
-
 use crate::phone::{Phone, Stress};
 use crate::syllable::Syllable;
 
-/// Where a rhyme begins: the nucleus of the last syllable carrying primary
-/// stress, falling back to the last syllable.
-///
-/// This is the rhyme's anchor in English and in most accentual traditions:
-/// everything from here to the end of the word must agree for a perfect rhyme.
 pub fn rhyme_start(phones: &[Phone], syllables: &[Syllable]) -> Option<usize> {
     if syllables.is_empty() {
         return None;
@@ -35,7 +14,6 @@ pub fn rhyme_start(phones: &[Phone], syllables: &[Syllable]) -> Option<usize> {
     Some(syllables[anchor].nucleus)
 }
 
-/// The rhyme tail: nucleus onward from [`rhyme_start`].
 pub fn rhyme_tail<'a>(phones: &'a [Phone], syllables: &[Syllable]) -> &'a [Phone] {
     match rhyme_start(phones, syllables) {
         Some(i) => &phones[i..],
@@ -47,11 +25,6 @@ fn ids_equal(a: &[Phone], b: &[Phone]) -> bool {
     a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.id == y.id)
 }
 
-/// A perfect rhyme: identical from the stressed nucleus to the end, with
-/// different consonants before it.
-///
-/// The differing-onset requirement is what separates a rhyme from a repetition;
-/// without it every word rhymes with itself.
 pub fn is_perfect_rhyme(
     a: (&[Phone], &[Syllable]),
     b: (&[Phone], &[Syllable]),
@@ -68,11 +41,6 @@ pub fn is_perfect_rhyme(
     onset(a.0, a.1) != onset(b.0, b.1)
 }
 
-/// A slant rhyme: the tails agree on their consonants but not their vowels, or
-/// on their vowels but not their consonants.
-///
-/// Deliberately a boolean over two named cases rather than a tuned score;
-/// a consumer that wants a threshold can build one on [`agreement`].
 pub fn is_slant_rhyme(
     a: (&[Phone], &[Syllable]),
     b: (&[Phone], &[Syllable]),
@@ -95,7 +63,6 @@ pub fn is_slant_rhyme(
     consonants_agree != vowels_agree
 }
 
-/// Assonance: the stressed nuclei agree.
 pub fn is_assonant(
     a: (&[Phone], &[Syllable]),
     b: (&[Phone], &[Syllable]),
@@ -106,7 +73,6 @@ pub fn is_assonant(
     }
 }
 
-/// Consonance: the consonant sequences agree, whatever the vowels do.
 pub fn is_consonant(a: &[Phone], b: &[Phone]) -> bool {
     let ca = a.iter().filter(|p| !p.is_vowel());
     let cb = b.iter().filter(|p| !p.is_vowel());
@@ -115,11 +81,6 @@ pub fn is_consonant(a: &[Phone], b: &[Phone]) -> bool {
         && ca.zip(cb).all(|(x, y)| x.id == y.id)
 }
 
-/// Alliteration: the first onsets agree.
-///
-/// A word beginning with its nucleus has no onset and alliterates with nothing,
-/// which is the conservative reading; traditions that let vowels alliterate can
-/// compare first phones directly.
 pub fn is_alliterative(
     a: (&[Phone], &[Syllable]),
     b: (&[Phone], &[Syllable]),
@@ -134,10 +95,6 @@ pub fn is_alliterative(
     }
 }
 
-/// Share of phones agreeing from the end backward, from 0.0 to 1.0.
-///
-/// The raw measure the named relations are thresholds over; useful when a
-/// consumer wants to rank near-rhymes rather than classify them.
 pub fn agreement(a: &[Phone], b: &[Phone]) -> f32 {
     let n = a.len().min(b.len());
     if n == 0 {
@@ -147,7 +104,6 @@ pub fn agreement(a: &[Phone], b: &[Phone]) -> f32 {
     agreeing as f32 / a.len().max(b.len()) as f32
 }
 
-/// Every relation between two pronunciations, in one pass.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Sonance {
     pub perfect_rhyme: bool,
@@ -159,7 +115,6 @@ pub struct Sonance {
 }
 
 impl Sonance {
-    /// True when the two share any named relation.
     pub fn any(&self) -> bool {
         self.perfect_rhyme
             || self.slant_rhyme
@@ -169,7 +124,6 @@ impl Sonance {
     }
 }
 
-/// Compare two pronunciations across every relation.
 pub fn compare(
     a: (&[Phone], &[Syllable]),
     b: (&[Phone], &[Syllable]),
@@ -190,7 +144,6 @@ mod tests {
     use crate::phone::Class;
     use crate::syllable::{SyllableRule, syllabify};
 
-    // A tiny symbol table: ids are arbitrary but shared across the tests.
     const K: u16 = 1;
     const AE: u16 = 2;
     const T: u16 = 3;

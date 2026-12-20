@@ -1,7 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-//! Native owner for metrical alignment. The surface supplies geometry; Knot
-//! guards the captured reading and retains only an explicitly collected copy.
 use super::{SelectionSnapshot, collect};
 use crate::{
     documents::DocKey,

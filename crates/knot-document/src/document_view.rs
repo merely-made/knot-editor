@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use crate::{
     DocumentCheckpointHooks, DocumentFormat, KnotDocumentIntentErrorV1, KnotDocumentIntentV1,
     KnotDocumentSaveFailureV1, KnotDocumentSession, KnotDocumentSnapshotV1,
@@ -284,21 +278,13 @@ pub fn knot_document_view(state: &KnotDocumentSurfaceState) -> KnotDocumentView 
     knot_document_view_with_highlighting(state, false)
 }
 
-/// Who draws the document's status: the surface, above its text, or the host
-/// around it (the desktop's status bar).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum KnotDocumentStatus {
     #[default]
     Embedded,
-    /// No status row and no Save control; the host shows those facts.
     HostOwned,
 }
 
-/// Builds the document surface with optional native Djot and Markdown highlighting.
-///
-/// The editable branch always lenses the session's one [`TextInput`]. When the
-/// `highlight` feature is unavailable, or the source is another format, `enabled`
-/// retains the ordinary textarea projection.
 pub fn knot_document_view_with_highlighting(
     state: &KnotDocumentSurfaceState,
     enabled: bool,
@@ -306,8 +292,6 @@ pub fn knot_document_view_with_highlighting(
     knot_document_view_with_status(state, enabled, KnotDocumentStatus::Embedded)
 }
 
-/// [`knot_document_view_with_highlighting`], with the status row and its Save
-/// control drawn only when `status` is [`KnotDocumentStatus::Embedded`].
 pub fn knot_document_view_with_status(
     state: &KnotDocumentSurfaceState,
     enabled: bool,
@@ -383,8 +367,6 @@ pub fn knot_document_view_with_status(
     } else {
         Box::new(
             el("div", {
-                // Lens access also happens on pure build/rebuild. Keep a
-                // transient before-message witness, not another editor.
                 let before = std::rc::Rc::new(std::cell::RefCell::new(None));
                 let capture = before.clone();
                 map_message_result(
@@ -518,7 +500,6 @@ pub fn knot_document_surface(
         |_action: ()| Vec::new(),
     ))
 }
-/// The name a document's format is shown by.
 pub fn knot_document_format_label(format: DocumentFormat) -> &'static str {
     match format {
         DocumentFormat::Djot => "Djot",
@@ -529,7 +510,6 @@ pub fn knot_document_format_label(format: DocumentFormat) -> &'static str {
         DocumentFormat::Json => "JSON",
     }
 }
-/// The name a write posture is shown by.
 pub fn knot_document_posture_label(posture: KnotDocumentWritePostureV1) -> &'static str {
     match posture {
         KnotDocumentWritePostureV1::FileTarget => "file target",
@@ -538,7 +518,6 @@ pub fn knot_document_posture_label(posture: KnotDocumentWritePostureV1) -> &'sta
     }
 }
 
-/// What the last save did, in a word or two.
 pub fn knot_document_save_outcome_label(
     outcome: Option<crate::KnotDocumentSaveOutcomeV1>,
 ) -> &'static str {
@@ -565,7 +544,6 @@ fn save_outcome_label(snapshot: &KnotDocumentSnapshotV1) -> String {
     }
 }
 
-/// Why an action was refused, in the words a host's message uses too.
 pub fn knot_document_refusal_label(refusal: crate::KnotDocumentRefusalV1) -> &'static str {
     match refusal {
         crate::KnotDocumentRefusalV1::ScratchHasNoSaveTarget => "a new document has no file yet",

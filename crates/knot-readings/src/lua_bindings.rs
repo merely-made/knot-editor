@@ -1,28 +1,9 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The reading surface on Lua: host values and the functions that make them.
-//!
-//! Every host value is a piccolo userdata holding a [`Host`], with one shared
-//! metatable whose `__index` reads a field and whose `__newindex` refuses. A
-//! script cannot reach that metatable: piccolo's `getmetatable` and
-//! `setmetatable` take tables only and `rawset` needs a table, so a write to a
-//! host value always fails. Readers hand back fresh values on every call, so a
-//! script holds copies and nothing it does reaches the host's input.
-//!
-//! Byte offsets are 0-based, as spans are; lists are the Lua way, 1-based.
-
 use knot_document::KnotFoldKindV1;
 use crate::lua_host::{Endpoint, Host, Range, check_range, field, host_of, make, refuse, span};
 use crate::{NOTE_FORMATS, ReadingInput, ReadingItemKind, ReadingNoteV1, ReadingRowV1, hex32};
 use didgeridoo::{Callback, CallbackReturn, Context, Error, MetaMethod, Stack, Table, Value};
 use std::sync::Arc;
 
-/// The names a Lua reading may call. `text_in` is a method of a document
-/// (`document():text_in(span)`); the rest are globals.
 pub const READING_SURFACE: [&str; 10] = [
     "document",
     "outline",
@@ -36,7 +17,6 @@ pub const READING_SURFACE: [&str; 10] = [
     "text_in",
 ];
 
-/// Charge fuel for host work: one unit per item, at least one.
 fn charge(exec: &mut didgeridoo::Execution<'_, '_>, units: usize) {
     exec.fuel()
         .consume(i32::try_from(units.max(1)).unwrap_or(i32::MAX));
@@ -57,7 +37,6 @@ fn list<'gc>(
     Ok(table.into())
 }
 
-/// Install the reading surface in a state's globals.
 pub(crate) fn install<'gc>(ctx: Context<'gc>, input: &Arc<ReadingInput>) -> Result<(), Error<'gc>> {
     let meta = Table::new(&ctx);
     let index = Callback::from_fn_with(&ctx, meta, |meta, ctx, _, mut stack| {
@@ -126,7 +105,6 @@ fn readers<'gc>(
     global(
         "sections",
         Callback::from_fn_with(&ctx, meta, move |meta, ctx, mut exec, mut stack| {
-            // Each section looks ahead through the later headings.
             charge(&mut exec, sections.outline.len().saturating_mul(2));
             let items = section_hosts(&sections);
             stack.replace(ctx, list(ctx, items.map(|host| make(ctx, *meta, host)))?);
@@ -136,8 +114,6 @@ fn readers<'gc>(
     readers_of_records(ctx, meta, input)
 }
 
-/// A section runs to the first later heading at or above its own level;
-/// deeper headings are nested inside it.
 fn section_hosts(input: &ReadingInput) -> impl Iterator<Item = Host> + '_ {
     let items = &input.outline;
     items.iter().enumerate().map(move |(index, item)| {
@@ -234,7 +210,6 @@ fn relation_host(relation: &crate::ReadingRelationV1) -> Host {
     }
 }
 
-/// A string argument as UTF-8 text.
 fn text_arg<'gc>(value: Value<'gc>, what: &str) -> Result<&'gc str, Error<'gc>> {
     match value {
         Value::String(string) => string
@@ -342,7 +317,6 @@ fn note<'gc>(
     Ok(CallbackReturn::Return)
 }
 
-/// The reading item a script value holds, if it holds one.
 pub(crate) fn item_of(value: Value<'_>) -> Option<ReadingItemKind> {
     match host_of(value)? {
         Host::Item(item) => Some(item.clone()),
@@ -350,7 +324,6 @@ pub(crate) fn item_of(value: Value<'_>) -> Option<ReadingItemKind> {
     }
 }
 
-/// The name of a script value for a shape error: a host type's own, else Lua's.
 pub(crate) fn kind_of(value: Value<'_>) -> &'static str {
     host_of(value).map_or_else(|| value.type_name(), Host::type_name)
 }

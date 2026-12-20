@@ -1,14 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Clip evidence retained in the iroh blob store, behind `peers`.
-//!
-//! The reference types, the citation reader and the file-backed store stay in
-//! the parent module and build without a peer transport.
-
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, mpsc};
 use std::thread::{self, JoinHandle};
@@ -20,7 +9,6 @@ use super::{
     KnotClipCitationIndex, KnotClipCitationRecordV1, KnotClipEvidenceRef, KnotClipEvidenceStore,
 };
 
-/// Clip evidence retained in the Murm-owned iroh blob store.
 pub struct BlobClipEvidenceStore {
     blobs: Arc<BlobStore>,
     max_artifact_bytes: u64,
@@ -28,11 +16,6 @@ pub struct BlobClipEvidenceStore {
 }
 
 impl BlobClipEvidenceStore {
-    /// Open the source-owned actor used by synchronous endpoint adapters.
-    ///
-    /// The associated constructor retains its old spelling for callers, but
-    /// returns the resident port rather than hiding a runtime inside this
-    /// store handle.
     pub fn open(
         root: impl AsRef<Path>,
         max_artifact_bytes: u64,
@@ -40,7 +23,6 @@ impl BlobClipEvidenceStore {
         KnotContentRetentionPort::open(root, max_artifact_bytes)
     }
 
-    /// Open a persistent store on the resident host's async runtime.
     pub async fn open_async(
         root: impl AsRef<Path>,
         max_artifact_bytes: u64,
@@ -56,16 +38,10 @@ impl BlobClipEvidenceStore {
         })
     }
 
-    /// Shared store handle for a resident p2p transport.
-    ///
-    /// The direct async handle and [`KnotContentRetentionPort`] can both expose
-    /// the same resident blob actor to the transport host. The port keeps that
-    /// actor and its runtime under source-owned shutdown.
     pub fn resident_blob_store(&self) -> Result<Arc<BlobStore>, String> {
         Ok(Arc::clone(&self.blobs))
     }
 
-    /// Retain from an async resident host without nesting runtimes.
     pub async fn retain_async(
         &self,
         artifact: &KnotClipArtifactV1,
@@ -91,8 +67,6 @@ enum RetentionCommand {
 struct RetentionPortInner {
     commands: mpsc::Sender<RetentionCommand>,
     join: Mutex<Option<JoinHandle<()>>>,
-    /// Absent when the evidence lives in the resident's custody (a door-backed
-    /// port holds no store).
     blobs: Option<Arc<BlobStore>>,
 }
 
@@ -110,11 +84,6 @@ impl Drop for RetentionPortInner {
     }
 }
 
-/// Cloneable source-owned port to the async clip-evidence actor.
-///
-/// Synchronous Graphshell endpoint traits submit work through this port; the
-/// blob store and its Tokio runtime stay in one resident actor. Dropping the
-/// final port flushes and shuts down the store, then joins the actor thread.
 #[derive(Clone)]
 pub struct KnotContentRetentionPort {
     inner: Arc<RetentionPortInner>,
@@ -126,7 +95,6 @@ impl KnotContentRetentionPort {
         self.citation_index.as_ref()
     }
 
-    /// Open one persistent actor-backed retention service.
     pub fn open(root: impl AsRef<Path>, max_artifact_bytes: u64) -> Result<Self, String> {
         Self::open_inner(
             RetentionBacking::Open(root.as_ref().to_path_buf()),
@@ -135,10 +103,6 @@ impl KnotContentRetentionPort {
         )
     }
 
-    /// Open retention with serving custody bound to one domain scope.
-    ///
-    /// The binding lands only after the bytes have been retained and flushed,
-    /// so an authorized reader is never pointed at content the store lacks.
     pub fn open_scoped(
         root: impl AsRef<Path>,
         max_artifact_bytes: u64,
@@ -152,9 +116,6 @@ impl KnotContentRetentionPort {
         )
     }
 
-    /// Retain through the resident's blob door: this process holds no blob
-    /// store, the bytes and their serving authority live in the resident's
-    /// custody under the scope the door binds (cycle breaks P2 step 3).
     #[cfg(feature = "door-custody")]
     pub fn open_door(
         door: Arc<crate::resident::door_evidence::DoorEvidence>,
@@ -163,11 +124,6 @@ impl KnotContentRetentionPort {
         Self::open_inner(RetentionBacking::Door(door), max_artifact_bytes, None)
     }
 
-    /// Borrow the resident's physical blob store while retaining Knot's own
-    /// scoped custody and serving authority.
-    ///
-    /// Dropping the port flushes this lane's writes but does not shut down the
-    /// resident store. The process owner remains its sole lifetime authority.
     pub fn borrow_scoped(
         blobs: Arc<BlobStore>,
         max_artifact_bytes: u64,
@@ -286,7 +242,6 @@ impl KnotContentRetentionPort {
         })
     }
 
-    /// Retain one artifact through the resident actor.
     pub async fn retain_async(
         &self,
         artifact: &KnotClipArtifactV1,
@@ -304,9 +259,6 @@ impl KnotContentRetentionPort {
             .map_err(|_| "content-retention actor dropped its reply".to_string())?
     }
 
-    /// Shared blob handle for the source's sync host.
-    ///
-    /// `None` for a door-backed port, which holds no store.
     pub fn blob_store(&self) -> Option<Arc<BlobStore>> {
         self.inner.blobs.clone()
     }

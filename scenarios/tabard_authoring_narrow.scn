@@ -1,5 +1,3 @@
-# Narrow viewport follows the existing compact Menu > View path.
-# Run with a fresh APPDATA profile and KNOT_THEME_LIBRARY; no real user files.
 assert snap format == Djot
 assert snap dirty == false
 assert snap theme_library_available == true

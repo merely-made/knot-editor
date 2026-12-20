@@ -1,11 +1,4 @@
 #!/usr/bin/env python3
-# Copyright 2026 Mark Alan Boykin
-# This Source Code Form is subject to the terms of the Mozilla Public
-# License, v. 2.0. If a copy of the MPL was not distributed with this
-# file, You can obtain one at https://mozilla.org/MPL/2.0/.
-# SPDX-License-Identifier: MPL-2.0
-"""Optional Python RNS interoperability check, isolated to UDP loopback."""
-
 import argparse
 import pathlib
 import re
@@ -15,6 +8,8 @@ import subprocess
 import sys
 import tempfile
 import time
+
+CLI_DESCRIPTION = """Optional Python RNS interoperability check, isolated to UDP loopback."""
 
 
 def free_udp_port():
@@ -116,7 +111,7 @@ def fetch(python, expected, destination, py_config_dir, timeout):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=CLI_DESCRIPTION)
     parser.add_argument("--launcher")
     parser.add_argument("--reticulum-go")
     parser.add_argument("--snapshot")

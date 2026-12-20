@@ -1,6 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
 #[test]
@@ -245,8 +242,6 @@ fn saving_an_active_theme_identity_does_not_apply_the_new_definition_implicitly(
         original.palette.surface,
     );
     action(&mut host, "edit-themes");
-    // Reopening this old applied definition creates a user copy, so first
-    // discard that intake and choose the updated saved library definition.
     action(&mut host, "discard");
     assert!(
         host.click_on(&Selector::role("button").with_attr("data-theme-id", &original_theme.id))

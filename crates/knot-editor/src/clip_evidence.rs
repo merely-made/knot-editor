@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Endpoint-owned retention for source artifacts attached to clips.
-
 use std::collections::BTreeMap;
 use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
@@ -19,12 +11,6 @@ use serde::{Deserialize, Serialize};
 
 static NEXT_TEMPORARY: AtomicU64 = AtomicU64::new(0);
 
-/// Portable content identity written into clip provenance.
-///
-/// References serialize a shared [`PortableContentRefV1`]: RFC 6920 SHA-256
-/// identity beside the BLAKE3 address iroh uses. The public normalized fields
-/// preserve the established Knot API. The bare `urn:blake3` record written
-/// before portable content is refused by name.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct KnotClipEvidenceRef {
     pub content_uri: String,
@@ -37,9 +23,6 @@ pub struct KnotClipEvidenceRef {
 }
 
 impl KnotClipEvidenceRef {
-    /// Read a selected text range from already retained bytes. This has no
-    /// fetch path: size, portable SHA-256 and transport BLAKE3 are checked
-    /// before the selector can expose any text.
     pub fn selected_text(
         &self,
         bytes: &[u8],
@@ -61,13 +44,10 @@ impl KnotClipEvidenceRef {
         }
     }
 
-    /// The shared portable reference.
     pub fn portable_content(&self) -> &PortableContentRefV1 {
         &self.portable
     }
 
-    /// The BLAKE3 address the portable URI names, checked against the
-    /// normalized fields.
     fn blake3_address(&self) -> Result<[u8; 32], String> {
         let content = &self.portable;
         if self.content_uri != content.portable_id.to_string()
@@ -79,13 +59,11 @@ impl KnotClipEvidenceRef {
         Ok(*content.transport.as_bytes())
     }
 
-    /// Resolve the portable URI into the transport blob hash it names.
     #[cfg(feature = "peers")]
     pub fn blob_hash(&self) -> Result<transport::BlobHash, String> {
         self.blake3_address().map(transport::BlobHash::from_bytes)
     }
 
-    /// Check bytes before they are exposed as the retained source artifact.
     pub fn verify_bytes(&self, bytes: &[u8]) -> Result<(), String> {
         if u64::try_from(bytes.len()).ok() != Some(self.byte_size) {
             return Err("clip evidence byte length does not match its reference".into());
@@ -100,9 +78,6 @@ impl KnotClipEvidenceRef {
     }
 }
 
-/// One authored clip occurrence. Unlike the blob inventory, this preserves
-/// document order and repeated citations, including equal text from different
-/// source identities. The note owns these facts, not a live origin.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct KnotClipCitation {
     pub source_url: String,
@@ -114,9 +89,6 @@ pub struct KnotClipCitation {
 }
 
 impl KnotClipCitation {
-    /// Verify one retained artifact and resolve its single exact scalar
-    /// range. A supplied quote must agree with that range. DOM selectors need
-    /// their own capable reader and are never silently treated as text ranges.
     pub fn read_passage(&self, artifact: usize, bytes: &[u8]) -> Result<String, String> {
         let reference = self
             .evidence
@@ -140,9 +112,6 @@ impl KnotClipCitation {
     }
 }
 
-/// Decode evidence-bearing clip occurrences from the note itself. Unknown
-/// fields remain forward-compatible; reference-only notes still work through
-/// `clip_evidence_references` without claiming an exact passage.
 pub fn clip_citations(source: &[u8]) -> Result<Vec<KnotClipCitation>, String> {
     provenance_records(source)?
         .into_iter()
@@ -270,8 +239,6 @@ impl<'de> Deserialize<'de> for KnotClipEvidenceRef {
         D: serde::Deserializer<'de>,
     {
         use serde::de::Error as _;
-        // Clip provenance is JSON inside the note, so the record is read as a
-        // JSON value first to name the old form rather than fail on its shape.
         let value = serde_json::Value::deserialize(deserializer)?;
         if let Some(uri) = value.get("content_uri").and_then(serde_json::Value::as_str) {
             return Err(D::Error::custom(crate::old_form::refusal(
@@ -297,11 +264,6 @@ impl<'de> Deserialize<'de> for KnotClipEvidenceRef {
     }
 }
 
-/// Extract the portable evidence references authored by Knot clip v2 blocks.
-///
-/// These fenced JSON records are Knot-owned metadata inside an ordinary Djot
-/// document. Unknown provenance fields remain forward-compatible; malformed or
-/// internally inconsistent evidence references fail closed.
 pub fn clip_evidence_references(source: &[u8]) -> Result<Vec<KnotClipEvidenceRef>, String> {
     let mut references = BTreeMap::<String, KnotClipEvidenceRef>::new();
     let mut identities = BTreeMap::<String, (u64, PortableContentRefV1)>::new();
@@ -331,8 +293,6 @@ pub fn clip_evidence_references(source: &[u8]) -> Result<Vec<KnotClipEvidenceRef
                 identities
                     .entry(reference.digest.clone())
                     .or_insert((reference.byte_size, reference.portable.clone()));
-                // A content digest owns bytes. URI, role and media type belong
-                // to each citation, and may legitimately differ for those bytes.
                 let key = serde_json::to_string(&reference).map_err(|e| e.to_string())?;
                 references.entry(key).or_insert(reference);
             }
@@ -341,10 +301,7 @@ pub fn clip_evidence_references(source: &[u8]) -> Result<Vec<KnotClipEvidenceRef
     Ok(references.into_values().collect())
 }
 
-/// Host-injected authority for retaining clip evidence.
 pub trait KnotClipEvidenceStore: Send {
-    /// Retain an artifact under its content identity. Implementations must be
-    /// idempotent for identical bytes.
     fn retain(&mut self, artifact: &KnotClipArtifactV1) -> Result<KnotClipEvidenceRef, String>;
 
     fn supports_citation_context(&self) -> bool {
@@ -359,7 +316,6 @@ pub trait KnotClipEvidenceStore: Send {
 mod citations;
 pub use citations::{KnotClipCitationIndex, KnotClipCitationRecordV1, ResolvedClipCitation};
 
-/// A content-addressed local store rooted at an explicitly configured path.
 pub struct FileClipEvidenceStore {
     root: PathBuf,
     max_artifact_bytes: u64,

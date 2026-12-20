@@ -1,13 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Provider graduation as a host sees it across restarts: the sealed vault
-//! index keeps the identity that built it, a changed preference is refused
-//! with a rebuild offered, and the rebuild is an explicit command.
-
 use std::fs;
 use std::path::Path;
 
@@ -52,14 +42,12 @@ fn a_changed_preference_is_refused_across_restart_until_the_writer_rebuilds() {
     let temp = tempdir().unwrap();
     let root = temp.path().join("vault");
 
-    // First run: the default preference seals a lexical index.
     {
         let vault = field_notes(&root);
         let search = KnotSearch::build(None, Some(&vault), SearchConfig::default()).unwrap();
         assert_eq!(search.identity().provider, KnotEmbeddingProvider::Lexical);
     }
 
-    // Restart under the same preference: the sealed identity answers.
     let vault = KnotVault::open(&root, VAULT_KEY).unwrap();
     let sealed = vault.load_search_index().unwrap().unwrap();
     let recorded = sealed
@@ -81,9 +69,6 @@ fn a_changed_preference_is_refused_across_restart_until_the_writer_rebuilds() {
         ("heron", SearchLane::Vault)
     );
 
-    // Restart under a different lexical shape stands in for any provider
-    // change: both build and query refuse, name both identities, and leave
-    // the sealed record as it was.
     let changed = SearchConfig {
         dimensions: 256,
         ..SearchConfig::default()
@@ -109,7 +94,6 @@ fn a_changed_preference_is_refused_across_restart_until_the_writer_rebuilds() {
         Some(recorded)
     );
 
-    // The writer accepts the offer.
     let mut reports: Vec<SearchProgress> = Vec::new();
     changed_search
         .rebuild_vault_index(&vault, |report| reports.push(report))
@@ -118,7 +102,6 @@ fn a_changed_preference_is_refused_across_restart_until_the_writer_rebuilds() {
     assert_eq!((last.visited, last.indexed, last.total), (2, 2, 2));
     drop(vault);
 
-    // And the next restart finds the new identity sealed.
     let vault = KnotVault::open(&root, VAULT_KEY).unwrap();
     assert_eq!(
         vault
@@ -141,7 +124,6 @@ fn bert_is_reachable_only_through_verified_writer_custody() {
     let vault = field_notes(&temp.path().join("vault"));
     let models = temp.path().join("models");
 
-    // No directory: refused, nothing sealed.
     let absent = SearchConfig {
         embedding: KnotEmbeddingPreference::bert_cpu(KnotModelWeights::at(
             models.join("all-MiniLM-L6-v2"),
@@ -154,8 +136,6 @@ fn bert_is_reachable_only_through_verified_writer_custody() {
     assert!(matches!(refusal, KnotSearchError::WeightsUnreadable { .. }));
     assert!(vault.load_search_index().unwrap().is_none());
 
-    // A directory with the right shape. The writer learns its digest, pins
-    // it, and custody passes; a wrong pin does not.
     let directory = models.join("all-MiniLM-L6-v2");
     fs::create_dir_all(&directory).unwrap();
     for artifact in KNOT_BERT_ARTIFACTS {
@@ -197,8 +177,6 @@ fn bert_is_reachable_only_through_verified_writer_custody() {
         "no lexical index under a BERT preference"
     );
 
-    // Identity a BERT build would record, sealed by hand: a lexical search
-    // refuses it by name rather than scoring 384-dimension vectors.
     let bert = KnotIndexIdentity {
         provider: KnotEmbeddingProvider::BertCpu,
         model: "all-MiniLM-L6-v2".into(),
@@ -221,10 +199,6 @@ fn bert_is_reachable_only_through_verified_writer_custody() {
     assert!(refusal.offers_rebuild());
 }
 
-/// A real BERT CPU index over writer-supplied weights. Ignored by default: it
-/// needs a model directory, and Knot never fetches one. Run with
-/// `KNOT_BERT_MODEL_DIR=<dir> cargo test -p knot-editor --features embed-bert
-/// --test search_provider_identity -- --ignored --nocapture`.
 #[cfg(feature = "embed-bert")]
 #[test]
 #[ignore = "needs writer-supplied weights named by KNOT_BERT_MODEL_DIR"]
@@ -275,9 +249,6 @@ fn a_real_bert_cpu_index_builds_queries_and_is_refused_by_the_lexical_default() 
         Some(&identity)
     );
 
-    // Neither query shares a word with either note, so lexical similarity
-    // has nothing to go on; and "quince" sorts after "heron", so a tie
-    // broken by id cannot produce the first answer.
     for (query, expected) in [
         ("fruit tree flowers following a cold night", "quince"),
         ("wading bird near water", "heron"),
@@ -297,7 +268,6 @@ fn a_real_bert_cpu_index_builds_queries_and_is_refused_by_the_lexical_default() 
     assert!(refusal.offers_rebuild());
     drop((search, vault));
 
-    // Restart pinned to the digest the first build recorded.
     let vault = KnotVault::open(&root, VAULT_KEY).unwrap();
     let reopened = KnotSearch::build(
         None,
@@ -319,9 +289,6 @@ fn a_real_bert_cpu_index_builds_queries_and_is_refused_by_the_lexical_default() 
         .unwrap();
     assert_eq!(hits[0].id, "quince");
 
-    // The writer renames the directory. The same bytes under another name are
-    // the same model, so the sealed index answers with no rebuild. Hard links,
-    // so the weights are not duplicated unless temp is on another volume.
     let renamed = temp.path().join("minilm-renamed");
     fs::create_dir_all(&renamed).unwrap();
     for artifact in KNOT_BERT_ARTIFACTS {

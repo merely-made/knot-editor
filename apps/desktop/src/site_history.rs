@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Explicit host-granted saved-site history. A checkpoint is separate from
-//! saving source, serving a site, and retaining a composition in a persona.
-
 use crate::{
     documents::SiteKey,
     workspace::{DesktopState, DesktopView},
@@ -22,7 +13,6 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-/// Embeddings supply their own backend, including sealed storage when needed.
 pub type SiteHistoryStore = SiteHistory<Box<dyn muniment::Backend + Send + Sync>>;
 
 #[derive(Default)]
@@ -57,8 +47,6 @@ impl SiteHistoryState {
 }
 
 impl DesktopState {
-    /// Attach optional history authority. A busy store cannot be switched until
-    /// its completion is observed, so a confirmed write is not lost from status.
     pub fn set_site_history(&mut self, store: Option<SiteHistoryStore>) {
         if self.scroll.history.busy() {
             self.message =

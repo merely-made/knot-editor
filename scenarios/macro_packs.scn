@@ -1,8 +1,3 @@
-# Macro packs MP3: a writer-invoked Lua command pack edits the focused source as
-# one undo step, an ungranted pack is refused, and a reload changes behaviour.
-# Launch with a scratch copy of fixtures/macro_quotes.djot and isolated settings
-# (APPDATA) at KNOT_TEST_WIDTH=1200, where macOS's client title bar shows View and
-# Packs as top-level menus; see scenarios/README.md.
 log knot macro-packs: launched
 assert snap format == Djot
 assert snap document == macro_quotes.djot

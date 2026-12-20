@@ -1,15 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Resident host for one private Knot publishing service.
-//!
-//! The host keeps publication selection, revocations, and live-session
-//! accounting. It neither changes `KnotSyncHost` nor exposes its paired writer
-//! transport: read publication has a different authority and lifetime.
-
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -33,8 +21,6 @@ use crate::{
     PublishWireLimits, decode_request, encode_response,
 };
 
-/// Owner-configurable serving limits. The candidate codec applies its own hard
-/// caps before any request or body allocation.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct KnotPublishHostLimits {
     pub wire: PublishWireLimits,
@@ -50,8 +36,6 @@ impl Default for KnotPublishHostLimits {
     }
 }
 
-/// Terminal outcome for one accepted carrier stream. It intentionally carries
-/// no source bytes: readers receive those only on the encrypted stream.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum KnotPublishServeOutcome {
     Responded,
@@ -59,7 +43,6 @@ pub enum KnotPublishServeOutcome {
     Lapsed(AuthorityLapse),
 }
 
-/// Failure while running a host-owned carrier stream.
 #[derive(Debug, thiserror::Error)]
 pub enum KnotPublishHostError {
     #[error(transparent)]
@@ -74,7 +57,6 @@ pub enum KnotPublishHostError {
     Publish(#[from] KnotPublishError),
 }
 
-/// A library host for an explicitly selected retained Knot catalog.
 #[derive(Clone)]
 pub struct KnotPublishHost<B> {
     identity: Ed25519Keypair,
@@ -90,10 +72,6 @@ pub struct KnotPublishHost<B> {
     now_ms: Arc<dyn Fn() -> u64 + Send + Sync>,
 }
 
-/// The independently retained read material a startup-unlocked Knot vault
-/// hands to the publishing service. It keeps the carrier identity equal to the
-/// signed writer/device identity while leaving the editor's mutable vault
-/// handle with the authoring endpoint.
 pub struct KnotPublishSource {
     identity: Ed25519Keypair,
     store: KnotSyncStore<muniment::RedbBackend>,
@@ -113,18 +91,14 @@ impl KnotPublishSource {
         }
     }
 
-    /// The device key that must own both the outer carrier and inner Noise
-    /// identity for this host.
     pub fn transport_seed(&self) -> [u8; 32] {
         self.identity.to_seed()
     }
 
-    /// The stable public carrier identity advertised in a share ticket.
     pub fn publisher(&self) -> [u8; 32] {
         self.identity.public_key().to_bytes()
     }
 
-    /// Move the retained source material into one live publishing host.
     pub fn into_host(
         self,
         policy: LocalNetworkPolicy,
@@ -146,8 +120,6 @@ impl<B> KnotPublishHost<B>
 where
     B: Backend + Clone,
 {
-    /// Build a host from holder-only state. The caller retains owner controls
-    /// through [`Self::publish`], [`Self::unpublish`], and [`Self::revocations`].
     pub fn new(
         identity: Ed25519Keypair,
         policy: LocalNetworkPolicy,
@@ -171,44 +143,34 @@ where
         }
     }
 
-    /// Replace the wall clock for deterministic carrier receipts.
     pub fn with_clock(mut self, now_ms: impl Fn() -> u64 + Send + Sync + 'static) -> Self {
         self.now_ms = Arc::new(now_ms);
         self
     }
 
-    /// Configure setup before serving. Cloned hosts retain the same shared gate.
     pub fn with_secure_setup(mut self, max_pending: usize, limits: SetupLimits) -> Self {
         self.setup_gate = SetupGate::new(max_pending);
         self.setup_limits = limits;
         self
     }
 
-    /// Counter-only setup diagnostics, separate from admitted serving slots.
     pub fn setup_stats(&self) -> SetupStats {
         self.setup_gate.stats()
     }
 
-    /// Add one explicit owner selection to the served catalog.
     pub async fn publish(&self, source_document: impl Into<String>) -> PublicationId {
         self.catalog.write().await.publish(source_document)
     }
 
-    /// Withdraw one selection. Holding the catalog read guard through response
-    /// writing makes this linearize before or after a bounded response.
     pub async fn unpublish(&self, id: PublicationId) -> bool {
         self.catalog.write().await.unpublish(id).is_some()
     }
 
-    /// Inspect owner-visible retained sources before selecting one.
     pub async fn candidates(&self) -> Result<Vec<KnotPublishCandidate>, KnotPublishError> {
         let catalog = self.catalog.read().await.clone();
         catalog.candidates(&self.store, &self.vault).await
     }
 
-    /// Issue one reader-bound share through this host's current catalog.
-    /// The host, not a product pane, supplies the transport identity encoded in
-    /// the ticket so the reader cannot be directed to a different carrier.
     pub async fn issue_share<P: personae::IdentityProvider>(
         &self,
         issuer: &P,
@@ -218,18 +180,14 @@ where
         self.catalog.read().await.issue_share(issuer, request)
     }
 
-    /// The owner-maintained revocation ledger. Admission snapshots it; a
-    /// response rereads it and holds the read guard through its final write.
     pub fn revocations(&self) -> Arc<RwLock<RevocationLedger>> {
         Arc::clone(&self.revocations)
     }
 
-    /// Currently reserved admitted serving slots.
     pub fn active_sessions(&self) -> u32 {
         self.active_sessions.load(Ordering::Acquire)
     }
 
-    /// Accept and serve one candidate one-request publishing stream.
     pub async fn accept_and_serve<T: Transport>(
         &self,
         transport: &T,
@@ -259,8 +217,6 @@ where
             ));
         };
         let authority = RetainedAuthority::from_admitted(&session.session);
-        // Keep the verified channel facts alongside the admitted authority
-        // for the complete response/revocation lifetime.
         self.serve_admitted(&mut session.session, authority).await
     }
 
@@ -299,10 +255,6 @@ where
             | PublishRequest::GetVersion { publication, .. } => Some(publication),
         };
 
-        // Materialize under snapshots, then take both final read guards before
-        // writing. A revocation or unpublish that wins either writer lock
-        // prevents this response; a response guard already held denotes the
-        // bounded response that was in flight first.
         let initial_ledger = self.revocations.read().await.clone();
         let initial_catalog = self.catalog.read().await.clone();
         let selected_source = requested_publication.and_then(|publication| {
@@ -364,8 +316,6 @@ where
         };
         let encoded = match encode_response(&response, self.limits.wire) {
             Ok(encoded) => encoded,
-            // A response that would exceed the owner's ceilings never writes a
-            // body. It joins other unavailable source states on the wire.
             Err(PublishWireError::ResponseLimit | PublishWireError::TooLarge) => {
                 encode_response(&PublishResponse::NotAvailable, self.limits.wire)?
             },

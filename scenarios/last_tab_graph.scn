@@ -1,4 +1,3 @@
-# Step 9: closing the last source reveals the actual shared Mere V2b view.
 log knot last-tab-graph: launched
 assert snap document_count == 1
 click role:button @aria-label=Close field_notes.djot

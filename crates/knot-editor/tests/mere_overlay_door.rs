@@ -1,15 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Knot's overmap layer against a live mere's route (cycle breaks P2
-//! remainder, ruling 3). Ported from Mere's `resident_mere` tests, which drove
-//! `MereOverlay` against the module's private test `Fixture`; that fixture is
-//! now public behind `mere-resident`'s `test-fixtures` feature, so Knot is a
-//! consumer of the published crate.
-
 #![cfg(feature = "mere-overlay")]
 
 use std::collections::HashMap;
@@ -79,7 +67,6 @@ fn apply(snapshot: &ProjectionSnapshot, edits: Vec<kernel::graph::CapturedDelta>
     }
 }
 
-/// The sessions a list shows, oldest first.
 fn session_ids(snapshot: &ProjectionSnapshot) -> Vec<SessionId> {
     snapshot
         .scene
@@ -95,8 +82,6 @@ fn session_ids(snapshot: &ProjectionSnapshot) -> Vec<SessionId> {
         .collect()
 }
 
-/// A lifecycle step taken from `snapshot`. The payload names the session, so
-/// the target is only a placeholder.
 fn sessions_step(
     snapshot: &ProjectionSnapshot,
     intent: &str,
@@ -112,8 +97,6 @@ fn sessions_step(
     }
 }
 
-/// The route as the adapter reads it: both projections, the cards they name,
-/// and the model they fill.
 struct RouteRead {
     model: MereViewModel,
 }
@@ -142,9 +125,6 @@ fn label_of(model: &MereViewModel, n: u128) -> Option<String> {
         .map(|node| node.label.clone())
 }
 
-/// Djinn's application door over `fixture`'s catalog, admitting Knot's
-/// overlay as `knot-editor`, with a keeper over a fixed fixture profile.
-/// Returns the door's address, its task scope and the server task.
 async fn knot_door(
     fixture: &Fixture,
 ) -> (
@@ -207,9 +187,6 @@ async fn knot_door(
     (address, tasks, server)
 }
 
-/// Knot's overmap layer (knot-editor `mere_overlay`) saves the attached
-/// session to the archive and opens it again, through the first-party
-/// door as `knot-editor`, and reads the codicil back from the route.
 #[tokio::test(flavor = "multi_thread")]
 async fn knot_overlay_saves_and_opens_an_archive_through_the_door() {
     use knot_editor::mere_overlay::MereOverlay;
@@ -304,10 +281,6 @@ async fn knot_overlay_saves_and_opens_an_archive_through_the_door() {
     server.abort();
 }
 
-/// Knot's overmap layer carries a merge to the route: it asks the branch
-/// to merge into its source, reads the pending merge back as its card,
-/// keeps a choice for the conflict, is told Apply waits for one, and
-/// applies, through the first-party door as `knot-editor`.
 #[tokio::test(flavor = "multi_thread")]
 async fn knot_overlay_merges_a_branch_through_the_door() {
     use knot_editor::mere_overlay::MereOverlay;

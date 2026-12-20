@@ -1,8 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-//! Independent retained-host receipts for the automatic give-way policy.
-
 use cambium_genet_winit_host::{Harness, Init, KeyPress, NamedKey, WindowCommands};
 use knot_desktop::{
     desktop_sheet,
@@ -27,8 +22,6 @@ fn settle(host: &mut Host, width: f32, height: f32) {
 
 fn launch(session: KnotDocumentSession) -> Host {
     let mut state = DesktopState::with_path(session, WindowCommands::new(), None);
-    // These receipts activate the plain toolbar's reading buttons. Select
-    // that supported chrome explicitly instead of inheriting the OS default.
     state.set_command_chrome(CommandChrome::PlainRow);
     let mut host = Harness::with_hooks(
         Init {
@@ -93,8 +86,6 @@ fn resize_and_font_matrix_preserves_source_and_canonical_tree_and_restores_ratio
                 x >= -0.5 && x + w <= width + 0.5,
                 "writing outside viewport {width}: {x}/{w}"
             );
-            // If there is room for source plus both rails and frame insets,
-            // the measured writing area must fit 77ch plus its own34px inset.
             let text = 77.0 * f32::from(size) * 0.6;
             if width >= text + 58.0 + 56.0 + 40.0 + 2.0 {
                 assert!(
@@ -114,8 +105,6 @@ fn resize_and_font_matrix_preserves_source_and_canonical_tree_and_restores_ratio
                 );
             }
         }
-        // At 24px, the canonical source share needs more than3000px to fit
-        // 77ch. A genuinely roomy viewport must restore it without squeezing.
         settle(&mut host, 4000.0, 800.0);
         assert!(
             host.state().presentation.splits.is_empty(),

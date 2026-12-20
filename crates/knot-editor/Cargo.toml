@@ -8,8 +8,6 @@ license.workspace = true
 repository.workspace = true
 description = "Files-in-place local-first Djot editor, document authority, and peer sync."
 
-# Both bins reach a peer: `knot_endpoint` takes the iroh clip-evidence store and
-# mere-fetch for effect fetches, `knot_sync_host` is the resident sync host.
 [[bin]]
 name = "knot_endpoint"
 path = "src/bin/knot_endpoint.rs"
@@ -20,36 +18,27 @@ name = "knot_sync_host"
 path = "src/bin/knot_sync_host.rs"
 required-features = ["peers"]
 
-# Hands a completed site to the resident, which keeps serving it.
 [[bin]]
 name = "knot_site"
 path = "src/bin/knot_site.rs"
 required-features = ["site-handoff"]
 
-# Spawns the `knot_endpoint` bin, which needs `peers`.
 [[test]]
 name = "revision_bell"
 required-features = ["peers"]
 
-# Both examples stand up a peer transport.
-# Starts the supervised sync host with the resident's blob door.
 [[test]]
 name = "supervised_evidence"
 required-features = ["door-custody"]
 
-# The same child offers the `knot` route as a projection provider; a viewer
-# reads and saves through it (ported from Mere's knot_checkpoint_receiving).
 [[test]]
 name = "supervised_projection"
 required-features = ["door-custody"]
 
-# Knot's overlay against a live mere route, over mere-resident's `test-fixtures`.
 [[test]]
 name = "mere_overlay_door"
 required-features = ["mere-overlay"]
 
-# The seed-residue run of Knot's own source, session, capture retention and sync
-# host (moved from Mere's resident). No libtest harness: the allocator is process-wide.
 [[test]]
 name = "knot_residue"
 harness = false
@@ -65,34 +54,12 @@ required-features = ["peers"]
 
 [features]
 default = []
-# Search embedders beyond the lexical default. Off by default so an ordinary
-# build stays on esp's serde-only tree: no burn, no tokenizers. A writer still
-# has to supply the model directory; these only compile the provider in.
 embed-bert = ["esp/bert"]
 embed-bert-wgpu = ["embed-bert", "esp/bert-wgpu"]
-# A resident mere's sessions and archive as an overmap layer above Knot's
-# catalog graph (`mere_overlay`). Off by default so the library Djinn embeds
-# takes no view cone unless it asks.
 mere-overlay = ["dep:mere-overmap", "dep:mere-view"]
-# Everything that reaches a peer or the network: the Mark QUIC read host, the
-# publish carrier, client and host, `KnotSyncStore::join`, the resident sync host,
-# the iroh-backed clip-evidence store (`BlobClipEvidenceStore`,
-# `content_blob_store`), and the bins' mere-fetch. Off by default, so the library
-# links no iroh, quinn, murm-overlay or reqwest: Knot is an offline application
-# unless a consumer opts in by name (Djinn, Turnstone). `tools/check_profile.py
-# library` keeps the default honest.
-# The native `knot_endpoint` binary also offers a read-only directory through
-# Djinn's app door. The library default remains free of native provider code.
 projection-provider = ["graphshell-door/projection-provider"]
-# The `knot_site` client: hand a completed site to the resident on its
-# published-site route (`knot_site::handoff`).
 site-handoff = ["dep:site-host"]
-# The resident's blob custody through its door: a supervised host holds no store
-# and serves evidence the resident keeps (`resident::door_evidence`). It also offers
-# Knot's projection (route `knot`) through the door's projection-provider route.
 door-custody = ["peers", "projection-provider", "graphshell-door/blob-serve"]
-# Knot's editor as the buffer behind a block pane (`block_editor`), implementing
-# Cambium's `BlockEditor`. Off by default; it links no application.
 block-editor = ["dep:cambium"]
 peers = ["dep:transport", "dep:quinn", "dep:rustls", "dep:fetch", "dep:murm-sync", "knot-sync/peers"]
 
@@ -108,9 +75,6 @@ periplus.workspace = true
 eidetic = { workspace = true, features = ["json-schema"] }
 fetch = { workspace = true, optional = true }
 fleece.workspace = true
-# The custody client: Knot reaches its persona keys by calling Djinn (dramatis
-# DR-C), through the application door (Mere stack lift plan P1); no
-# `graphshell` in the library.
 graphshell-endpoint = { workspace = true, features = ["projection", "stdio"] }
 graphshell-door = { workspace = true, features = ["projection-door"] }
 ostiary = { workspace = true, features = ["native"] }
@@ -128,12 +92,6 @@ knot-catalog.workspace = true
 muniment = { workspace = true, features = ["redb"] }
 mora.workspace = true
 mora-cmudict.workspace = true
-# `endpoint.rs` names `nematic::HtmlFragmentEngine`, which is behind nematic's
-# `html-fragment` feature. The workspace pin is `default-features = false`, so
-# until the 2026-09-03 boundary repoint this compiled only because
-# knot-editor-host resolved from genet.git and pulled nematic's defaults in
-# through genet's own workspace table. knot-editor-host resolves from mere.git
-# now, whose table names no defaults, so the feature is named where it is used.
 nematic = { workspace = true, features = ["html-fragment"] }
 notify = "8"
 notochord = { workspace = true, features = ["tokio"] }
@@ -156,8 +114,6 @@ script-didge.workspace = true
 servitor.workspace = true
 pandect.workspace = true
 esp.workspace = true
-# Stickleback supplies local storage and admission. `peers` adds murm-sync;
-# the store, validation and merge APIs stay available offline.
 stickleback.workspace = true
 thiserror = "2"
 transport = { workspace = true, features = ["noise", "notochord"], optional = true }
@@ -169,31 +125,16 @@ uuid.workspace = true
 zeroize = { version = "1", features = ["derive"] }
 
 [dev-dependencies]
-# The resident that supervises Knot's sync host, as a git dev-dependency on its
-# main (cycle breaks P2 step 2; a dev edge from an app to Mere is the legal
-# direction under D6): `tests/supervised_evidence.rs` hosts its door in
-# process and starts the real `knot_sync_host` as the supervised child.
 mere-resident = { git = "https://github.com/merely-made/graphshell.git", branch = "main", default-features = false, features = ["in-process-custody", "test-fixtures"] }
 djinn = { git = "https://github.com/merely-made/armillary.git", branch = "main", default-features = false, features = ["resident", "door-serve"] }
-# `test-support`: the in-memory wallet store a test installs for its data root
-# (dramatis custody D5); test builds have no implicit OS store.
 castellan = { git = "https://github.com/merely-made/dramatis.git", branch = "main", features = ["test-support"] }
 dramatis-resident = { git = "https://github.com/merely-made/dramatis.git", branch = "main", default-features = false }
-# The signed relation projection test (moved from Mere's resident, cycle breaks P2).
 kernel.workspace = true
 incipit-session.workspace = true
-# The names the kernel re-exported from the engine, at their home (engine split D141).
 mere = { version = "0.1.0", git = "https://github.com/merely-made/mere.git", branch = "main", default-features = false }
 incipit.workspace = true
-# Hest declarations and invocation data in the real script-fence receiving test.
 cambium.workspace = true
 illume.workspace = true
-# The serving half the tests and `k2_peer` stand up: admission, the endpoint
-# catalog, the session loop and the projection host (Mere's `graphshell-host`,
-# stack lift plan P4), and the client state the tests read back with.
-# Its `view` receipts (`rosette_projection`) and `sessions` (`revision_bell`)
-# are `graphshell_host`'s too. The app-route receipt that ran Graphshell's
-# broker moved to Djinn with the broker (P5).
 graphshell-host = { workspace = true, features = ["native"] }
 graphshell-client.workspace = true
 scenomise.workspace = true
@@ -203,8 +144,6 @@ gemot.workspace = true
 graphshell-endpoint = { workspace = true, features = ["local"] }
 rcgen = "0.14"
 taproot = { workspace = true }
-# The residue test's iroh-alone baseline, built as mere-transport's seed
-# residue test builds it.
 iroh = "1.0.3"
 tempfile = "3"
 armillary = { git = "https://github.com/merely-made/armillary.git", branch = "main", features = ["tokio"] }

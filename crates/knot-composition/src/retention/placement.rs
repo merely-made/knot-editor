@@ -1,7 +1,3 @@
-//! A normalized placement record using the shared scene snapshot and trace.
-//! Its canonical base depends on copied disclosure and anchors, never on card
-//! measurement, arrangement, selection, camera, or reading emphasis.
-
 use super::{ProjectionRecipeMaterial, RecipeScenePresentation};
 use crate::CollectionError;
 use sceno::{
@@ -29,8 +25,6 @@ fn canonical(
             .expect("eight digest bytes"),
     ));
     let mut scene = Scene::new();
-    // The full digest makes exact base comparison protect the complete source
-    // binding rather than relying only on the epoch's 64 bits.
     scene.spaces[0].name = Some(format!("knot.recipe.placement.v1:{}", digest.to_hex()));
     scene.bounds = Rect::new(Vec2::ZERO, Size2::new(1.0, 1.0));
     let mut occurrences: Vec<_> = material.dataset.dataset.occurrences.iter().collect();
@@ -142,11 +136,6 @@ fn positions(
 }
 
 impl ProjectionRecipeMaterial {
-    /// Explicitly keep the complete displayed pose of this exact copied scene.
-    /// Hidden background occurrences still belong to the pose. Individual
-    /// pointer edits retain their separate visibility guard below. Every trace
-    /// addition succeeds together or this material remains unchanged; the host
-    /// records the complete candidate as one undoable edit.
     pub fn capture_scene_positions(
         &mut self,
         pose: &BTreeMap<String, [f32; 2]>,
@@ -224,8 +213,6 @@ impl ProjectionRecipeMaterial {
         Ok(true)
     }
 
-    /// Return only authored overrides. Untouched occurrences continue using
-    /// the current shared compiler's measured placement.
     pub fn scene_positions(&self) -> Result<BTreeMap<String, [f32; 2]>, CollectionError> {
         self.validate()?;
         match self
@@ -238,9 +225,6 @@ impl ProjectionRecipeMaterial {
         }
     }
 
-    /// Commit one placement atomically. Visibility is checked against current
-    /// presentation and disclosed recipe relationships; hidden identities
-    /// cannot acquire authoring authority through a stale event.
     pub fn move_scene_occurrence(
         &mut self,
         id: &str,

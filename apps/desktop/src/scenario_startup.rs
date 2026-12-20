@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-//! Bounded startup policy for marked native acceptance scenarios.
-//!
-//! This only relaxes Mesquite's initial presentation wait for the disposable
-//! public-key fixture. Ordinary launches and unmarked scenario sources retain
-//! Mesquite's normal ten-second timeout.
-
 use std::{ffi::OsStr, path::Path, time::Duration};
 
 pub(crate) const INITIAL_GRACE_ENV: &str = "KNOT_TEST_INITIAL_PRESENTATION_GRACE_SECS";
@@ -16,9 +7,6 @@ const FIXTURE_MARKER: &str = "PUBLIC-TEST-KEYS-NOT-A-PERSONAL-WALLET";
 const FIXTURE_MARKER_CONTENTS: &[u8] =
     b"Synthetic acceptance authority only; all keys are public test constants.\n";
 
-/// Return the configured grace only for a marked synthetic fixture launched
-/// under a Mesquite scenario lane. `read_setting` is deliberately lazy: for
-/// ordinary launches or unmarked sources, the environment value is never read.
 pub(crate) fn initial_presentation_grace(
     scenario_lane: bool,
     first_path: Option<&Path>,
@@ -50,9 +38,6 @@ fn parse_grace_seconds(value: Option<&str>) -> u64 {
         .min(MAX_INITIAL_GRACE_SECS)
 }
 
-/// One-shot timeout restoration. A failed/absent presentation before the first
-/// success keeps the initial allowance; afterward no later failure can re-arm
-/// it.
 pub(crate) struct PresentationGrace {
     active: bool,
     restored: bool,
@@ -66,8 +51,6 @@ impl PresentationGrace {
         }
     }
 
-    /// Called before `Lane::after_frame`, so the successful first frame is
-    /// processed using the normal timeout and the existing lane state.
     pub(crate) fn take_restore_timeout(&mut self, presented: bool) -> Option<Duration> {
         if !self.active || self.restored || !presented {
             return None;
@@ -76,8 +59,6 @@ impl PresentationGrace {
         Some(Duration::from_secs(NORMAL_PRESENTATION_TIMEOUT_SECS))
     }
 
-    /// Run lane restoration at the call site before it admits the same
-    /// after-frame presentation.
     pub(crate) fn before_lane_after_frame(
         &mut self,
         presented: bool,
@@ -118,8 +99,6 @@ mod tests {
         let (_root, source) = marked_source();
         let ordinary_root = tempdir().unwrap();
         let ordinary_source = ordinary_root.path().join("essay.djot");
-        // The source's ordinary filename is not authority; its parent marker
-        // is the exact opt-in boundary.
         let calls = Cell::new(0);
         let read = || {
             calls.set(calls.get() + 1);

@@ -1,4 +1,3 @@
-# Fresh process: portable slot, role map, and authored trace return; runtime does not.
 settle 120
 assert snap document == essay.djot
 click role:button Readings

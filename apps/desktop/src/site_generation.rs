@@ -1,5 +1,3 @@
-// SPDX-License-Identifier: MPL-2.0
-//! Explicit saved-snapshot generation. Building never starts a publisher.
 use crate::{
     documents::SiteKey,
     workspace::{DesktopState, DesktopView},
@@ -180,7 +178,6 @@ mod tests {
     #[test]
     fn build_control_exports_saved_snapshot_without_starting_a_server_or_overwriting() {
         let temp = tempfile::tempdir().unwrap();
-        // Canonical: macOS temp roots pass through /tmp or /var symlinks, which the exporter refuses.
         let root = std::fs::canonicalize(temp.path()).unwrap();
         let site = Site::create_for(&root.join("source"), SiteFormat::Gemini).unwrap();
         let mut state = DesktopState::new(
@@ -228,7 +225,6 @@ mod tests {
         use cambium::TextCommand;
         use knot_document::KnotDocumentIntentV1;
         let temp = tempfile::tempdir().unwrap();
-        // Canonical: macOS temp roots pass through /tmp or /var symlinks, which the exporter refuses.
         let root = std::fs::canonicalize(temp.path()).unwrap();
         let site = Site::create_for(&root.join("source"), SiteFormat::Gemini).unwrap();
         let path = site.page_path("index.gmi").unwrap();
@@ -273,7 +269,6 @@ mod tests {
         use cambium_genet_winit_host::{Harness, Init};
         use taproot::Selector;
         let temp = tempfile::tempdir().unwrap();
-        // Canonical: macOS temp roots pass through /tmp or /var symlinks, which the exporter refuses.
         let root = std::fs::canonicalize(temp.path()).unwrap();
         let site = Site::create_for(&root.join("source"), SiteFormat::Gemini).unwrap();
         let mut state = DesktopState::new(

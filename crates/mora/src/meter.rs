@@ -1,37 +1,19 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Meter: feet, lines, and scansion.
-//!
-//! Accentual meter (English iambic pentameter) and quantitative meter (Latin
-//! dactylic hexameter) are the same matcher reading a different feature of the
-//! same syllables. [`Mode`] chooses which, and that is the whole difference.
-
 use crate::phone::Phone;
 use crate::syllable::Syllable;
 use crate::weight::{Weight, WeightRule, weight};
 
-/// One position in a metrical pattern.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Beat {
     Strong,
     Weak,
 }
 
-/// Which property of a syllable carries the beat.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Mode {
-    /// Stress carries it: the Germanic and English reading.
     Accentual,
-    /// Weight carries it: the Greek and Latin reading, and the reason this
-    /// crate counts morae at all.
     Quantitative,
 }
 
-/// Read the beat of every syllable under `mode`.
 pub fn beats_into(
     phones: &[Phone],
     syllables: &[Syllable],
@@ -57,7 +39,6 @@ pub fn beats_into(
     Some(syllables.len())
 }
 
-/// Read the beat of every syllable under `mode`.
 #[cfg(feature = "alloc")]
 pub fn beats(
     phones: &[Phone],
@@ -70,7 +51,6 @@ pub fn beats(
     out
 }
 
-/// A metrical foot.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Foot {
     Iamb,
@@ -84,7 +64,6 @@ pub enum Foot {
 }
 
 impl Foot {
-    /// The beats this foot expects.
     pub const fn pattern(self) -> &'static [Beat] {
         use Beat::{Strong as S, Weak as W};
         match self {
@@ -99,16 +78,13 @@ impl Foot {
         }
     }
 
-    /// Syllable positions in this foot.
     pub const fn positions(self) -> usize {
         self.pattern().len()
     }
 
-    /// The feet worth trying when nothing is known about a line.
     pub const COMMON: [Foot; 4] = [Foot::Iamb, Foot::Trochee, Foot::Dactyl, Foot::Anapest];
 }
 
-/// A line's metrical shape: a foot repeated a number of times.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Meter {
     pub foot: Foot,
@@ -120,44 +96,33 @@ impl Meter {
         Self { foot, feet }
     }
 
-    /// Beats in a full line of this meter.
     pub const fn positions(&self) -> usize {
         self.foot.positions() * self.feet
     }
 
-    /// The expected beat at `position`, wrapping through the foot.
     pub const fn beat_at(&self, position: usize) -> Beat {
         self.foot.pattern()[position % self.foot.positions()]
     }
 }
 
-/// The result of matching beats against a meter.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Scansion {
     pub meter: Meter,
-    /// Positions that matched the expected pattern.
     pub matches: usize,
-    /// Positions read, which is the shorter of the line and the meter.
     pub compared: usize,
-    /// Syllables past the end of the meter, or missing from it. Positive means
-    /// the line ran long, negative means it fell short (a catalectic line ends
-    /// one short by design).
     pub overrun: isize,
 }
 
 impl Scansion {
-    /// Share of compared positions that matched, from 0.0 to 1.0.
     pub fn fit(&self) -> f32 {
         if self.compared == 0 { 0.0 } else { self.matches as f32 / self.compared as f32 }
     }
 
-    /// A line matching its meter at every position, with no syllables spare.
     pub fn is_regular(&self) -> bool {
         self.matches == self.compared && self.overrun == 0 && self.compared > 0
     }
 }
 
-/// Match `beats` against one meter.
 pub fn scan(beats: &[Beat], meter: Meter) -> Scansion {
     let compared = beats.len().min(meter.positions());
     let matches = beats[..compared]
@@ -174,19 +139,11 @@ pub fn scan(beats: &[Beat], meter: Meter) -> Scansion {
     }
 }
 
-/// Try every whole-line meter that `feet` can form over `beats` and keep the
-/// best fit.
-///
-/// Substitution is expected rather than punished: a line of iambic pentameter
-/// with a trochaic first foot still scans as iambic pentameter, and shows up
-/// here as a high but imperfect fit.
 pub fn scan_best(beats: &[Beat], feet: &[Foot]) -> Option<Scansion> {
     let mut best: Option<Scansion> = None;
 
     for &foot in feet {
         let n = beats.len().div_ceil(foot.positions()).max(1);
-        // Consider the line rounded both down and up to whole feet, so a
-        // catalectic line still finds its meter.
         for feet_count in [beats.len() / foot.positions(), n] {
             if feet_count == 0 {
                 continue;
@@ -225,7 +182,6 @@ mod tests {
 
     #[test]
     fn a_trochaic_first_foot_is_a_substitution_not_a_different_meter() {
-        // The classic inversion: strong-weak, then iambic to the end.
         let line = [S, W, W, S, W, S, W, S, W, S];
         let best = scan_best(&line, &Foot::COMMON).unwrap();
         assert_eq!(best.meter.foot, Foot::Iamb);
@@ -246,7 +202,6 @@ mod tests {
 
     #[test]
     fn a_catalectic_line_reports_its_missing_syllable() {
-        // Trochaic tetrameter catalectic: seven syllables, not eight.
         let line = [S, W, S, W, S, W, S];
         let s = scan(&line, Meter::new(Foot::Trochee, 4));
         assert_eq!(s.overrun, -1);
@@ -255,8 +210,6 @@ mod tests {
 
     #[test]
     fn the_two_modes_read_the_same_syllables_differently() {
-        // Two syllables: the first light but stressed, the second heavy but
-        // unstressed. Accentual and quantitative readings must disagree.
         let w = [
             Phone::new(1, Class::Stop),
             Phone::new(2, Class::Vowel).with_stress(Stress::Primary),

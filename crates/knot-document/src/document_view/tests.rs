@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use std::{cell::RefCell, path::Path, rc::Rc};
 
 #[cfg(feature = "highlight")]
@@ -81,8 +75,6 @@ fn guarded_save_stages_the_exact_source_before_the_native_write() {
     assert_eq!(*probe.stage.lock().unwrap(), ["prepared", "acknowledged"]);
 }
 
-// Cambium owns editable text as a focusable div, not a browser textarea.
-// The value attribute distinguishes its actual buffer from host wrappers.
 fn editable_field(
     dom: &ScriptedDom,
     node: genet_scripted_dom::NodeId,
@@ -169,8 +161,6 @@ fn read_only_view_has_no_editable_textbox_or_save_button() {
     );
 }
 
-/// The embedded status row and Save control are the default; a host that
-/// draws its own status gets the text alone.
 #[test]
 fn host_owned_status_leaves_the_row_and_save_to_the_host() {
     for (status, shown) in [

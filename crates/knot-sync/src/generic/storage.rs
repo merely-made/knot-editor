@@ -1,8 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-//! Local storage protection is independent of replicated group data epochs.
-
 use serde::{Deserialize, Serialize};
 use zeroize::{Zeroize, Zeroizing};
 
@@ -90,7 +85,6 @@ pub(crate) fn open<D: SyncDomain>(
         .map_err(SyncError::CheckpointStorage)
 }
 
-/// The key of one of the store's own records: `<prefix>/<name>/<space hex>`.
 pub(crate) fn record_key<D: SyncDomain>(name: &str, space: [u8; 32]) -> String {
     let hex: String = space.iter().map(|byte| format!("{byte:02x}")).collect();
     format!("{}/{name}/{hex}", D::VOCABULARY.key_prefix)
@@ -100,8 +94,6 @@ pub(crate) fn marker_key<D: SyncDomain>(space: [u8; 32]) -> String {
     record_key::<D>("sealed-storage", space)
 }
 
-/// SecretBundle's serialized sequence comes from a HashMap. Compare its set
-/// without losing timestamps, chronology, or any other serialized state.
 pub(crate) fn keyrings_match(
     a: &stickleback::DataKeyring,
     b: &stickleback::DataKeyring,

@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-//! Session-only playback for the shared relationship-projection dynamics
-//! adapter. The retained recipe supplies the slot and occurrence roles.
-//! Keep placement delegates authored edits to the recipe's history.
-//! This module owns no source acquisition.
-
 use super::*;
 use cambium::{button, el, span};
 use cambium_genet_winit_host::AppCtx;
@@ -15,7 +7,6 @@ use scenograph::DynamicsSlot;
 use scenomise::projection::{CompiledRelationshipProjection, ProjectionCompiler};
 use std::collections::BTreeMap;
 
-/// An explicitly authored shared schedule, not a private rest-policy bypass.
 pub(super) fn bounded_spring_slot() -> Result<DynamicsSlot, String> {
     use seiche::spec::{DynamicsSpec, Node, Stage, Stop};
     let spec = DynamicsSpec::new(Node::Schedule {
@@ -31,9 +22,6 @@ pub(super) fn bounded_spring_slot() -> Result<DynamicsSlot, String> {
     DynamicsSlot::from_json(scenograph::DYNAMICS_SLOT_VERSION, &json)
 }
 
-/// The compiled scene's original bounds are the fixed physics/display plane.
-/// Dynamic output is always inverted against these bounds, never against the
-/// controller's per-tick bounds (which track the moving bodies).
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct FixedPlane {
     origin: [f32; 2],
@@ -76,8 +64,6 @@ impl FixedPlane {
         if point.iter().any(|value| !value.is_finite()) {
             return Err("The dynamics law produced a non-finite occurrence position.".into());
         }
-        // GraphCanvas uses normalized positions. Values that leave the fixed
-        // plane pin to its boundary rather than changing the scale every tick.
         Ok([
             ((point[0] - self.origin[0]) / self.size[0]).clamp(0.0, 1.0),
             ((point[1] - self.origin[1]) / self.size[1]).clamp(0.0, 1.0),
@@ -85,8 +71,6 @@ impl FixedPlane {
     }
 }
 
-/// Runtime state is deliberately absent from recipe serialization and undo.
-/// Its pose map overrides authored/default positions only for this session.
 #[derive(Default)]
 pub(in crate::composition) struct RuntimeState {
     controller: Option<ProjectionDynamics>,
@@ -112,7 +96,6 @@ impl RuntimeState {
         self.running
     }
 
-    /// Session-only positions, keyed by occurrence rather than source span.
     pub(in crate::composition) fn positions(&self) -> &BTreeMap<String, [f32; 2]> {
         &self.positions
     }
@@ -191,8 +174,6 @@ impl RuntimeState {
         self.refusal = Some(error);
     }
 
-    /// Discard the controller and all transient poses; called when the recipe
-    /// is replaced, edited, reopened, or history moves to another snapshot.
     pub(super) fn reset(&mut self) {
         *self = Self::default();
     }
@@ -227,8 +208,6 @@ impl RuntimeState {
         card: sceno::Size2,
     ) -> Result<(), String> {
         if !self.can_step() {
-            // Finished and refused previews preserve their last valid pose.
-            // Only explicit Play or Restart binds a fresh controller.
             return Ok(());
         }
         if self.controller.is_none() {
@@ -325,8 +304,6 @@ impl RuntimeState {
 
     fn advance_frame(&mut self, presented: bool) -> bool {
         if !presented {
-            // Hidden surfaces freeze in place and require an explicit Start to
-            // resume; reopening a drawer cannot silently restart motion.
             self.pause();
             return false;
         }
@@ -343,7 +320,6 @@ impl RuntimeState {
     }
 }
 
-/// Return whether the current retained recipe has an opt-in shared slot.
 pub(super) fn enabled(state: &DesktopState) -> bool {
     state
         .composition
@@ -353,7 +329,6 @@ pub(super) fn enabled(state: &DesktopState) -> bool {
         .is_some_and(|material| material.snapshot.recipe.definition.dynamics.is_some())
 }
 
-/// Explicitly promote a paused or finished pose through the recipe's history.
 pub(super) fn keep_placement(state: &mut DesktopState) {
     state.composition.recipe.motion_preview_reveal = true;
     let recipe = &state.composition.recipe;
@@ -387,7 +362,6 @@ pub(super) fn keep_placement(state: &mut DesktopState) {
     }
 }
 
-/// Session playback controls and the explicit authored-placement action.
 pub(super) fn controls(state: &DesktopState) -> DesktopView {
     let running = state.composition.recipe.dynamics.running();
     let enabled = enabled(state);
@@ -520,8 +494,6 @@ pub(super) fn controls(state: &DesktopState) -> DesktopView {
     )
 }
 
-/// Advance at most one shared fixed tick. The host calls this through
-/// `update_deferred`; it does not rebuild the semantic tree or hit targets.
 pub(super) fn frame(
     ctx: &mut AppCtx<'_, DesktopState, fn(&DesktopState) -> DesktopView, DesktopView>,
     presented: bool,
@@ -531,9 +503,6 @@ pub(super) fn frame(
         .runner
         .update_deferred(|state| state.composition.recipe.dynamics.advance_frame(presented));
     if was_running && !demand {
-        // A paused, settled or refused run re-enables authored canvas events.
-        // Reconcile their semantic hit targets to the frozen leaf pose once;
-        // the steady animation path remains repaint-only.
         ctx.runner.update(|_| {});
     }
     demand

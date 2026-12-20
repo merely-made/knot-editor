@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-//! Knot's host adapter for Cambium's shared mere view.
-//!
-//! Knot owns the catalog, the bounded reading and every resulting action. The
-//! component owns presentation only; this module does not draw a graph.
-
 use cambium_genet_winit_host::HostWake;
 use knot_document::{DocumentFormat, KnotDocumentSession};
 use knot_file_catalog::{KnotFileCatalogAvailability, KnotFileCatalogSnapshot, KnotFileRevisionV1};
@@ -117,7 +109,6 @@ pub(crate) struct GraphState {
     receipt_cursor: std::cell::RefCell<Option<Cursor>>,
     running: Option<(u64, Option<RecordRef>)>,
     invalidated: bool,
-    /// The resident mere's overmap layer: its worker, and its last reading.
     #[cfg(feature = "mere-retention")]
     overlay: Option<crate::mere_overlay::OverlayLink>,
     #[cfg(feature = "mere-retention")]
@@ -292,7 +283,6 @@ fn resolve_local(source: &Path, target: &str) -> Option<PathBuf> {
 #[cfg(test)]
 mod tests;
 
-/// The view's notice for a session or archive request with no resident mere.
 fn declined_without_resident(request: &mere_view::MereViewRequest) -> String {
     match request {
         mere_view::MereViewRequest::Archive(_) => {

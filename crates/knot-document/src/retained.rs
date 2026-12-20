@@ -1,14 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The authority-free retained Knot editor model, moved from Inker's retiring
-//! `knot-editor-host` (engine split plan D17). Hosts that own their save
-//! authority (Turnstone, Graphshell) use this [`KnotEditor`]; the file-backed
-//! session at the crate root wraps it.
-
 use cambium::{CaretSelection, TextCommand, TextInput};
 use illume::{Fold, OutlineItem, Span};
 #[cfg(feature = "engine")]
@@ -16,18 +5,12 @@ use inker::EngineDocument;
 
 pub use crate::readout::KnotReadout;
 
-/// What changed when one platform-neutral command was applied.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct EditOutcome {
     pub state_changed: bool,
     pub source_changed: bool,
 }
 
-/// A retained Knot source buffer and its derived readout.
-///
-/// This type has no path, store, key, or writer. A host receives source from
-/// an authority, edits locally, then returns the text through that authority's
-/// save intent.
 pub struct KnotEditor {
     #[cfg_attr(not(feature = "engine"), allow(dead_code))]
     address: String,
@@ -65,7 +48,6 @@ impl KnotEditor {
         self.input.text()
     }
 
-    /// The exact source most recently accepted by the document owner.
     pub fn saved_source(&self) -> &str {
         &self.original
     }
@@ -118,18 +100,14 @@ impl KnotEditor {
         self.input.draft_facets().map(AsRef::as_ref) != self.original_facets.as_deref()
     }
 
-    /// `None` inherits the current profile. `Some` is an opaque host-owned
-    /// override, including an explicit removal encoded by the host.
     pub fn draft_facets(&self) -> Option<Vec<u8>> {
         self.input.draft_facets().map(|facets| facets.to_vec())
     }
 
-    /// The exact facets last accepted by the document owner, if overridden.
     pub fn saved_facets(&self) -> Option<Vec<u8>> {
         self.original_facets.clone()
     }
 
-    /// Open the owner's saved facets without creating an edit or undo step.
     pub fn initialize_saved_facets(&mut self, facets: Option<Vec<u8>>) -> Result<(), String> {
         if self.original_facets == facets {
             return Ok(());
@@ -148,26 +126,20 @@ impl KnotEditor {
         Ok(())
     }
 
-    /// Apply accepted retained source and facets as one edit, without saving.
     pub fn restore_draft(&mut self, source: String, facets: Option<Vec<u8>>) -> Result<(), String> {
         self.input.replace_draft(source, facets.map(Into::into))?;
         Ok(())
     }
 
-    /// Record the exact source an external authority accepted.
-    ///
-    /// The local buffer may already contain later edits; those remain dirty.
     pub fn accept_saved_source(&mut self, source: &str) {
         self.original = source.to_string();
     }
 
-    /// Accept the exact draft submitted for Save, not the current buffer.
     pub fn accept_saved_draft(&mut self, source: &str, facets: Option<Vec<u8>>) {
         self.accept_saved_source(source);
         self.accept_saved_facets(facets);
     }
 
-    /// Accept only the submitted facets after the host commits them.
     pub fn accept_saved_facets(&mut self, facets: Option<Vec<u8>>) {
         self.original_facets = facets;
     }

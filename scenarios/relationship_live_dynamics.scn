@@ -1,5 +1,3 @@
-# Seed explicit portable placement, shared dynamics, and one occurrence role;
-# play only in this process, then retain the authoring state without runtime poses.
 settle 120
 assert snap document == essay.djot
 assert snap dirty == false

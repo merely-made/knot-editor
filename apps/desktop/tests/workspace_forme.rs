@@ -1,7 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-//! The receiving host's real layout commands and shared session, without a window.
 use cambium_genet_winit_host::{Harness, Init, WindowCommands};
 use knot_desktop::{
     appearance::Appearance,

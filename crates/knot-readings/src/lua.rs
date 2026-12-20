@@ -1,25 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The Lua reading lane: the same reading over the same typed snapshot, run on
-//! didgeridoo, the piccolo fork, behind [`ReadingBackend`].
-//!
-//! The sandbox is `script_didge::sandbox`: `base`, `coroutine`, `math`,
-//! `string` and `table`, with no `io`, no `load`, no `require` and no `print`,
-//! and a string limit set from [`ReadingBudget::max_note_bytes`]. The reading
-//! surface is added to it (see [`crate::lua_bindings`]).
-//!
-//! A reading is a chunk that `return`s one item or a list of them. As in a
-//! `lua eval` fence it is tried as a value first (`row("x")`) and as written
-//! otherwise, and a compile error reports the line of the source as written.
-//!
-//! Bounds: `max_ops` is VM fuel; the string limit is the note limit; a list may
-//! hold at most four times `max_rows` items and the state's heap may not pass
-//! [`ReadingBudget::max_heap_bytes`].
-
 use crate::backend::{BudgetSupport, ReadingBackend, ReadingBackendDescriptor};
 use crate::lua_bindings::{self, item_of, kind_of};
 use crate::{
@@ -35,20 +13,14 @@ use didgeridoo::{
 use std::sync::Arc;
 use std::time::Instant;
 
-/// A reading's list may hold this many items for each row the budget allows.
 const ITEMS_PER_ROW: usize = 4;
 
-/// The name a reading's chunk carries in error messages.
 const CHUNK_NAME: &str = "lua reading";
 
-/// Put before the source to read it as a value, on the same line so error line
-/// numbers stay the author's.
 const RETURN_PREFIX: &str = "return ";
 
-/// The error piccolo's string builders raise past the string limit.
 const STRING_TOO_LARGE: &[u8] = b"resulting string too large";
 
-/// Lua readings behind the typed dispatch seam.
 #[derive(Default)]
 pub struct LuaReadingBackend;
 
@@ -75,13 +47,6 @@ fn over_budget(message: String, budget: ReadingBudget) -> ReadingError {
     ReadingError::Budget { message, budget }
 }
 
-/// Run one Lua reading against one snapshot, bounded.
-///
-/// # Errors
-///
-/// A budget of 0 or an oversize source is refused before anything runs; then
-/// compile, runtime, budget (fuel, heap, string or list limits) and result
-/// shape errors.
 pub fn run(
     script: &ReadingScript,
     input: &ReadingInput,
@@ -130,13 +95,11 @@ fn compile_error(error: &CompilerError) -> ReadingError {
     };
     ReadingError::Compile {
         message,
-        // The compiler counts lines from 0; a reading's line is the author's.
         line: Some(u16::try_from(line.saturating_add(1)).unwrap_or(u16::MAX)),
         column: None,
     }
 }
 
-/// Install the surface, compile the source and start it.
 fn start(
     ctx: Context<'_>,
     source: &str,
@@ -148,15 +111,12 @@ fn start(
     let as_value = format!("{RETURN_PREFIX}{source}");
     let closure = match Closure::load(ctx, Some(CHUNK_NAME), as_value.as_bytes()) {
         Ok(closure) => closure,
-        // The error reported is the one for the source as written.
         Err(_) => Closure::load(ctx, Some(CHUNK_NAME), source.as_bytes())
             .map_err(|error| compile_error(&error))?,
     };
     Ok(ctx.stash(Executor::start(ctx, closure.into(), ())))
 }
 
-/// Run the executor under the budget with didgeridoo's bounded run. Returns
-/// the fuel spent: `ops_used`.
 fn drive(
     lua: &mut Lua,
     executor: &StashedExecutor,
@@ -179,8 +139,6 @@ fn drive(
     })
 }
 
-/// Only a limit the sandbox set is a budget failure: the string limit, in
-/// either of the two forms piccolo raises it. Everything else is a runtime error.
 fn classify(error: &Error<'_>, budget: ReadingBudget) -> ReadingError {
     let string_limit = match error {
         Error::Runtime(carried) => {
@@ -211,14 +169,12 @@ fn classify(error: &Error<'_>, budget: ReadingBudget) -> ReadingError {
     }
 }
 
-/// Read the finished chunk's value as items and split it into rows and notes.
 fn finish(
     ctx: Context<'_>,
     executor: &StashedExecutor,
     budget: ReadingBudget,
 ) -> Result<(Vec<crate::ReadingRowV1>, Vec<crate::ReadingNoteV1>), ReadingError> {
     let result = ctx.fetch(executor).take_result::<Value>(ctx);
-    // A main chunk that yields leaves the executor suspended, not finished.
     let value = match result {
         Ok(Ok(value)) => value,
         Ok(Err(error)) => return Err(classify(&error, budget)),
@@ -248,8 +204,6 @@ fn items_of(value: Value<'_>, budget: ReadingBudget) -> Result<Vec<ReadingItem>,
     list_items(table, budget)
 }
 
-/// A table is a list when its keys are exactly `1..=n`; an empty table is an
-/// empty list; any other table is ambiguous and refused, never guessed.
 fn list_items(table: Table<'_>, budget: ReadingBudget) -> Result<Vec<ReadingItem>, ReadingError> {
     let cap = budget.max_rows.saturating_mul(ITEMS_PER_ROW);
     let pairs: Vec<_> = table.iter().collect();

@@ -1,5 +1,12 @@
 #!/usr/bin/env python3
-"""Check which engines a Knot build profile links.
+import argparse
+import collections
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+CLI_DESCRIPTION = """Check which engines a Knot build profile links.
 
 Reads the dependency graph of one package at a feature selection, over its
 normal (non-dev, non-build) edges, and reports the crates found against a named
@@ -25,24 +32,13 @@ so CI knows the walker sees an optional engine when the feature that links it
 is on.
 """
 
-import argparse
-import collections
-import json
-import subprocess
-import sys
-from pathlib import Path
-
 ROOT = Path(__file__).resolve().parent.parent
 
-# Network engines an offline Knot must not link. Grouped by the contract each
-# would sit behind, so a failure says what kind of link crept in. A crate that
-# is renamed needs its new name listed beside the old one, or the check passes
-# without seeing it.
 FORBIDDEN = {
     "peer transport (mere-transport)": [
         "mere-transport",
         "mere-p2panda-net",
-        "murm-overlay",  # p2panda-net's networking since p2mere 0.13
+        "murm-overlay",
         "p2panda-sync",
         "p2panda-discovery",
         "iroh",
@@ -56,7 +52,7 @@ FORBIDDEN = {
         "h3-quinn",
         "snow",
         "mere-webrtc-carrier",
-        "murm-webrtc",  # mere-webrtc-carrier's name after the 2026-10-25 rename
+        "murm-webrtc",
         "stickleback",
     ],
     "Reticulum and mesh engines": [
@@ -84,20 +80,12 @@ PROFILES = {
         "manifest": "apps/desktop/Cargo.toml",
         "args": ["--no-default-features"],
     },
-    # The product default (`mere-retention`): knot-editor without `peers`, so the
-    # desktop with its resident retention is offline too. Stickleback is allowed
-    # for the reason given under `library`.
     "default": {
         "package": "knot-desktop",
         "manifest": "apps/desktop/Cargo.toml",
         "args": [],
         "allow": ["stickleback"],
     },
-    # The library at its own defaults. `peers` is off, so mark, publish, resident
-    # sync and the iroh blob store are not compiled. Stickleback is allowed: with
-    # its `net` feature off it is the local half (store, causal index, group
-    # crypto), which holds no murm-overlay. What must stay out is the network
-    # itself, and the p2panda crates that carry it.
     "library": {
         "package": "knot-editor",
         "manifest": "crates/knot-editor/Cargo.toml",
@@ -106,18 +94,11 @@ PROFILES = {
     },
 }
 
-# Linked by the offline profile today and not forbidden: the loopback site
-# server in knot-site (Gemini and Scroll over rustls) and errand's grammar,
-# which drags the smolweb protocol clients along with it. Printed so a reader
-# sees what the profile still carries.
 KNOWN_INCLUSIONS = [
     "gemini-protocol",
     "spartan-protocol",
     "rustls",
     "errand",
-    # The signed-operation, local-store and group-crypto crates stickleback and
-    # knot-editor build on. They hold no sockets; murm-overlay does, and is
-    # forbidden above.
     "p2panda-core",
     "p2panda-store",
     "p2panda-encryption",
@@ -155,7 +136,6 @@ def cargo_tree(profile, features, *extra):
 
 
 def tree_reachable(profile, features):
-    """The linked crate names, and a path-to-root explainer, from `cargo tree`."""
     by_name = collections.defaultdict(list)
     for line in cargo_tree(profile, features, "--prefix", "none"):
         if line.strip() and not line.endswith("(*)") and line not in by_name[line.split()[0]]:
@@ -204,7 +184,7 @@ def reachable(metadata, root_name):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser = argparse.ArgumentParser(description=CLI_DESCRIPTION.split("\n\n")[0])
     parser.add_argument("profile", choices=sorted(PROFILES))
     parser.add_argument("--features", help="extra features to enable on the package")
     parser.add_argument("--expect", action="append", default=[], help="crate that must be linked")

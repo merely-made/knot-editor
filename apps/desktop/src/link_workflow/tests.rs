@@ -1,6 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 use cambium_genet_winit_host::WindowCommands;
 use knot_document::KnotDocumentSession;

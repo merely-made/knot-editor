@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Caller-selected durable identities for ordinary files under one local root.
-
 use std::collections::BTreeSet;
 use std::fs;
 use std::io::{self, Read};
@@ -27,31 +19,21 @@ fn retired_path(path: &Path) -> bool {
         .is_some_and(|extension| extension.eq_ignore_ascii_case("knot"))
 }
 
-/// Whether the recorded binding currently resolves to its original canonical file path.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum KnotFileCatalogAvailability {
     Available,
     Unavailable,
 }
 
-/// A bounded observation of a catalog-bound ordinary file.
-///
-/// This value is portable capture material. Preparing it never changes the
-/// catalog, its source file, or another caller's index state.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Zeroize)]
 pub struct KnotFileRevisionV1 {
-    /// Stable document identity from the caller's file catalog.
     pub document_id: String,
-    /// Deterministic title derived from the bound file's name.
     pub title: String,
-    /// Deterministic media type derived from the bound file's extension.
     pub media_type: String,
-    /// Captured source bytes.
     pub body: Vec<u8>,
 }
 
 impl KnotFileRevisionV1 {
-    /// Validate fields accepted by the signed capture event format.
     pub fn validate(&self) -> Result<(), String> {
         if self.document_id.trim().is_empty() {
             return Err("file revision document id must not be empty".into());
@@ -78,24 +60,19 @@ impl KnotFileRevisionV1 {
     }
 }
 
-/// One durable ordinary-file binding retained by a [`KnotFileCatalog`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct KnotFileCatalogRecord {
     pub id: String,
-    /// A normal-component path relative to the catalog's canonical root.
     pub relative_path: PathBuf,
-    /// Calculated on each read; unavailable records remain part of catalog history.
     pub availability: KnotFileCatalogAvailability,
 }
 
-/// The source identity and exact working bytes from which Save As made a copy.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct KnotFileCatalogParent {
     pub document_id: String,
     pub working_digest: [u8; 32],
 }
 
-/// An observed destination and unverified candidates to offer its owner.
 pub struct KnotFileRelinkPlan {
     destination: PathBuf,
     observed: same_file::Handle,
@@ -112,11 +89,6 @@ impl KnotFileRelinkPlan {
     }
 }
 
-/// An owned, read-only view of the catalog's admitted bindings.
-///
-/// A host can move this value to a worker without moving the catalog's sole
-/// mutable backend owner. Captures repeat the catalog's containment and file
-/// checks at the moment each revision is read.
 #[derive(Clone, Debug)]
 pub struct KnotFileCatalogSnapshot {
     root: PathBuf,
@@ -169,10 +141,6 @@ struct StoredCatalog {
     bindings: Vec<StoredBinding>,
 }
 
-/// A root-bound, locally configured catalog of caller-authorized file bindings.
-///
-/// It intentionally has no `Clone` implementation and exposes no backend handle:
-/// one open Redb catalog is the mutating owner for its configured database path.
 pub struct KnotFileCatalog {
     root: PathBuf,
     backend: RedbBackend,
@@ -266,11 +234,6 @@ fn open_verified(
     Ok(current)
 }
 
-/// Read one caller-admitted file without allocating from the requested maximum.
-///
-/// This helper does not check catalog membership, root containment, or file
-/// type. The returned bytes have length at most `max_bytes`; an additional byte
-/// is read solely to distinguish an exact limit from an oversized file.
 pub fn read_file_bounded(path: &Path, max_bytes: usize) -> io::Result<Vec<u8>> {
     read_bounded_file(fs::File::open(path)?, max_bytes)
 }
@@ -298,7 +261,6 @@ fn read_bounded_file(mut file: impl Read, max_bytes: usize) -> io::Result<Vec<u8
     }
 }
 
-/// Title and media type used by catalog captures and directory discovery.
 pub fn file_revision_metadata(path: &Path) -> (String, String) {
     let title = path
         .file_stem()
@@ -317,7 +279,6 @@ pub fn file_revision_metadata(path: &Path) -> (String, String) {
     (title, media_type)
 }
 
-/// Media type used for a lowercase filename extension.
 pub fn media_type_for_extension(extension: &str) -> &'static str {
     match extension {
         "djot" => "text/djot",

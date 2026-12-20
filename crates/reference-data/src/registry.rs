@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use crate::validation::{
     identifier, language, text, validate_manifest, validate_reference, version_identifier,
 };
@@ -19,7 +13,6 @@ use std::sync::atomic::{AtomicU64, Ordering};
 struct StoredSource {
     manifest: SourceManifest,
     enabled: bool,
-    /// Hash of complete imported JSON bytes. Never a source ID or supplied path.
     pack: Option<String>,
 }
 impl StoredSource {
@@ -38,14 +31,6 @@ struct RegistryFile {
     sources: Vec<StoredSource>,
 }
 
-/// A local single-writer registry. The caller supplies a private, trusted data
-/// directory. One open handle holds an OS advisory writer lock until drop or
-/// process exit. The persistent lock inode is never unlinked or stolen.
-///
-/// Source IDs never become filesystem paths; immutable pack files are named by
-/// hashes. Mutations validate first, sync temporary files, atomically publish a
-/// new registry, then update memory. A failed publication can leave an inert,
-/// unreferenced pack file but cannot enable or replace an invalid source.
 #[derive(Debug)]
 pub struct SourceRegistry {
     root: PathBuf,
@@ -136,7 +121,6 @@ impl SourceRegistry {
             if let Some(file_name) = &source.pack {
                 validate_pack_name(file_name)?;
                 let path = registry.root.join("packs").join(file_name);
-                // Check total on-disk bounds before allocating each next pack.
                 let size = regular_file(&path)?.len();
                 let size =
                     usize::try_from(size).map_err(|_| ReferenceError::Limit("installed bytes"))?;
@@ -174,8 +158,6 @@ impl SourceRegistry {
         self.sources.values().map(StoredSource::status).collect()
     }
 
-    /// Advertise inert metadata, not an installation. Optional unknown digest is
-    /// useful for upstream catalogs; no fictitious checksum is needed.
     pub fn advertise(&mut self, manifest: SourceManifest) -> Result<SourceStatus> {
         self.require_writable()?;
         validate_manifest(&manifest, &self.limits)?;
@@ -198,9 +180,6 @@ impl SourceRegistry {
         Ok(source.status())
     }
 
-    /// Validate and durably install one pack; first installation is disabled.
-    /// `expected_digest` is an optional trusted entries-payload checksum obtained
-    /// independently of these bytes. Reimport cannot replace an installed version.
     pub fn import_json(
         &mut self,
         bytes: &[u8],
@@ -239,7 +218,6 @@ impl SourceRegistry {
         };
         let mut next = self.sources.clone();
         next.insert(key.clone(), source.clone());
-        // Bound/serialize metadata before touching storage.
         let registry_bytes = self.registry_bytes(&next)?;
         store_immutable(
             &self.root.join("packs"),
@@ -431,8 +409,6 @@ fn store_immutable(dir: &Path, name: &str, bytes: &[u8], max: usize) -> Result<(
     validate_pack_name(name)?;
     let target = dir.join(name);
     let temp = write_temporary(dir, bytes)?;
-    // Hard-link is an atomic create-new publication, unlike replacing rename.
-    // Existing immutable data is verified and is never overwritten.
     match fs::hard_link(&temp.path, &target) {
         Ok(()) => sync_directory(dir),
         Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {

@@ -1,41 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! What Knot leaves of its signing seed (vault lock rulings 48 and 49):
-//! castellan's residue tracker, included by path, in one process.
-//!
-//! Moved from Mere's `mere-resident` (cycle breaks P2 remainder, ruling 2),
-//! where it ran under the resident's Knot lane. The runs are Knot's own: the
-//! source and session are what the supervised `knot_sync_host` child holds
-//! and offers on the `knot` route, so this is the residue run of the
-//! child-served lane. The tracker and its verdict module are copies of Mere's
-//! test helpers (`tests/residue`, `tests/residue_verdict`).
-//!
-//! Each run is armed around one spawned task (so its frames are heap
-//! allocations the tracker sees, as in the resident) that builds what it
-//! uses and drops it again. The paths that open no network (`author`, a
-//! resident source with a session, capture retention) fail on any copy of
-//! the seed, freed uncleared or still live. The sync host's runs (open,
-//! close, drop) are judged as mere-transport's `seed_residue.rs` judges the
-//! transport: a block, freed or live, whose size is in every host run and in
-//! no baseline run fails. A host block in only some runs, or of a size a
-//! baseline also shows, is listed as unjudged rather than failed: size and
-//! presence cannot attribute it (Q052). The baselines are iroh alone, the
-//! carrier with its overlay mounted (gossip), and the sync host's own bind
-//! and join with the seed held by this test (ruling 59); their blocks are
-//! reported, never failed on (the upstream candidates ledger, items 10 and
-//! 11; ruling 60 for the overlay host's).
-//! A block exactly the size of a run's own future is that run's outer frame,
-//! whose size changes with nesting, so it is compared by presence.
-//!
-//! First, a held source must show the seed live: the instrument sees Knot's
-//! copy.
-//!
-//! No libtest harness: the allocator is process-wide.
-
 #[path = "residue/mod.rs"]
 mod residue;
 mod residue_verdict;
@@ -63,8 +25,6 @@ const VAULT_KEY: [u8; 32] = [0xa1; 32];
 
 type Seed = &'static [u8; 32];
 
-/// How the seed reaches Knot: lent (ruling 49). The control against a Knot
-/// that takes it by value returns `*seed` here, and nothing else changes.
 fn lend(seed: Seed) -> &'static [u8; 32] {
     seed
 }
@@ -83,7 +43,6 @@ where
     let frame = std::mem::size_of::<F>();
     arm();
     rt.block_on(async { tokio::spawn(future).await.unwrap() });
-    // Let the runtime's workers finish what the run handed them.
     rt.block_on(async { tokio::time::sleep(std::time::Duration::from_millis(300)).await });
     let (hits, overflow) = disarm();
     assert!(!overflow, "{name}: the allocation table overflowed");
@@ -104,10 +63,6 @@ where
     Run { freed, live, frame }
 }
 
-// ─── Knot ─────────────────────────────────────────────────────────────────
-
-/// A vault and an operation store holding one authored note, made before
-/// arming; each run takes its own.
 fn fixture(root: &Path, seed: Seed) -> (KnotVault, KnotSyncFileStore) {
     let writer = *SigningKey::from_bytes(seed).verifying_key().as_bytes();
     std::fs::create_dir_all(root).unwrap();
@@ -140,7 +95,6 @@ fn revision() -> KnotFileRevisionV1 {
     }
 }
 
-/// Sign one more note.
 async fn author(vault: KnotVault, store: KnotSyncFileStore, seed: Seed) {
     store
         .author(lend(seed), &vault, &note("authored"))
@@ -148,8 +102,6 @@ async fn author(vault: KnotVault, store: KnotSyncFileStore, seed: Seed) {
         .unwrap();
 }
 
-/// A resident source and a session over it, as the supervised child holds
-/// and offers them on the `knot` route.
 async fn source_and_session(vault: KnotVault, store: KnotSyncFileStore, seed: Seed) {
     tokio::task::spawn_blocking(move || {
         let source = KnotResidentSource::from_synced_vault(vault, store, lend(seed)).unwrap();
@@ -161,7 +113,6 @@ async fn source_and_session(vault: KnotVault, store: KnotSyncFileStore, seed: Se
     .unwrap();
 }
 
-/// Capture retention, a blocking API, on a worker as its contract asks.
 async fn capture(vault: KnotVault, store: KnotSyncFileStore, seed: Seed) {
     tokio::task::spawn_blocking(move || {
         let source = KnotResidentSource::from_synced_vault(vault, store, lend(seed)).unwrap();
@@ -177,7 +128,6 @@ async fn capture(vault: KnotVault, store: KnotSyncFileStore, seed: Seed) {
     .unwrap();
 }
 
-/// The sync host opened and closed the way the resident's lane does.
 async fn sync_host(store: KnotSyncFileStore, seed: Seed) {
     let host = KnotSyncHost::open(&store, lend(seed), KnotSyncHostConfig::default())
         .await
@@ -186,10 +136,6 @@ async fn sync_host(store: KnotSyncFileStore, seed: Seed) {
     drop(store);
 }
 
-// ─── Baselines, as murm-sync's `seed_residue.rs` builds them ─────────────
-
-/// The carrier with the overlay mounted on it, gossip as Knot's host mounts
-/// it, dropped before the carrier closes.
 async fn carrier_and_overlay(seed: Seed) {
     let carrier = Arc::new(
         IrohTransport::builder_from_seed_ref(seed)
@@ -207,16 +153,12 @@ async fn carrier_and_overlay(seed: Seed) {
     drop(carrier);
 }
 
-/// Mere's overlay host alone, no Knot, bound as Knot's sync host binds it;
-/// `mdns` false turns the policy's default mDNS off (ruling 60).
 async fn overlay_alone(seed: Seed, mdns: bool) {
     let host = bind_overlay(seed, SPACE, mdns).await;
     host.close().await.unwrap();
     drop(host);
 }
 
-/// The sync host's bind and join with the seed held here, not by Knot
-/// (ruling 59): the store's join never sees the seed.
 async fn joined_alone(store: KnotSyncFileStore, seed: Seed) {
     let host = bind_overlay(seed, store.space_id(), true).await;
     let (endpoint, gossip) = host.overlay().space_parts().unwrap();
@@ -261,12 +203,10 @@ fn main() {
         .build()
         .unwrap();
     let dir = tempfile::tempdir().unwrap();
-    // Borrowed by every run; allocated before arming, so never scanned.
     let seed: Seed = Box::leak(Box::new(seed));
     let root = |name: &str, n: usize| -> PathBuf { dir.path().join(format!("{name}-{n}")) };
     plant(0, "Knot signing seed", seed, true);
 
-    // The instrument's control for Knot's allocations: a held source.
     let (vault, store) = fixture(&root("control", 0), seed);
     arm();
     let held = KnotResidentSource::from_synced_vault(vault, store, lend(seed)).unwrap();
@@ -319,8 +259,6 @@ fn main() {
     clear_canaries();
     drop(rt);
 
-    // Reported, never failed on here: the overlay host's own blocks belong to
-    // murm-sync's `seed_residue.rs` (ruling 60).
     println!(
         "knot residue overlay host, mDNS on, beyond iroh and the carrier and overlay {:?}",
         own_blocks(&overlay, &[&iroh, &mounted])
@@ -334,8 +272,6 @@ fn main() {
         own_blocks(&joined, &[&iroh, &mounted, &overlay])
     );
 
-    // Ruling 59: the sync host against the same bind and join with the seed
-    // held by this test, so what is left is Knot's handling of the seed.
     let baselines: [&[Run]; 3] = [&iroh, &mounted, &joined];
     let own = own_blocks(&host, &baselines);
     println!("knot residue sync host: blocks (live, size) beyond the join baseline {own:?}");

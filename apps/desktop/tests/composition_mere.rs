@@ -1,8 +1,5 @@
 #![cfg(feature = "mere-retention")]
-// SPDX-License-Identifier: MPL-2.0
 
-//! Windowless end-to-end receipt: the desktop collects only into a host-issued
-//! Knot mere capability, whose sealed signed operation survives a reopen.
 
 #[allow(unused_imports)]
 use knot_editor::{KnotFileStoreExt as _, KnotMemoryStoreExt as _};
@@ -47,9 +44,6 @@ fn wait_for_confirmation(host: &mut DesktopHarness, count: usize) {
     let expected = format!("Confirmed {count} retained items");
     for _ in 0..1_000 {
         if panel_text(host).contains(&expected) {
-            // The worker's confirmation can enter the retained DOM from the
-            // post-dispatch hook after the wake's layout. Deliver the next
-            // redraw before resolving controls newly inserted by that result.
             host.prepare_frame();
             host.relayout();
             return;
@@ -280,7 +274,6 @@ fn edited_relationship_recipe_roundtrips_through_real_desktop_worker_and_mere() 
             panel_text(host)
         );
         host.after_dispatch();
-        // One native frame: the frame hook measures any new recipe cards.
         host.prepare_frame();
         host.prepare_frame();
         host.relayout();

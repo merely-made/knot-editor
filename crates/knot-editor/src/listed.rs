@@ -1,14 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! This device as its persona's Knot writer (dramatis persona document D54,
-//! D88 to D90): an author key that signs in custody and a carrier key the
-//! transport binds, both under the label `knot`, with the documents that
-//! list them.
-
 use std::sync::Arc;
 
 use castellan_client::custody::{DeviceEntry, PersonaDocuments};
@@ -22,18 +11,14 @@ use personae::{
     IdentityError, IdentityProvider, InMemoryProvider, PersonaId,
 };
 
-/// The label Knot's device keys sit under (D88).
 pub const KNOT_DEVICE_LABEL: &str = "knot";
 
-/// The key a Knot transport binds: custody's device carrier, or a derived
-/// key for tests and fixtures.
 pub enum KnotCarrier {
     Device(DeviceKeypair),
     Derived(DerivedKeypair),
 }
 
 impl KnotCarrier {
-    /// The keypair, for a transport or a publishing identity.
     pub fn keypair(&self) -> &Ed25519Keypair {
         match self {
             Self::Device(key) => key.keypair(),
@@ -41,7 +26,6 @@ impl KnotCarrier {
         }
     }
 
-    /// The node id this carrier binds.
     pub fn public_key(&self) -> [u8; 32] {
         self.keypair().public_key().to_bytes()
     }
@@ -59,7 +43,6 @@ impl From<DerivedKeypair> for KnotCarrier {
     }
 }
 
-/// This device's Knot keys and the documents listing them.
 pub struct KnotDevice {
     master: [u8; 32],
     writer: Writer,
@@ -69,8 +52,6 @@ pub struct KnotDevice {
 }
 
 impl KnotDevice {
-    /// From parts, for tests and fixtures. `persona` and `device` are the
-    /// signed document texts, empty when nothing will be presented.
     pub fn new(
         master: [u8; 32],
         writer: Writer,
@@ -87,8 +68,6 @@ impl KnotDevice {
         }
     }
 
-    /// A device made from one seed alone, for tests and fixtures with no
-    /// custody: an in-process writer, a derived carrier, and no documents.
     pub fn fixture(seed: [u8; 32]) -> Self {
         let provider = InMemoryProvider::from_seed(seed);
         let carrier = provider
@@ -102,14 +81,6 @@ impl KnotDevice {
         Self::new(master, writer, carrier, String::new(), String::new())
     }
 
-    /// Ask custody for this device's Knot keys under `persona`, listing
-    /// them in the device document if no held document does yet. Blocks:
-    /// custody answers on its own thread. `device_name` names this machine
-    /// only if it has no device identity yet.
-    ///
-    /// # Errors
-    ///
-    /// Custody's refusal, as text (D90).
     pub fn from_custody(
         identity: Arc<CustodyIdentity>,
         persona: PersonaId,
@@ -159,8 +130,6 @@ impl KnotDevice {
         ))
     }
 
-    /// [`Self::from_custody`] at djinn's configured endpoint, under Knot's
-    /// declaration; any refusal leaves the persona pending (D90).
     pub(crate) fn from_djinn(persona: PersonaId, device_name: Option<String>) -> Result<Self, String> {
         let identity = CustodyIdentity::connect_declared_as(
             crate::KNOT_APP_ID,
@@ -173,27 +142,22 @@ impl KnotDevice {
         })
     }
 
-    /// The persona's master key.
     pub fn master(&self) -> [u8; 32] {
         self.master
     }
 
-    /// The writer: the author key, signing where it is.
     pub fn writer(&self) -> &Writer {
         &self.writer
     }
 
-    /// The author key, what the store admits.
     pub fn author(&self) -> [u8; 32] {
         self.writer.public_key()
     }
 
-    /// The carrier, what the transport binds and peers dial.
     pub fn carrier(&self) -> &KnotCarrier {
         &self.carrier
     }
 
-    /// The signed persona and device documents, presented at the door.
     pub fn documents(&self) -> (&str, &str) {
         (&self.persona, &self.device)
     }
@@ -203,8 +167,6 @@ fn refused(error: IdentityError) -> String {
     error.to_string()
 }
 
-/// The held persona document, if it is `master`'s, and the one device
-/// document listing both keys under `knot`.
 fn listing(
     master: &[u8; 32],
     author: &[u8; 32],

@@ -1,13 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Listed devices (dramatis persona document D54, D88, D89): two devices of
-//! one persona meet at the gated door and sync, an earlier writer's log stays
-//! readable, and a rotated author stops being admitted.
-
 use std::convert::Infallible;
 use std::time::Duration;
 
@@ -41,7 +31,6 @@ fn signer(seed: u8) -> impl FnOnce(&[u8; 64]) -> Result<[u8; 64], Infallible> {
     move |hash| Ok(key(seed).sign(hash).to_bytes())
 }
 
-/// The persona document listing both devices, each by its device root.
 fn listing() -> (PersonaDocument, String) {
     let listing = PersonaDocument::new(public(MASTER))
         .with_device(TAG_A, public(0x71))
@@ -52,8 +41,6 @@ fn listing() -> (PersonaDocument, String) {
     (listing, text.to_string())
 }
 
-/// One device's document, listing `author` and `carrier` under `knot`,
-/// signed by its root at `created`.
 fn device_text(tag: &str, root: u8, author: [u8; 32], carrier: [u8; 32], created: &str) -> String {
     let (listing, _) = listing();
     let device = DeviceDocument::new(&listing, tag)
@@ -65,7 +52,6 @@ fn device_text(tag: &str, root: u8, author: [u8; 32], carrier: [u8; 32], created
     serde_json::Value::Object(device.sign(created, signer(root)).unwrap()).to_string()
 }
 
-/// A listed device: author key `author`, a derived carrier, documents.
 fn device(tag: &str, root: u8, author: u8) -> KnotDevice {
     let carrier = InMemoryProvider::from_seed([author ^ 0x20; 32])
         .derived_keypair(b"listed test carrier")
@@ -99,8 +85,6 @@ async fn listed_devices_sync_at_the_gated_door_and_earlier_logs_stay_readable() 
     let earlier_writer = *p2panda_core::SigningKey::from_bytes(&earlier)
         .verifying_key()
         .as_bytes();
-    // Each store names only its own author and the earlier writer (D89);
-    // the other device's author is admitted by the persona's documents.
     let alice_store = KnotSyncFileStore::open(
         roots.path().join("alice.redb"),
         SPACE,
@@ -116,7 +100,6 @@ async fn listed_devices_sync_at_the_gated_door_and_earlier_logs_stay_readable() 
     let alice_vault = KnotVault::open(roots.path().join("alice-vault"), VAULT_KEY).unwrap();
     let bob_vault = KnotVault::open(roots.path().join("bob-vault"), VAULT_KEY).unwrap();
 
-    // A log from before the device was listed, then one from its author.
     let (before, after) = (note("before-listing"), note("listed"));
     alice_store
         .author(&earlier, &alice_vault, &KnotSyncEvent::Put(before.clone()))
@@ -186,7 +169,6 @@ fn a_rotated_author_is_no_longer_admitted() {
     assert!(store.admits(&alice.author()), "its own listing admits it");
     assert_eq!(door.carriers(), [alice.carrier().public_key()].into_iter().collect());
 
-    // The device rotates its author: a later document lists another key.
     let carrier = alice.carrier().public_key();
     let rotated = device_text(TAG_A, 0x71, public(0x83), carrier, LATER);
     assert!(door.gate.take_device(&rotated).unwrap());

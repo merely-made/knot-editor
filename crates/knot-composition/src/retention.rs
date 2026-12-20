@@ -1,5 +1,3 @@
-//! Host-issued authority for retained composition material. Calls are blocking:
-//! execute on a worker, never an input/render or store executor thread.
 pub use crate::{CollectionOrganization, OrganizeComposition};
 use crate::{CollectionError, CollectionItem, DocumentAnchor};
 use knot_capture::{KnotRetainError, KnotRetainTargetV1};
@@ -8,12 +6,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 mod placement;
 
-/// The card validation compiles with. Never drawn: a recipe's accept or refuse
-/// does not depend on its card size, and the desktop draws with the card it
-/// measures from its own font (Mere burn plan 13.46, "Named 164x68 constant").
 pub const VALIDATION_CARD: sceno::Size2 = sceno::Size2 { w: 164.0, h: 68.0 };
 
-/// The compiler that decides whether a recipe is valid, without drawing it.
 pub fn validation_compiler() -> &'static scenomise::projection::ProjectionCompiler {
     static COMPILER: std::sync::OnceLock<scenomise::projection::ProjectionCompiler> =
         std::sync::OnceLock::new();
@@ -24,8 +18,6 @@ pub fn validation_compiler() -> &'static scenomise::projection::ProjectionCompil
     })
 }
 
-/// A copied, inspectable projection recipe and its disclosed analysis input.
-/// No runtime witness, execution handle, or source-acquisition authority is saved.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ProjectionRecipeMaterial {
@@ -36,30 +28,20 @@ pub struct ProjectionRecipeMaterial {
     pub presentation: Option<RecipeScenePresentation>,
 }
 
-/// Host-owned presentation for a retained scene overview. Visibility, camera
-/// and authored occurrence placement remain portable values, never authority
-/// or live renderer handles.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RecipeScenePresentation {
     pub version: u16,
     pub overview_visible: bool,
     pub background_visible: bool,
-    /// Relationship kinds hidden from the background. This is host-owned
-    /// presentation state and names only categories disclosed by the recipe.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub hidden_background_categories: BTreeSet<String>,
     pub foreground_occurrences: BTreeSet<String>,
-    /// Occurrence-specific roles for an eventual live-dynamics host binding.
-    /// The shared enum is persisted directly; this retained value does not
-    /// interpret or execute the dynamics specification.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub motion_roles: BTreeMap<String, seiche::Role>,
     pub pan_x: f32,
     pub pan_y: f32,
     pub zoom: f32,
-    /// Authored normalized occurrence positions. The shared trace stores the
-    /// record; cursor, undo and redo remain the host's editing behavior.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub placement_trace: Option<scenotime::SceneTrace>,
 }
@@ -82,8 +64,6 @@ impl Default for RecipeScenePresentation {
 }
 
 impl RecipeScenePresentation {
-    /// Select the oldest presentation version that can represent this value.
-    /// Call after changing category filters, placement, or motion roles.
     pub fn refresh_version(&mut self) {
         self.version = if !self.motion_roles.is_empty() {
             4
@@ -100,13 +80,6 @@ impl RecipeScenePresentation {
         &self,
         dataset: &scenomise::projection::RelationshipDataset,
     ) -> Result<(), CollectionError> {
-        // Version 1 is the historical shape. Keep it readable and writable
-        // when the new field is empty, preserving its serialized bytes. Older
-        // readers will reject version 2, so writers must use v2 only when
-        // storing this category filter. Version 3 additionally carries authored
-        // placements; writers choose it only while a placement trace is present.
-        // Version 4 adds occurrence-specific motion roles and is valid only
-        // when that map is nonempty; a v4 value may or may not carry a trace.
         if !matches!(self.version, 1 | 2 | 3 | 4)
             || (self.version == 1 && !self.hidden_background_categories.is_empty())
             || (self.version < 3 && self.placement_trace.is_some())
@@ -180,7 +153,6 @@ impl RecipeScenePresentation {
     }
 }
 
-/// An occurrence-specific source quotation, not a label-based lookup.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RecipeSourceAnchor {
@@ -252,11 +224,8 @@ pub struct CompositionReceipt {
 #[derive(Clone, Debug, PartialEq)]
 pub struct RetainedCompositionItem {
     pub item: CollectionItem,
-    /// Historical operation signer; may be another admitted device.
     pub author: [u8; 32],
     pub receipt: CompositionReceipt,
-    /// Mutable organization is a separate authored projection, never a rewrite
-    /// of the original selection, analysis, recipe or source provenance.
     pub organization: CollectionOrganization,
     pub organization_revision: [u8; 32],
 }
@@ -277,7 +246,6 @@ impl RetainedCompositionItem {
     }
 }
 
-/// An explicitly supplied capability, not a request to open or choose a persona.
 pub trait CompositionRetainPort: Send + Sync {
     fn target(&self) -> &KnotRetainTargetV1;
     fn retain(

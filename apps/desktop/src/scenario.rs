@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-//! Knot's product hooks for Mesquite's scenario lane. `KNOT_SCENARIO` names a taproot
-//! scenario; `KNOT_CAPTURE_DIR` and `KNOT_RECEIPT` say where its captures and
-//! receipt go. The lane drives the desktop from inside, by role and label, and
-//! with no scenario named the desktop runs as usual.
-
 use cambium_genet_winit_host::AppCtx;
 use genet_scripted_dom::NodeId;
 use layout_dom_api::{LayoutDom, LocalName, Namespace};
@@ -19,12 +11,8 @@ pub struct KnotLane {
     sheet: String,
     capture_run: Option<String>,
     metre_pointer: Option<(f32, f32)>,
-    /// The focused file's bytes when `disk-baseline` ran (macro packs MP3).
     disk_baseline: Option<(std::path::PathBuf, Vec<u8>)>,
     source_baseline: Option<String>,
-    /// Where `pack-install` copies packs and what it resolves relative pack
-    /// folders against; `None` uses `$KNOT_CAPTURE_DIR/packs` and the working
-    /// directory, as a headed receipt does.
     pack_dirs: Option<(std::path::PathBuf, std::path::PathBuf)>,
 }
 
@@ -42,9 +30,6 @@ impl KnotLane {
         }
     }
 
-    /// Copy installed packs into `scratch` and resolve relative pack folders
-    /// against `base` (a windowless run has no capture directory and its own
-    /// working directory).
     #[must_use]
     pub fn with_pack_dirs(mut self, scratch: std::path::PathBuf, base: std::path::PathBuf) -> Self {
         self.pack_dirs = Some((scratch, base));
@@ -120,8 +105,6 @@ fn visible_context_text_ranges(
     )
 }
 
-/// A retained tab is not a presented graph: match Workbench's active content
-/// and controlled rail/drawer state, including its visible float policy.
 fn graph_is_presented(state: &DesktopState) -> bool {
     fn in_tree(
         tree: &workbench::TileTree,
@@ -180,8 +163,6 @@ fn first_share(state: &DesktopState) -> String {
         .map_or_else(|| "none".into(), |share| format!("{share:.2}"))
 }
 
-/// Bounded presentation facts plus role requests/drafts and opaque content
-/// digests. Unlike the general snapshot, this never copies source text or labels.
 fn capture_fields(state: &DesktopState) -> std::collections::BTreeMap<String, String> {
     let (positions, steps, _) = state.composition.scene_scenario_fields();
     let source = state.document().session().input().text();

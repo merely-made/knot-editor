@@ -1,13 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Test-only stand-ins: a key-only sealer that derives its keys on its own
-//! (so a store written by Knot's vault opens under it) and a validator that
-//! accepts every recipe. Neither is part of the crate's API.
-
 #![allow(dead_code)]
 
 use std::sync::Arc;

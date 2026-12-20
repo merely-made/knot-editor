@@ -1,5 +1,3 @@
-# A 420px layout keeps the app-owned picker reachable through the compact View
-# menu and checks that the search control remains available after the resize.
 resize 420 1000
 settle 3
 click role:menuitem @data-key=menu

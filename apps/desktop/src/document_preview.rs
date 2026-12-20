@@ -1,6 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
 use cambium::{Keyed, button, button_with, el, span};
 use inker::{Block, DocumentDiagnostic, InlineSpan};
 use knot_document::KnotOutlineItemV1;
@@ -52,13 +49,9 @@ struct LinkSource {
     document: DocKey,
     address: Arc<str>,
     text: Arc<str>,
-    /// The saved source file relative links resolve against.
     path: Option<Arc<Path>>,
 }
 
-/// The face of the catalog document a link names: its canonical `file://`
-/// address (the one its own snapshot carries), the key a file node has everywhere (iconography G6, T4). A link
-/// to no readable local file has none.
 fn link_face(source: Option<&LinkSource>, target: &str) -> Option<String> {
     let path = source?.path.as_deref()?;
     let resolved = crate::document_links::resolve_local(path, target)?;
@@ -128,7 +121,6 @@ fn inline(items: &[InlineSpan], source: Option<&LinkSource>) -> DesktopView {
                         ),
                     )
                 },
-                // An in-page link is its label here; this preview has no anchors.
                 InlineSpan::InPage { spans, .. } => Box::new(el("span", inline(spans, source))),
                 InlineSpan::LineBreak => Box::new(el("br", ())),
                 InlineSpan::SoftBreak => Box::new(span(" ")),
@@ -156,9 +148,6 @@ fn table_row(
     ))
 }
 
-/// Render a document that is not the editor's source — a reading's note, say.
-/// It carries its own address and no headings, so a heading button inside it
-/// can never match the session and any activation is refused, not misapplied.
 pub(crate) fn note_blocks(document: &inker::EngineDocument) -> DesktopView {
     let address: Arc<str> = Arc::from(document.address.clone());
     let source_text: Arc<str> = Arc::from("");
@@ -365,7 +354,6 @@ fn diagnostic_text(diagnostic: &DocumentDiagnostic) -> String {
     }
 }
 
-/// Whether `format` has a preview reading.
 pub fn supported(format: knot_document::DocumentFormat) -> bool {
     matches!(
         format,
@@ -377,8 +365,6 @@ pub fn supported(format: knot_document::DocumentFormat) -> bool {
     )
 }
 
-/// The preview reading of `key`'s document, inside reading tile `tile`: its
-/// id is the tile's, so two previews can be open at once.
 pub fn view(state: &DesktopState, key: DocKey, tile: workbench::TileId) -> DesktopView {
     let surface = state.surface_for(key);
     if surface.snapshot().format.native_source() {

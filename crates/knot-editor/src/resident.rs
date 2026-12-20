@@ -1,30 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Always-on Knot sync.
-//!
-//! [`KnotSyncStore::join`](crate::KnotSyncStore::join) has been production code
-//! for a while, but nothing shipped ever called it: `transport` was a
-//! dev-dependency, so Knot's p2panda convergence was real and exercised only by
-//! tests. The shipped endpoint bound no transport at all and therefore never
-//! synchronised anything. This is the missing half.
-//!
-//! Identity here is deliberately split, because carrying a persona's private
-//! epoch between devices makes the two halves pull in opposite directions:
-//!
-//! - the **vault key** and **space id** must be identical across a persona's
-//!   devices, or they cannot decrypt or address the same space;
-//! - the **writer key** must not be, because its public half is also the
-//!   transport node id. Two devices deriving one writer would be a single node
-//!   on the network and a single author in a per-author log.
-//!
-//! [`StartupUnlockedPersonalVault`](crate::StartupUnlockedPersonalVault)
-//! resolves that by mixing the device's own Personae root into the writer
-//! derivation only.
-
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
@@ -45,13 +18,9 @@ use crate::listed::{KNOT_DEVICE_LABEL, KnotCarrier, KnotDevice};
 use crate::clip_evidence::{KnotClipEvidenceRef, clip_evidence_references};
 use knot_sync::{KnotEncryptionProfile, KnotSyncExt, KnotSyncFileStore};
 
-/// How this device reaches the persona's other devices.
 #[derive(Clone, Debug, Default)]
 pub struct KnotSyncHostConfig {
-    /// One materialization consumed by operation, evidence, and route policy.
     pub authority: KnotSpaceAuthoritySnapshot,
-    /// iroh relays. Empty leaves this device LAN-only: p2panda registers no
-    /// relay by default.
     pub relay_urls: Vec<RelayUrl>,
 }
 
@@ -73,30 +42,23 @@ pub enum KnotSyncHostError {
     Authority(String),
 }
 
-/// Result of resolving one portable evidence reference.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum KnotEvidenceFetchStatus {
-    /// Verified bytes were already present locally.
     AlreadyPresent,
-    /// Verified bytes were fetched from the named peer.
     Fetched,
 }
 
-/// Receipt for one verified evidence reference.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct KnotEvidenceFetchReceipt {
     pub reference: KnotClipEvidenceRef,
     pub status: KnotEvidenceFetchStatus,
 }
 
-/// Where the host's evidence bytes and serving authority live.
 enum EvidenceStore {
-    /// A blob store and authorizer in this process.
     Local {
         blobs: Arc<BlobStore>,
         readers: BlobReadAuthorizer,
     },
-    /// The resident's custody, through its blob door (`door-custody`).
     #[cfg(feature = "door-custody")]
     Door(Arc<door_evidence::DoorEvidence>),
 }
@@ -156,7 +118,6 @@ impl KnotEvidenceHost {
         }
     }
 
-    /// Fetch `hash` from `peer` into custody (`tag` names the claim of a local store).
     async fn fetch(
         &self,
         transport: &IrohTransport,
@@ -174,7 +135,6 @@ impl KnotEvidenceHost {
         }
     }
 
-    /// Give up a fetched claim that failed verification.
     async fn discard(&self, tag: &str) {
         if let EvidenceStore::Local { blobs, .. } = &self.store {
             let _ = blobs.release(tag.as_bytes()).await;
@@ -182,15 +142,6 @@ impl KnotEvidenceHost {
     }
 }
 
-/// Which peers' addresses are worth writing back to settings.
-///
-/// Only the ones this host currently holds a live path to. The distinction
-/// between `reachable` and `connected` is the whole of this function, and it
-/// is not pedantry: an address the endpoint holds for a peer it is *not*
-/// talking to may be exactly the stale route a working hint would replace, so
-/// writing it back would overwrite good information with bad. A firewall can
-/// drop every packet to a device while its address stays in the book, which
-/// makes `reachable` look healthy while nothing replicates at all.
 fn writers_to_refresh(peers: &[KnownPeer]) -> Vec<[u8; 32]> {
     peers
         .iter()
@@ -199,7 +150,6 @@ fn writers_to_refresh(peers: &[KnownPeer]) -> Vec<[u8; 32]> {
         .collect()
 }
 
-/// A bound transport and live space sync session over one Knot space.
 pub struct KnotSyncHost {
     joined: JoinedSpace<KnotSyncExt>,
     network: OverlayHost,
@@ -207,7 +157,6 @@ pub struct KnotSyncHost {
     space_id: [u8; 32],
     evidence: Option<KnotEvidenceHost>,
     authority: KnotSpaceAuthoritySnapshot,
-    /// A listed device's door; `None` for a seed binding.
     listed: Option<Arc<ListedDoor>>,
 }
 

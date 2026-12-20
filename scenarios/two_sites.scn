@@ -1,13 +1,7 @@
-# Headed step-7e receipt. Launch Knot with two clean Scroll site folders named
-# `site-one` and `site-two`, in that order. The first uses the Scroll default
-# and the second automatically uses port 0 because that default is claimed.
-
 log knot two-site lane: launched
 assert snap site_count == 2
 assert snap serving_count == 0
 
-# Select and publish each site through its own tile. Port 5699 belongs to the
-# first fixture; the second launch site truthfully falls back to port 0.
 click role:tab site-two
 click role:button Publish locally
 settle 2

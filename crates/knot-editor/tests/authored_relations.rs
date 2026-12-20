@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! G1 receipt for attributable, vault-native relation assertions.
-
 #[allow(unused_imports)]
 use knot_editor::{KnotFileStoreExt as _, KnotMemoryStoreExt as _};
 use std::collections::{BTreeMap, BTreeSet};
@@ -79,13 +71,10 @@ struct LegacyCheckpointSnapshot {
     conflicts: Vec<KnotDocumentConflict>,
     automatic_merges: Vec<KnotAutomaticTextMerge>,
     document_heads: BTreeMap<String, [u8; 32]>,
-    /// Absent from a document-only checkpoint, present once relations landed.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     relations: Vec<LegacyRelation>,
 }
 
-/// A relation as it was serialized before predicate identity: a bare predicate
-/// string, and endpoints with no captured context or asserted time.
 #[derive(Serialize)]
 struct LegacyRelation {
     id: [u8; 32],
@@ -578,7 +567,6 @@ fn a_legacy_core_predicate_checkpoint_keeps_its_bytes_and_its_blake3() {
         }),
     };
     let legacy_bytes = serde_json::to_vec(&legacy).unwrap();
-    // The receipt a peer would have taken before this change.
     let receipt = *blake3::hash(&legacy_bytes).as_bytes();
 
     let checkpoint: KnotProjectionCheckpoint = serde_json::from_slice(&legacy_bytes).unwrap();

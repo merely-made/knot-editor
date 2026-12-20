@@ -1,21 +1,8 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! W3C Web Annotation target serialization for Fleece text evidence.
-//!
-//! Knot owns the source identity. Fleece supplies only selectors over its
-//! documented text stream, so this module deliberately accepts the source URI
-//! from the caller and emits its quote and position descriptions as siblings.
-
 use fleece::TextAnchor;
 use serde::Serialize;
 
 use crate::relations::KnotRelationEndpointV1;
 
-/// A W3C Web Annotation `SpecificResource` target.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct SpecificResource {
     #[serde(rename = "type")]
@@ -24,7 +11,6 @@ pub struct SpecificResource {
     pub selector: Vec<SpecificResourceSelector>,
 }
 
-/// The two alternative selector descriptions carried by a Fleece anchor.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(tag = "type")]
 pub enum SpecificResourceSelector {
@@ -40,10 +26,6 @@ pub enum SpecificResourceSelector {
 }
 
 impl SpecificResource {
-    /// Serialize one Fleece anchor as sibling Web Annotation selectors.
-    ///
-    /// This is intentionally not an Annotation: Knot's caller still owns a
-    /// body, motivation, persistence, and the source resource identity.
     pub fn from_fleece_anchor(source: impl Into<String>, anchor: &TextAnchor) -> Self {
         Self {
             resource_type: "SpecificResource",
@@ -62,14 +44,6 @@ impl SpecificResource {
         }
     }
 
-    /// Export one relation endpoint as a Web Annotation `SpecificResource`.
-    ///
-    /// Knot's UTF-8 byte offsets are the internal truth; the exported position
-    /// selector counts characters, as the Web Annotation model requires, against
-    /// `source_text` -- the same head the offsets were captured at. Returns
-    /// `None` when the endpoint has no position or its offsets are not
-    /// character boundaries of that text, so a mismatched head exports nothing
-    /// rather than a wrong anchor.
     pub fn from_relation_endpoint(
         source: impl Into<String>,
         endpoint: &KnotRelationEndpointV1,
@@ -175,7 +149,6 @@ mod tests {
 
     #[test]
     fn a_relation_endpoint_exports_character_offsets_and_re_anchors_its_quote() {
-        // Multibyte source: byte offsets and character offsets must differ.
         let source = "αβγ Repeat this sentence. Middle. Repeat this sentence. End.";
         let exact = "Repeat this sentence.";
         let byte_start = source.match_indices(exact).nth(1).unwrap().0;

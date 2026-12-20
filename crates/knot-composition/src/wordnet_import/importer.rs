@@ -1,10 +1,5 @@
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
-/// As [`import_wordnet`], with a deliberately lower estimated-memory budget.
-/// Inputs, records, retained strings and output copies are accounted before
-/// growth. The ceiling cannot be raised beyond the bounded offline-tool default.
 pub fn import_wordnet_with_budget(
     xml: &[u8],
     options: &ImportOptions,
@@ -139,8 +134,6 @@ pub fn import_wordnet_with_budget(
             )));
         }
     }
-    // Include only one hop from the explicitly selected entries. Neighbors do
-    // not recursively expand the entire WordNet graph.
     for index in selected.clone() {
         for sense in &raw.entries[index].senses {
             for (neighbor, _) in &members[sense.synset.as_str()] {
@@ -344,7 +337,6 @@ pub fn import_wordnet_with_budget(
     };
     let mut json = BoundedJson(Vec::new());
     serde_json::to_writer(&mut json, &pack).map_err(|error| invalid(error.to_string()))?;
-    // Account for the serialized payload and independent validation copy.
     budget.charge(json.0.len().saturating_mul(2))?;
     ValidatedPack::from_json(&json.0, None, &Limits::default())
         .map_err(|error| invalid(error.to_string()))?;

@@ -1,14 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-//! The limits a Lua reading runs under: the row, note and source limits the
-//! Rhai lane sets, and what stands where its array and map ceilings stood.
-//! The Rhai files hold no direct tests of these (they are enforced and
-//! receipted only through the budget error), so these are new for both lanes
-//! in kind and Lua-only in form.
-//!
-//! Each limit has a control: the same script one step inside the limit runs.
-
 use knot_readings::backend::ReadingBackend;
 use knot_readings::lua::LuaReadingBackend;
 use knot_readings::{ReadingBudget, ReadingError, ReadingInput, ReadingResult, ReadingScript};
@@ -44,20 +33,18 @@ fn roomy() -> ReadingBudget {
     }
 }
 
-/// The source limit is in bytes and is checked before anything runs.
 #[test]
 fn the_source_limit_is_bytes_and_checked_first() {
     let budget = ReadingBudget {
         max_source_bytes: 16,
         ..ReadingBudget::default()
     };
-    let exact = "return row('x')  "; // 17 bytes
-    let at_limit = "return row('x') "; // 16 bytes
+    let exact = "return row('x')  ";
+    let at_limit = "return row('x') ";
     assert_eq!((exact.len(), at_limit.len()), (17, 16));
     assert!(run(at_limit, budget).is_ok());
     let message = budget_message(exact, budget);
     assert!(message.contains("17 bytes"), "{message}");
-    // Bytes, not characters: five two-byte characters are ten bytes.
     let multibyte = format!("return row('{}')", "é".repeat(2));
     assert!(multibyte.len() > multibyte.chars().count());
     let tight = ReadingBudget {
@@ -65,7 +52,6 @@ fn the_source_limit_is_bytes_and_checked_first() {
         ..ReadingBudget::default()
     };
     assert!(budget_message(&multibyte, tight).contains("bytes"));
-    // Refused before it is read: not even a syntax error comes first.
     assert!(budget_message("@@@@@@@@@@@@@@@@@@@@", budget).contains("20 bytes"));
 }
 
@@ -86,9 +72,6 @@ fn the_row_limit_holds() {
     );
 }
 
-/// Where Rhai's array ceiling (four items a row) stood: a list longer than that
-/// is refused. Notes do not count as rows, so the control is a list at the
-/// ceiling made of notes.
 #[test]
 fn the_list_ceiling_holds() {
     let budget = ReadingBudget {
@@ -106,9 +89,6 @@ fn the_list_ceiling_holds() {
     );
 }
 
-/// A note's text may be at most `max_note_bytes`. A script cannot build a longer
-/// string (the string limit is the same number), and a longer string the host
-/// supplied is still refused when it comes back as a note.
 #[test]
 fn the_note_limit_holds() {
     let budget = ReadingBudget {
@@ -122,12 +102,9 @@ fn the_note_limit_holds() {
     assert!(built.contains("64 byte"), "{built}");
     let supplied = budget_message("return note(document().text)", budget);
     assert!(supplied.contains(&format!("{doc_len} bytes")), "{supplied}");
-    // The limit is on the text, so a row label is not a note.
     assert!(run("return row(document().text)", budget).is_ok());
 }
 
-/// The string limit is the note limit, and every way of building a long string
-/// meets it as a budget error, one byte past the limit and not before.
 #[test]
 fn the_string_limit_is_the_note_limit() {
     let budget = ReadingBudget::default();
@@ -155,10 +132,8 @@ fn the_string_limit_is_the_note_limit() {
             "{build}: {message}"
         );
     }
-    // A script's own error that says "too long" is a runtime error, not a budget.
     let error = run("error('too long')", budget).unwrap_err();
     assert!(matches!(error, ReadingError::Runtime { .. }), "{error:?}");
-    // The limit follows the budget given, not a constant.
     let small = ReadingBudget {
         max_note_bytes: 8,
         ..budget
@@ -170,9 +145,6 @@ fn the_string_limit_is_the_note_limit() {
     ));
 }
 
-/// What stood behind Rhai's array and map ceilings was memory. Fuel bounds work
-/// and the string limit bounds one string, but a table can still grow: the heap
-/// is read between fuel steps and past `ReadingBudget::max_heap_bytes` the run is cut off.
 #[test]
 fn the_heap_ceiling_cuts_off_growth_that_fuel_would_allow() {
     let strings = "local t = {} for i = 1, 100000 do t[i] = ('x'):rep(60000) .. i end";
@@ -182,7 +154,6 @@ fn the_heap_ceiling_cuts_off_growth_that_fuel_would_allow() {
     let tables = "local t = {} for i = 1, 5000000 do t[i] = {i, i, i} end";
     assert!(budget_message(tables, roomy()).contains("memory"));
 
-    // The ceiling is the budget's field: halve it and a smaller growth is cut.
     let half = ReadingBudget {
         max_heap_bytes: 1024 * 1024,
         ..roomy()
@@ -191,15 +162,11 @@ fn the_heap_ceiling_cuts_off_growth_that_fuel_would_allow() {
     assert!(budget_message(grow, half).contains("1048576"));
     assert!(run(&format!("{grow} return row('done')"), roomy()).is_ok());
 
-    // Controls: garbage that is collected does not count, and honest work in
-    // the same loops, a little smaller, runs.
     let garbage = "for i = 1, 20000 do local s = ('x'):rep(1000) .. i end return row('done')";
     assert_eq!(run(garbage, roomy()).unwrap().rows[0].label, "done");
     let small =
         "local t = {} for i = 1, 100 do t[i] = ('x'):rep(60000) .. i end return row('done')";
     assert_eq!(run(small, roomy()).unwrap().rows[0].label, "done");
-    // A reading that returns the most rows the default budget allows is within
-    // the heap.
     let many =
         "local out = {} for i = 1, 2000 do out[i] = row('row ' .. i, span(0, 1)) end return out";
     assert_eq!(
@@ -208,8 +175,6 @@ fn the_heap_ceiling_cuts_off_growth_that_fuel_would_allow() {
     );
 }
 
-/// Fuel is the VM's: a loop is cut off at the budget, `ops_used` stays within it,
-/// and a budget of one still refuses a script that needs more.
 #[test]
 fn fuel_is_the_operation_budget() {
     let tight = ReadingBudget {
@@ -225,7 +190,6 @@ fn fuel_is_the_operation_budget() {
     };
     let used = run(work, enough).unwrap().provenance.ops_used;
     assert!((100_000..=10_000_000).contains(&used), "{used}");
-    // The same script is refused just under what it used, and runs at it.
     let under = ReadingBudget {
         max_ops: used / 2,
         ..ReadingBudget::default()

@@ -1,7 +1,8 @@
 # Licenses in this repository
 
-**This repository: MPL-2.0.** Every file Mark wrote carries Exhibit A and the
-SPDX tag `MPL-2.0`, per the
+[Source notices by file](SOURCE-NOTICES.md)
+
+**This repository: MPL-2.0.** For the licensing policy, see the
 license posture brief (`repos/mere/design_docs/2026-08-22_license_posture_brief.md`) of
 2026-08-22. The full text is in [`LICENSE`](LICENSE).
 
@@ -28,10 +29,8 @@ relicensed, and nothing here receives a Merely copyright line.
 
 ## Derivatives carrying MPL-2.0 with an upstream notice retained
 
-These are **not** skipped. Each file receives Exhibit A and Mark's copyright
-line, and every upstream copyright line above it is kept verbatim. Apply with
-`--retain-notice`, which preserves foreign copyright lines while replacing
-Mark's own.
+These are **not** skipped. Keep upstream copyright notices verbatim alongside
+the applicable MPL notice in [Source notices](SOURCE-NOTICES.md).
 
 **None in this repository.** This ledger was copied from Mere's, whose entry
 here was Luggage, a derivative of cargo-packager-updater. Knot never held it;
@@ -45,7 +44,7 @@ long as the notice travels with it.
 
 **This section is deliberately not the skip list.** The tool reads only the
 `## Retained licenses` table above. Adding a path here documents a disposition;
-it does not exempt the path from receiving a header.
+it does not exempt the path from the notice audit.
 
 ## Exceptions under the fork/vendor criterion
 

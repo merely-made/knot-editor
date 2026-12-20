@@ -1,4 +1,3 @@
-# Same isolated profile and document; Unlock loads the saved matching layout.
 assert snap reading_count == 1
 assert snap forme_first_share == 0.50
 click role:menuitem @data-key=menu

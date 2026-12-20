@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use crate::*;
 use std::fs;
 use std::path::PathBuf;
@@ -185,7 +179,7 @@ fn exact_lemma_language_and_explicit_source_selection_never_silently_fall_back()
     let dir = TempDirectory::new();
     let mut registry = SourceRegistry::open(&dir.0).unwrap();
     let mut pack = fixture();
-    pack.entries[1].lemma = "bank".into(); // Same spelling, distinct language.
+    pack.entries[1].lemma = "bank".into();
     seal(&mut pack);
     registry.import_json(&bytes(&pack), None).unwrap();
     registry.set_enabled("fixture", "1", true).unwrap();
@@ -581,7 +575,6 @@ fn invalid_existing_registry_is_reported_without_overwriting_it() {
     fs::write(&path, b"invalid").unwrap();
     assert!(SourceRegistry::open(&dir.0).is_err());
     assert_eq!(fs::read(&path).unwrap(), b"invalid");
-    // Failed open releases the OS lock; no stale writer recovery required.
     assert!(!matches!(
         SourceRegistry::open(&dir.0),
         Err(ReferenceError::Busy)
@@ -646,7 +639,6 @@ fn subprocess_writer_exit() {
         return;
     };
     let _registry = SourceRegistry::open(root).unwrap();
-    // Deliberately skip Rust Drop to prove the OS releases the lock on exit.
     std::process::exit(0);
 }
 

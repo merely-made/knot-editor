@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use std::fs;
 use std::io::{self, Write};
 use std::path::Path;
@@ -19,18 +13,12 @@ pub fn is_retired_knot_path(path: &Path) -> bool {
         .is_some_and(|extension| extension.eq_ignore_ascii_case("knot"))
 }
 
-/// Formats Knot can author directly.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DocumentFormat {
     Markdown,
     Djot,
     Scroll,
-    /// Gemini's native line-oriented text format. The source editor writes
-    /// these bytes directly; it never reconstructs Gemtext from a preview.
     Gemtext,
-    /// Micron/NomadNet source. A parser is deliberately not implied by this
-    /// format marker: callers may preserve and edit native `.mu` text before a
-    /// protocol-faithful reader is available.
     Micron,
     Json,
 }
@@ -58,9 +46,6 @@ impl DocumentFormat {
             Self::Djot => "text/djot",
             Self::Scroll => "text/scroll",
             Self::Gemtext => "text/gemini",
-            // Micron has no registered or pinned content-type contract in
-            // this workspace yet. Keep its source identity in DocumentFormat
-            // and let the future protocol adapter supply a declared type.
             Self::Micron => "text/plain",
             Self::Json => "application/vnd.knot.document+json",
         }
@@ -76,15 +61,10 @@ impl DocumentFormat {
         }
     }
 
-    /// Non-note protocols whose previews use specialized native readers.
-    /// The source editor saves bytes directly for these, Djot, and Markdown.
     pub fn native_source(self) -> bool {
         matches!(self, Self::Scroll | Self::Gemtext | Self::Micron)
     }
 
-    /// A parser-preview content type, when Knot has a protocol-faithful
-    /// renderer for this native source. `None` is an honest unavailable state,
-    /// not a fallback that reinterprets Micron as another markup language.
     pub fn preview_content_type(self) -> Option<&'static str> {
         match self {
             Self::Scroll => Some("text/scroll"),
@@ -115,11 +95,6 @@ pub fn write_if_distinct(path: &Path, before: &[u8], after: &[u8]) -> Result<Sav
     Ok(SaveOutcome::Written)
 }
 
-/// Replace a Unix file through a fully written sibling temporary file.
-///
-/// The temporary receives the target's basic permissions before `rename`.
-/// Extended ACL, stream, and encryption metadata remain filesystem-specific on
-/// this path; Windows uses `ReplaceFileW` below instead.
 #[cfg(not(windows))]
 fn replace_bytes_atomically(path: &Path, contents: &[u8]) -> io::Result<()> {
     let (temporary, mut file) = create_sibling_temporary(path)?;
@@ -152,14 +127,9 @@ fn replace_bytes_atomically(path: &Path, contents: &[u8]) -> io::Result<()> {
     }
     drop(file);
 
-    // ReplaceFileW preserves the replaced file's security descriptor,
-    // alternate streams, and encryption attributes. Its backup records the
-    // recoverable old bytes if the replacement reaches a partial state.
-    // https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-replacefilew
     replace_temporary_windows(path, &temporary)
 }
 
-/// Create an exclusive output target without replacing an existing file.
 pub(crate) fn create_bytes_new(path: &Path, contents: &[u8]) -> Result<(), String> {
     let (temporary, mut file) = create_sibling_temporary(path)
         .map_err(|error| format!("could not prepare {}: {error}", path.display()))?;
@@ -168,12 +138,7 @@ pub(crate) fn create_bytes_new(path: &Path, contents: &[u8]) -> Result<(), Strin
         file.sync_all()?;
         drop(file);
 
-        // A hard link fails if the destination appeared after the picker
-        // returned. That makes Save As a non-clobbering operation without a
-        // check-then-write race.
         fs::hard_link(&temporary, path)?;
-        // The new target has committed. Retaining an unreachable temporary is
-        // preferable to reporting a failed Save As after that point.
         let _ = fs::remove_file(&temporary);
         Ok(())
     })();
@@ -247,8 +212,6 @@ fn replace_temporary_windows(target: &Path, temporary: &Path) -> io::Result<()> 
     let target_wide = wide(target);
     let temporary_wide = wide(temporary);
     let backup_wide = wide(&backup);
-    // SAFETY: all three paths are NUL-terminated UTF-16 strings that live for
-    // the duration of this synchronous Win32 call; the optional buffers are null.
     let replaced = unsafe {
         ReplaceFileW(
             target_wide.as_ptr(),
@@ -260,9 +223,6 @@ fn replace_temporary_windows(target: &Path, temporary: &Path) -> io::Result<()> 
         )
     };
     if replaced != 0 {
-        // Success has committed the new source. A leftover backup is safe to
-        // remove later, but failure to clean it cannot turn this save into a
-        // failed one.
         let _ = fs::remove_file(&backup);
         let _ = fs::remove_dir(&recovery_directory);
         return Ok(());
@@ -274,8 +234,6 @@ fn replace_temporary_windows(target: &Path, temporary: &Path) -> io::Result<()> 
         Some(1177) => "the original may be available at the backup path",
         _ => "the temporary and backup directory may contain recoverable source",
     };
-    // Do not delete either artifact here. ReplaceFileW documents partial
-    // failure states, so the caller must retain both paths for recovery.
     Err(io::Error::new(
         error.kind(),
         format!(
@@ -330,15 +288,11 @@ mod atomic_tests {
         match fs::write(&stream, b"old metadata") {
             Ok(()) => {},
             Err(error) if matches!(error.raw_os_error(), Some(50 | 123)) => {
-                // ERROR_NOT_SUPPORTED / ERROR_INVALID_NAME: this filesystem
-                // does not expose NTFS alternate data streams.
                 return;
             },
             Err(error) => panic!("could not write alternate data stream: {error}"),
         }
 
-        // A real session keeps its open-time identity handle alive through
-        // replacement and backup cleanup.
         let _held_original = fs::File::open(&target).unwrap();
 
         assert_eq!(
@@ -391,12 +345,6 @@ mod atomic_tests {
     }
 }
 
-/// The canonical `file://` address of `path`: what a document opened from it
-/// carries, and the key its face derives from.
-///
-/// # Errors
-///
-/// When `path` cannot be resolved.
 pub fn file_address(path: &Path) -> Result<String, String> {
     let path = fs::canonicalize(path)
         .map_err(|error| format!("could not resolve {}: {error}", path.display()))?;

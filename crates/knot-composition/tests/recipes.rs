@@ -124,7 +124,6 @@ fn legacy_recipe_without_scene_presentation_remains_valid_and_omitted() {
     let object = encoded.as_object_mut().unwrap();
     assert!(!object.contains_key("presentation"));
 
-    // This is the historical shape: no presentation member at all.
     let decoded: knot_composition::retention::ProjectionRecipeMaterial =
         serde_json::from_value(encoded).unwrap();
     assert_eq!(decoded, material);
@@ -494,8 +493,6 @@ fn placement_trace_refuses_nonfinite_items_annotations_and_excess_steps() {
         panic!("move operation")
     };
     value.transform.translate.x = f32::NAN;
-    // Scenotime validates the structural scene contract; the host owns the
-    // stronger normalized-number boundary.
     material.presentation.as_mut().unwrap().placement_trace =
         Some(SceneTrace::from_steps(trace.base().clone(), vec![nonfinite]).unwrap());
     assert!(material.validate().is_err());

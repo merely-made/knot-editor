@@ -1,4 +1,3 @@
-# Copy tabard_role_library.json to an isolated KNOT_THEME_LIBRARY before launch.
 assert snap theme_library_available == true
 assert snap dirty == false
 capture role-baseline

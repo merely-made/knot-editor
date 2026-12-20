@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The signed header, the cipher and the sealed event body.
-
 use p2panda_core::Operation;
 use p2panda_core::cbor::{decode_cbor_strict, encode_cbor};
 use serde::{Deserialize, Serialize};
@@ -14,49 +6,35 @@ use zeroize::Zeroizing;
 
 use super::{SyncDomain, SyncError, SyncSealer};
 
-/// The signed encryption contract for one space.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum EncryptionProfile {
-    /// Personal device sync derives a key from the local vault root.
     #[default]
     PersonalVaultV1,
-    /// Commons documents use the group's retained data-encryption epochs.
     CommonsDataV1,
 }
 
-/// Signed addressing extension for one space.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SyncExt {
     pub space_id: [u8; 32],
     #[serde(default)]
     pub encryption: EncryptionProfile,
-    /// Exact per-author frontier observed before this event was authored.
     #[serde(default)]
     pub parents: Vec<[u8; 32]>,
-    /// Author-asserted wall clock, set at authoring and overridable before
-    /// signing. Declared last and skipped when absent so an operation authored
-    /// before this field reserializes to its original CBOR and keeps its hash.
-    /// Inside the signed header bytes; informative only, it never orders a fold.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub asserted_at_ms: Option<u64>,
 }
 
-/// What wall clock an authoring call binds into the signed header.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum AssertedTime {
-    /// This machine's clock now, or nothing at all if the clock fails.
     #[default]
     Now,
-    /// An explicit time, so a transcribed note can carry its real date.
     At(u64),
-    /// Assert no time.
     None,
 }
 
 impl AssertedTime {
     pub(crate) fn resolve(self) -> Option<u64> {
         match self {
-            // A failed clock asserts nothing; a time is never invented.
             Self::Now => std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .ok()
@@ -67,7 +45,6 @@ impl AssertedTime {
     }
 }
 
-/// Encryption material used by a replica.
 #[derive(Clone, Copy)]
 pub enum SyncCipher<'a> {
     Personal(&'a dyn SyncSealer),
@@ -83,7 +60,6 @@ impl SyncCipher<'_> {
     }
 }
 
-/// One stored operation and the log it was stored under.
 #[derive(Clone)]
 pub struct StoredOperation {
     pub operation: Operation<SyncExt>,
@@ -117,10 +93,6 @@ pub(crate) fn operation_aad<D: SyncDomain>(
     aad
 }
 
-/// Seal an event's plaintext for an operation body.
-///
-/// # Errors
-/// Fails when the cipher cannot seal.
 pub fn seal_event(
     cipher: SyncCipher<'_>,
     aad: &[u8],
@@ -137,11 +109,6 @@ pub fn seal_event(
     }
 }
 
-/// Open and decode one operation's event.
-///
-/// # Errors
-/// Fails when the body is absent, will not open under the cipher or does not
-/// decode as the domain's event.
 pub fn decode_event<D: SyncDomain>(
     cipher: SyncCipher<'_>,
     operation: &Operation<SyncExt>,

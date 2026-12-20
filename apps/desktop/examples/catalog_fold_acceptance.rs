@@ -1,7 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-//! Finite fixture using the real desktop catalog, controls and preferences.
 use knot_desktop::{DesktopLaunch, run_desktop_with_targets};
 use knot_document::KnotDocumentSession;
 use knot_file_catalog::KnotFileCatalog;

@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Catalog-to-signed-relation receipt through the public application APIs.
-
 #[allow(unused_imports)]
 use knot_editor::{KnotFileStoreExt as _, KnotMemoryStoreExt as _};
 use std::collections::BTreeSet;
@@ -34,7 +26,6 @@ async fn catalog_capture_keeps_disk_authority_and_historical_relation_after_reop
     assert_eq!(captured.document_id, id);
     assert_eq!(captured.body, original.as_bytes());
 
-    // Preparation is a retained observation, not an instruction to reread later.
     fs::write(&path, "later source\n").unwrap();
     let author = InMemoryProvider::from_seed([0x71; 32]);
     let seed = author.master_keypair().to_seed();
@@ -70,7 +61,6 @@ async fn catalog_capture_keeps_disk_authority_and_historical_relation_after_reop
             .unwrap()
             .is_none()
     );
-    // Context comes from the captured multibyte source, on char boundaries.
     let endpoint = |start: u64, end: u64, quote: &str| {
         let (prefix, suffix) = capture_endpoint_context(original, start as usize, end as usize);
         KnotRelationEndpointV1 {

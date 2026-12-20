@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-//! One bounded writer for document recovery. Source copies leave the UI thread
-//! through a bounded channel; the writer coalesces edits before disk IO.
-
 use crate::recovery::{
     RecoveryId, RecoveryIssue, RecoveryRecord, RecoveryRetention, RecoveryStore,
 };
@@ -127,8 +121,6 @@ impl RecoveryRuntime {
         }
     }
 
-    /// A synchronous barrier is intentional for a successful Save or explicit
-    /// Discard: no older queued snapshot can reappear after this returns.
     pub fn clear(&mut self, id: RecoveryId) -> Result<(), String> {
         self.deferred.remove(&id);
         let (reply, ack) = mpsc::sync_channel(1);
@@ -369,8 +361,6 @@ mod tests {
         let mut runtime = RecoveryRuntime::start(root.clone(), policy, wake()).unwrap();
         let id = RecoveryId::new();
         assert!(runtime.offer(record(id, "too large")));
-        // The bounded FIFO barrier waits for the offered edit. The timer may
-        // already have published its refusal before the barrier is processed.
         if let Err(error) = runtime.flush() {
             assert!(
                 error.contains("failed"),

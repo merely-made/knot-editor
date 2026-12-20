@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! One revisioned materialization of authority and routes for a Knot space.
-
 use std::collections::{BTreeMap, BTreeSet};
 
 use servitor::cap::{Cap, Mode};
@@ -13,17 +5,12 @@ use servitor::{AuthorityProvider, Subject};
 
 use crate::{KnotSettingsError, KnotSyncSettings};
 
-/// Durable source whose facts produced a space-authority snapshot.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum KnotAuthoritySource {
-    /// Personae device pairing for a personal vault.
     PersonalPairing,
-    /// Gemot constitution and delegation facts for a communal space.
     GemotCapabilities,
 }
 
-/// One immutable, revisioned authority view consumed by operation admission,
-/// evidence serving, evidence fetching, and route refresh.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct KnotSpaceAuthoritySnapshot {
     source: KnotAuthoritySource,
@@ -32,7 +19,6 @@ pub struct KnotSpaceAuthoritySnapshot {
     evidence_readers: BTreeSet<[u8; 32]>,
     evidence_sources: BTreeSet<[u8; 32]>,
     route_hints: BTreeMap<[u8; 32], String>,
-    /// Carrier keys a listed device dials (D88); a writer is not dialled.
     carriers: BTreeSet<[u8; 32]>,
 }
 
@@ -43,7 +29,6 @@ impl Default for KnotSpaceAuthoritySnapshot {
 }
 
 impl KnotSpaceAuthoritySnapshot {
-    /// Build a canonical snapshot. Collection order does not affect revision.
     pub fn new(
         source: KnotAuthoritySource,
         writers: impl IntoIterator<Item = [u8; 32]>,
@@ -68,7 +53,6 @@ impl KnotSpaceAuthoritySnapshot {
         snapshot
     }
 
-    /// The same view with `carriers` to dial.
     #[must_use]
     pub fn with_carriers(mut self, carriers: impl IntoIterator<Item = [u8; 32]>) -> Self {
         self.carriers = carriers.into_iter().collect();
@@ -76,9 +60,6 @@ impl KnotSpaceAuthoritySnapshot {
         self
     }
 
-    /// Materialize personal authority and cached routes from Personae pairing.
-    /// Writers are admitted; peers are reached at writers before D88 and at
-    /// carriers since, so both serve and fetch evidence.
     pub fn from_personal_settings(settings: &KnotSyncSettings) -> Result<Self, KnotSettingsError> {
         let writers = settings.paired_writer_keys()?;
         let carriers = settings.paired_carrier_keys()?;
@@ -101,7 +82,6 @@ impl KnotSpaceAuthoritySnapshot {
         .with_carriers(carriers))
     }
 
-    /// Materialize independent communal rights from Gemot authority facts.
     pub fn from_gemot_authority(
         authority: &impl AuthorityProvider,
         space_id: [u8; 32],
@@ -137,44 +117,36 @@ impl KnotSpaceAuthoritySnapshot {
         ))
     }
 
-    /// Authority source, used to reject cross-domain materializations.
     pub const fn source(&self) -> KnotAuthoritySource {
         self.source
     }
 
-    /// Content-derived revision of every set and route in this view.
     pub const fn revision(&self) -> [u8; 32] {
         self.revision
     }
 
-    /// Peers allowed to contribute document operations.
     pub fn writers(&self) -> impl Iterator<Item = [u8; 32]> + '_ {
         self.writers.iter().copied()
     }
 
-    /// Carrier keys to dial.
     pub fn carriers(&self) -> impl Iterator<Item = [u8; 32]> + '_ {
         self.carriers.iter().copied()
     }
 
-    /// Peers allowed to read retained evidence from this space.
     pub fn evidence_readers(&self) -> impl Iterator<Item = [u8; 32]> + '_ {
         self.evidence_readers.iter().copied()
     }
 
-    /// Peers this device may fetch evidence from.
     pub fn evidence_sources(&self) -> impl Iterator<Item = [u8; 32]> + '_ {
         self.evidence_sources.iter().copied()
     }
 
-    /// Cached routes keyed by authenticated peer identity.
     pub fn route_hints(&self) -> impl Iterator<Item = (&[u8; 32], &str)> {
         self.route_hints
             .iter()
             .map(|(peer, ticket)| (peer, ticket.as_str()))
     }
 
-    /// Cached route for one authenticated peer.
     pub fn route_hint(&self, peer: &[u8; 32]) -> Option<&str> {
         self.route_hints.get(peer).map(String::as_str)
     }

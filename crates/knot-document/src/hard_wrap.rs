@@ -1,36 +1,7 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Conservative detection of paragraph hard wrapping.
-
 const TAB_STOP: usize = 8;
 const MIN_LINE_COLUMN: usize = 32;
 const MAX_SOURCE_BYTES: usize = 1024 * 1024;
 
-/// Returns the inferred hard-wrap column of plain prose in `source`.
-///
-/// This is a read-only heuristic. It never changes text. It considers only
-/// paragraphs with at least three physical lines and returns a column only
-/// when more than half of all admitted plain-prose lines are long,
-/// similarly-sized continuations. Single-line paragraphs and each paragraph's
-/// final line count in that majority. The returned value is the longest
-/// qualifying continuation column; an isolated long line does not set it.
-///
-/// Blank lines end paragraphs. Headings, lists, quotes, fenced or indented
-/// code, tables, thematic breaks, and common block-level markup are excluded
-/// from consideration. Pipe-prefixed lines are excluded conservatively as
-/// table rows.
-///
-/// ASCII and Latin-1 characters each count as one monospace column (this
-/// includes precomposed characters such as `é`). A tab advances to the next
-/// multiple of eight columns. Since this dependency-free detector cannot
-/// reliably measure combining sequences or wide Unicode glyphs, it returns
-/// `None` if the source contains characters beyond Latin-1. Sources larger
-/// than 1 MiB also return `None` to bound its work. The result is a text
-/// column estimate, not a measurement of proportional font advances.
 pub fn hard_wrap_column(source: &str) -> Option<usize> {
     if source.len() > MAX_SOURCE_BYTES
         || source.chars().any(|character| {
@@ -72,7 +43,6 @@ pub fn hard_wrap_column(source: &str) -> Option<usize> {
         paragraphs.push(current);
     }
     if fence.is_some() {
-        // An unclosed fence leaves the remainder structurally ambiguous.
         return None;
     }
 
@@ -101,9 +71,6 @@ pub fn hard_wrap_column(source: &str) -> Option<usize> {
             continue;
         }
 
-        // Keep lines near the paragraph's repeated measure. The upper bound
-        // drops an isolated long outlier; the lower bound tolerates ordinary
-        // variation from words that do not fit exactly at the margin.
         let near_measure = widths
             .into_iter()
             .filter(|width| {
@@ -120,8 +87,6 @@ pub fn hard_wrap_column(source: &str) -> Option<usize> {
     }
 
     let qualifying_count = continuations.len();
-    // Across the document, enough paragraph lines must exhibit the repeated
-    // measure to distinguish it from an occasional formatted passage.
     if qualifying_count * 2 <= prose_line_count {
         return None;
     }

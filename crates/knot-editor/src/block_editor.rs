@@ -1,21 +1,6 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Knot's editor behind a block pane (cycle breaks P2 remainder, ruling 1; engine
-//! split D73). Cambium owns the [`BlockEditor`] trait, messages only; a host that
-//! composes a pane with Knot passes it [`KnotBlockEditor::factory`], and that
-//! pane's documents edit through [`KnotEditor`] (another pane in the same process
-//! may use another editor). The pane owns its own text widget and mirrors this
-//! editor through `source` and `selection`. The document tests that ran here over
-//! Graphshell's `Document` live with the pane in Mere, over its default buffer.
-
 use cambium::{BlockEditor, CaretSelection, EditOutcome, EditorFactory, TextCommand};
 use knot_document::retained::KnotEditor;
 
-/// [`KnotEditor`] as a block pane's buffer.
 pub struct KnotBlockEditor(KnotEditor);
 
 impl KnotBlockEditor {
@@ -23,14 +8,10 @@ impl KnotBlockEditor {
         Self(KnotEditor::scratch(address, source))
     }
 
-    /// The factory a host passes to a block pane (`Pane::load_with`) so its
-    /// documents edit through Knot's editor.
     pub fn factory() -> impl EditorFactory + Clone {
         KnotEditors
     }
 
-    /// The retained editor, for readouts the pane does not draw (outline,
-    /// highlights, folds).
     pub fn editor(&self) -> &KnotEditor {
         &self.0
     }
@@ -62,7 +43,6 @@ impl BlockEditor for KnotBlockEditor {
     }
 }
 
-/// What [`KnotBlockEditor::factory`] returns.
 #[derive(Clone, Copy, Debug, Default)]
 struct KnotEditors;
 
@@ -112,7 +92,6 @@ inside 👩‍🚀
         assert_ne!(edited, source);
         assert!(editor.is_dirty());
 
-        // A replacement over a selection is one undo step.
         let start = edited.find("inside").unwrap();
         let end = start + "inside".len();
         select_bytes(editor.as_mut(), start, end);
@@ -163,9 +142,7 @@ two 漢
         knot.apply(TextCommand::Insert("
 ## Two
 ".into()));
-        // Knot's editor keeps the retained readout the pane does not draw.
         assert_eq!(knot.editor().outline().len(), 2);
-        // Opening one set nothing process-wide.
         assert!(!open("memory:after", "x").is_dirty());
     }
 }

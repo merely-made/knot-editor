@@ -26,7 +26,6 @@ rust-version = "1.97.1"
 [workspace.dependencies]
 murm-sync = { version = ">=0.0.1", git = "https://github.com/merely-made/murm.git", branch = "main" }
 incipit = { version = ">=0.2.2", git = "https://github.com/merely-made/graphshell.git", branch = "main" }
-# Product crates.
 knot-capture = { version = "0.0.1", path = "crates/knot-capture" }
 knot-document = { version = "0.0.1", path = "crates/knot-document" }
 knot-catalog = { version = "0.0.1", path = "crates/knot-file-catalog" }
@@ -34,17 +33,6 @@ knot-readings = { version = "0.0.1", path = "crates/knot-readings" }
 knot-composition = { version = "0.0.1", path = "crates/knot-composition" }
 reference-data = { version = "0.0.1", path = "crates/reference-data" }
 
-# Mere contracts and services. Embedded Knot types need one Cargo source
-# identity with the Turnstone consumer line. Family source convention (Mere
-# family composition brief, "Family source convention", 2026-10-15): every
-# first-party row names its repository by `branch = "main"` at the canonical
-# URL, so there is one Cargo source for Mere, Murm, Genet and netrender here;
-# Cargo.lock pins the tested revision, and a repin is `cargo update -p
-# <package>` (for example `-p graphshell-host` for Mere, `-p mere-transport`
-# for Murm), then this repository's checks. The per-revision pin history that
-# used to live in this comment is in git: `git log -p -- Cargo.toml`.
-# Mesquite owns execution and receipts; Taproot owns semantic selection and
-# click delivery hooks; Apparatus owns bounded diagnostic observations.
 periplus = { version = ">=0.1.0", git = "https://github.com/merely-made/eidetic.git", branch = "main" }
 chirograph = { version = ">=0.0.5", git = "https://github.com/merely-made/graphshell.git", branch = "main" }
 eidetic = { version = ">=0.0.3", default-features = false, git = "https://github.com/merely-made/eidetic.git", branch = "main" }
@@ -56,8 +44,6 @@ castellan-client = { version = ">=0.0.2", git = "https://github.com/merely-made/
 dramatis = { git = "https://github.com/merely-made/dramatis.git", branch = "main" }
 graphshell-endpoint = { version = ">=0.0.4", git = "https://github.com/merely-made/graphshell.git", branch = "main" }
 graphshell-door = { version = ">=0.0.1", git = "https://github.com/merely-made/graphshell.git", branch = "main" }
-# The serving half Knot's place projection test and k2 peer serve through
-# (Mere stack lift plan P4, `graphshell-host`).
 graphshell-host = { version = ">=0.0.2", git = "https://github.com/merely-made/graphshell.git", branch = "main", default-features = false }
 graphshell-client = { version = ">=0.0.2", git = "https://github.com/merely-made/graphshell.git", branch = "main" }
 mora-cmudict = { version = "0.0.1", path = "crates/mora-cmudict" }
@@ -67,12 +53,9 @@ catchment = { version = ">=0.1.0", git = "https://github.com/merely-made/mere.gi
 knot-sync = { version = "0.0.1", path = "crates/knot-sync" }
 pandect = { version = "0.2.0", git = "https://github.com/merely-made/mere.git", branch = "main" }
 insigne = { version = ">=0.0.2", git = "https://github.com/merely-made/dramatis.git", branch = "main", features = ["verify"] }
-# The identity tier left mere for merely-made/dramatis (dramatis repo plan,
-# DR-D). Named by branch, like every first-party row (family source convention).
 personae = { version = ">=0.3.0", git = "https://github.com/merely-made/dramatis.git", branch = "main" }
 proofs = { package = "mere-proofs", version = "0.1.0", git = "https://github.com/merely-made/eidetic.git", branch = "main" }
 sceno = { version = ">=0.0.7", git = "https://github.com/merely-made/graphshell.git", branch = "main" }
-# Backdrop scenes and sequence templates left `scenomise` for Graphshell (Mere cycle-breaks D17).
 sceno-backdrops = { version = ">=0.0.1", git = "https://github.com/merely-made/graphshell.git", branch = "main" }
 scenomise = { version = ">=0.0.7", git = "https://github.com/merely-made/cambium.git", branch = "main" }
 scenograph = { version = ">=0.0.6", git = "https://github.com/merely-made/cambium.git", branch = "main" }
@@ -80,35 +63,23 @@ scenotime = { version = ">=0.0.5", git = "https://github.com/merely-made/graphsh
 cartography = { package = "mere-cartography", version = ">=0.0.2", git = "https://github.com/merely-made/graphshell.git", branch = "main", default-features = false, features = ["canvas", "physics-engine"] }
 seiche = { version = ">=0.0.6", git = "https://github.com/merely-made/seiche.git", branch = "main", default-features = false, features = ["serde"] }
 script-didge = { version = ">=0.0.1", git = "https://github.com/merely-made/inker.git", branch = "main" }
-# The shared Lua command-pack host (Knot macro packs D4), beside document-host.
 command-packs = { version = ">=0.0.1", git = "https://github.com/merely-made/graphshell.git", branch = "main" }
-# didgeridoo, the piccolo fork, which script-didge runs on; the readings lane
-# builds its own host values on it.
 didgeridoo = { git = "https://github.com/merely-made/didgeridoo", branch = "main", default-features = false }
 servitor = { version = ">=0.0.3", git = "https://github.com/merely-made/eidetic.git", branch = "main" }
 stickleback = { version = "0.4", default-features = false, git = "https://github.com/merely-made/eidetic.git", branch = "main" }
 transport = { package = "mere-transport", version = ">=0.0.2", git = "https://github.com/merely-made/murm.git", branch = "main" }
 
-# Presentation stack. Cambium has its own repository; Illume, Inker, Nematic and
-# the script crates left Mere for merely-made/inker (Mere engine split plan, P1), and
-# the retained Knot editor lives in knot-document (D17); the raw engine
-# contracts stay in Genet. Keep every source on the same immutable revision per
-# repository as the Mere and Turnstone consumers.
 tabard = { version = ">=0.0.2", git = "https://github.com/merely-made/cambium.git", branch = "main" }
 tabard-workshop = { git = "https://github.com/merely-made/cambium.git", branch = "main" }
 cambium-rootstock = { git = "https://github.com/merely-made/cambium.git", branch = "main" }
 cambium = { version = ">=0.6.1", git = "https://github.com/merely-made/cambium.git", branch = "main" }
 mere-view = { version = "0.1.0", git = "https://github.com/merely-made/graphshell.git", branch = "main" }
-# A resident mere's route read as an overmap layer above Knot's catalog graph
-# (knot-editor `mere_overlay`, Mark's ruling 2026-10-15).
 mere-overmap = { version = "0.1.0", git = "https://github.com/merely-made/graphshell.git", branch = "main" }
 mandrake = { git = "https://github.com/merely-made/cambium.git", branch = "main" }
 cambium-desktop = { git = "https://github.com/merely-made/cambium.git", branch = "main" }
 sprigging = { version = ">=0.3.0", git = "https://github.com/merely-made/cambium.git", branch = "main" }
 workbench = { version = ">=0.1.1", git = "https://github.com/merely-made/cambium.git", branch = "main" }
 platen = { version = ">=0.0.1", git = "https://github.com/merely-made/graphshell.git", branch = "main", default-features = false, features = ["workspace-editor"] }
-# The surface graph, moved from Mere's mere-kernel to Graphshell (engine split
-# D211), and the session methods over it (D256, D267).
 kernel = { package = "incipit-graph", version = "0.1.0", git = "https://github.com/merely-made/graphshell.git", branch = "main" }
 incipit-session = { version = "0.1.0", git = "https://github.com/merely-made/graphshell.git", branch = "main" }
 backstep = { version = ">=0.2.0", git = "https://github.com/merely-made/cambium.git", branch = "main" }
@@ -121,7 +92,6 @@ layout-dom-api = { version = ">=0.1.1", git = "https://github.com/merely-made/ge
 nematic = { git = "https://github.com/merely-made/inker.git", branch = "main", default-features = false }
 taproot = { version = ">=0.1.0", git = "https://github.com/merely-made/genet.git", branch = "main" }
 
-# Shared registry dependencies.
 base64 = "0.23"
 blake3 = "1"
 percent-encoding = "2"
@@ -145,27 +115,15 @@ undocumented_unsafe_blocks = "warn"
 too_many_lines = "warn"
 
 [patch.crates-io]
-# totp-rs master takes constant_time_eq 0.6 (PR #92, unreleased after 6.0.0), as dramatis
-# patches it, but its patch does not reach consumers. Remove when totp-rs releases it.
 totp-rs = { git = "https://github.com/constantoine/totp-rs", branch = "master" }
-# Registry Webcue and native Genet sessions share one canonical input vocabulary,
-# as in mere's root, whose patches do not carry across a git dependency.
 document-session-api = { git = "https://github.com/merely-made/genet.git", branch = "main" }
-# Webcue comes from its repository, as in Mere's root, so the lock holds one copy and one document-session-api.
 webcue = { git = "https://github.com/merely-made/wgpu-cue.git", branch = "main" }
-# Canonical promoted families; keep registry and Git consumers type-identical.
 eidetic = { git = "https://github.com/merely-made/eidetic.git", branch = "main" }
 muniment = { git = "https://github.com/merely-made/eidetic.git", branch = "main" }
 scroll-protocol = { git = "https://github.com/merely-made/errand.git", branch = "main" }
 spartan-protocol = { git = "https://github.com/merely-made/errand.git", branch = "main" }
 gemini-protocol = { git = "https://github.com/merely-made/errand.git", branch = "main" }
 
-# The http form of the www URL is a third source key: Mere and Dramatis still name
-# eidetic, murm and distillery through the https forms, so both patch to it.
-# Keep published custody clients on the host's door types.
-# The rest of Mere's root patch table that names a git source, so the registry
-# versions its crates name resolve to the one source (patches do not carry across
-# a git dependency).
 sceno = { git = "https://github.com/merely-made/graphshell.git", branch = "main" }
 scenotime = { git = "https://github.com/merely-made/graphshell.git", branch = "main" }
 graphshell-endpoint = { git = "https://github.com/merely-made/graphshell.git", branch = "main" }
@@ -193,7 +151,6 @@ netrender_device = { git = "https://github.com/merely-made/netrender.git", branc
 layout-dom-api = { git = "https://github.com/merely-made/genet.git", branch = "main", version = ">=0.1.1" }
 genet-scripted-dom = { git = "https://github.com/merely-made/genet.git", branch = "main", version = ">=0.1.2" }
 # house patches --from https://github.com/merely-made/mere.git
-# Written by `house patches` (eidetic, crates/house) from the upstream's [patch.crates-io]; `house patches --check` fails when they drift.
 oxjsonld = { git = "https://github.com/mark-ik/oxigraph", branch = "mark-ik/0.5" }
 oxrdf = { git = "https://github.com/mark-ik/oxigraph", branch = "mark-ik/0.5" }
 oxrdfio = { git = "https://github.com/mark-ik/oxigraph", branch = "mark-ik/0.5" }
@@ -205,6 +162,3 @@ oxttl = { git = "https://github.com/mark-ik/oxigraph", branch = "mark-ik/0.5" }
 version = "0.0.1"
 git = "https://github.com/merely-made/armillary.git"
 branch = "main"
-
-# Mere names netrender through the www URL at a revision; Genet names it through
-# the canonical URL. One source for both.

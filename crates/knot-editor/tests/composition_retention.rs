@@ -143,8 +143,6 @@ fn typed_recipe_edits_are_immutable_encrypted_versions_that_reopen() {
     material
         .move_scene_occurrence("light:6", [0.8, 0.3])
         .unwrap();
-    // The durable carrier keeps authored roles and even currently-unbound
-    // input declarations. Retention does not execute or silently strip them.
     material.snapshot.recipe.definition.dynamics = Some(serde_json::from_value(
         serde_json::json!({"version": 1, "spec": "{\"channels\":{\"future\":\"opaque\"},\"root\":{\"id\":\"spring.rapier\",\"node\":\"preset\"},\"version\":1}"}),
     ).unwrap());
@@ -472,8 +470,6 @@ fn commons_keys_are_required_for_both_reads_and_writes() {
     );
     port.retain(port.target(), item.clone()).unwrap();
     assert_eq!(port.list(port.target()).unwrap()[0].item, item);
-    // Replacement installs the keyring, then correctly refuses to project
-    // already-retained ciphertext whose epoch has become unavailable.
     assert!(
         resident
             .session(None)
@@ -521,7 +517,6 @@ fn typed_metre_versions_reopen_exactly_in_the_sealed_collection() {
     let mut absent = first.clone();
     absent.metre_scene = None;
     assert!(absent.validate().is_err());
-    // Legacy items serialize identically: no new null field changes old signed material.
     assert!(
         serde_json::to_value(CollectionItem::new(ItemKind::Note, "Old", "Old bytes"))
             .unwrap()

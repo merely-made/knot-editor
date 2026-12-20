@@ -1,4 +1,3 @@
-# Explicitly promote preview positions as one undoable recipe edit, then retain.
 settle 120
 assert snap document == essay.djot
 click role:button Readings

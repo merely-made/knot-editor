@@ -1,19 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-//! Scenario verbs for the macro-pack receipt (macro packs MP3):
-//!
-//! - `pack-install <pack folder> [dev]` copies the folder into the capture
-//!   directory's `packs/` and installs that scratch copy, so the receipt can
-//!   edit it without touching the checked-in fixture. A relative folder is
-//!   resolved against `$KNOT_SRC` (the repository root) when it is set, since a
-//!   LaunchServices launch starts in `/`.
-//! - `pack-replace <pack> <file> <from> <to>` replaces text in a scratch copy.
-//! - `disk-baseline` records the focused document's file bytes and buffer;
-//!   `assert-disk-unchanged` fails if the file differs (a macro never saves),
-//!   `assert-source-baseline` if the buffer is not byte-identical to it.
-//! - `assert-source-contains <text>` checks the focused buffer.
-
 use std::path::{Path, PathBuf};
 
 use command_packs::Level;
@@ -59,7 +43,6 @@ fn focused_file(ctx: &mandrake::Ctx<'_, KnotLane>) -> Result<PathBuf, String> {
 }
 
 impl KnotLane {
-    /// Run a macro-pack verb; `None` when `parts` names none.
     pub(super) fn pack_step(
         &mut self,
         ctx: &mut mandrake::Ctx<'_, Self>,

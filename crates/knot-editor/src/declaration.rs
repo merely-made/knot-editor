@@ -1,14 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! What Knot declares to Djinn: the resident routes it opens, the projections
-//! it offers and the custody it needs. The declaration rides every hello Knot
-//! sends; the owner's grant decides what Knot actually receives, and anything
-//! Knot leaves out here is refused however the owner grants it.
-
 use ostiary::app_admission::AppRouteId;
 use castellan_client::custody::CUSTODY_ROUTE;
 use ostiary::declaration::{
@@ -17,26 +6,15 @@ use ostiary::declaration::{
 
 use crate::PersonalVaultKeys;
 
-/// The resident's mere routes Knot's overmap layer opens (`mere/<domain>`).
 pub const MERE_ROUTE_PREFIX: &str = "mere/";
-/// The route Knot hands a completed site to the resident on
-/// (`site_host::handoff::PUBLISHED_SITE_ROUTE`).
 pub const PUBLISHED_SITE_ROUTE: &str = "published-site-v1";
-/// The route Knot offers projections through
-/// (`graphshell_door::projection_offer::PROJECTION_PROVIDER_ROUTE`).
 pub const PROJECTION_PROVIDER_ROUTE: &str = "mere.projection-provider";
-/// The resident's blob custody route, which a supervised Knot host reaches its
-/// evidence through (cycle breaks P2 step 3).
 pub const BLOB_CUSTODY_ROUTE: &str = "blob-custody-v1";
 
-/// Take the handle Djinn launched this process with, before anything is
-/// spawned (`ostiary::launch::claim`). Every Knot binary calls this first
-/// in `main`; a process Djinn did not launch has none, and nothing happens.
 pub fn claim_launch() {
     let _ = ostiary::launch::claim();
 }
 
-/// Knot's declaration, offering no projection.
 pub fn app_declaration() -> AppDeclaration {
     AppDeclaration {
         routes: vec![
@@ -74,7 +52,6 @@ pub fn app_declaration() -> AppDeclaration {
     }
 }
 
-/// Knot's declaration, offering one projection under `route`.
 pub fn offering(route: AppRouteId, label: impl Into<String>) -> AppDeclaration {
     let mut declaration = app_declaration();
     declaration.offers.push(OfferedProjection {

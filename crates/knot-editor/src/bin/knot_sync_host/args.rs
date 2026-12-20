@@ -1,15 +1,5 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The sync host's command line.
-
 use std::path::PathBuf;
 
-/// One pairing change: a carrier to dial or an earlier writer to admit
-/// (D88, D89), added or removed.
 #[cfg_attr(test, derive(Debug, PartialEq, Eq))]
 pub(crate) struct Pairing {
     pub(crate) key: String,
@@ -23,26 +13,16 @@ pub(crate) struct Args {
     pub(crate) persona: personae::PersonaId,
     pub(crate) label: String,
     pub(crate) log_file: Option<PathBuf>,
-    /// Pairing changes, in order, applied in one settings write.
     pub(crate) pairings: Vec<Pairing>,
     pub(crate) pairing_facts: bool,
-    /// Keep evidence in the resident's custody through its blob door instead
-    /// of a store in this process (cycle breaks P2 step 3).
     pub(crate) door_custody: bool,
     pub(crate) max_artifact_bytes: u64,
-    /// Write this host's bootstrap ticket here once it listens, for a peer
-    /// that cannot discover it (tests, receipts).
     pub(crate) ticket_file: Option<PathBuf>,
-    /// The route the supervised host offers Knot's projection on, through the
-    /// door's projection-provider route (cycle breaks P2 remainder, ruling 2).
-    /// `None` offers nothing. Only meaningful with `--door-custody`.
     pub(crate) offer_route: Option<String>,
 }
 
-/// The route Knot's editor lane has always been served on.
 const DEFAULT_OFFER_ROUTE: &str = "knot";
 
-/// Whether `args` names no persona, so custody's open profile answers.
 pub(crate) fn names_no_persona(args: &[String]) -> bool {
     let mut positional = args.iter().take_while(|arg| !arg.starts_with("--"));
     match (positional.next(), positional.next()) {
@@ -52,16 +32,10 @@ pub(crate) fn names_no_persona(args: &[String]) -> bool {
     }
 }
 
-/// `open_profile` is the persona of the profile custody has open, asked for
-/// only when [`names_no_persona`].
 pub(crate) fn parse_from(
     args: Vec<String>,
     open_profile: Option<Result<personae::PersonaId, String>>,
 ) -> Result<Args, String> {
-    // Up to two leading positionals: a data root, a persona UUID, or both in
-    // that order. A UUID cannot be mistaken for a path in practice, so one
-    // positional is read as whichever it parses as. Omitted, the family
-    // answers: the shared root, and the persona of custody's open profile.
     let positional: Vec<&String> = args
         .iter()
         .take_while(|arg| !arg.starts_with("--"))
@@ -87,8 +61,6 @@ pub(crate) fn parse_from(
     let data_root = data_root.unwrap_or_else(pandect::shared_root::shared_root);
     let persona = match persona {
         Some(persona) => persona,
-        // Custody answers, never a guess among wallet files: a persona is
-        // its profile's master key (persona document D23, D32).
         None => open_profile
             .unwrap_or_else(|| Err("no persona is named".into()))
             .map_err(|error| format!("{error}\n{}", usage()))?,
@@ -126,7 +98,6 @@ pub(crate) fn parse_from(
                     argv.next().ok_or("--ticket-file needs a value")?,
                 ))
             }
-            // The per-lane store the resident's custody replaced (B-K1).
             "--evidence-root" => {
                 let root = argv.next().ok_or("--evidence-root needs a value")?;
                 return Err(knot_editor::old_form::refusal(
@@ -188,8 +159,6 @@ mod tests {
 
     #[test]
     fn a_root_alone_takes_custodys_open_persona() {
-        // The ordinary machine: nobody should have to hand-copy a UUID to
-        // sync the persona they have open.
         let root = scratch("sole");
         let persona = personae::PersonaId::for_master(&[7u8; 32]);
         let named = args(&[root.to_str().unwrap(), "--label", "study"]);

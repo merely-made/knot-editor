@@ -1,3 +1,2 @@
-# Workspace toolchain shared with the current Mere and Genet consumers.
 [toolchain]
 channel = "stable"

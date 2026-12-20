@@ -1,16 +1,9 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use std::ffi::OsStr;
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::{KnotEffectAuthority, KnotEffectFetcher, KnotEffectPolicy};
 
-/// Admit the same guarded effect providers for a native embedded or child endpoint.
 pub fn rooted_effect_authority(
     policy: KnotEffectPolicy,
     file_root: Option<&Path>,

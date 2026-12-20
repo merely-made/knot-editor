@@ -1,17 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Personal composition material, independent of document tabs and installed packs.
-//!
-//! Items retain copied text and labels. Provenance is evidence, never an instruction
-//! to fetch, replace, normalize, or relocate personal material. Collection storage
-//! has no pack lookup or network behavior; the separate offline WordNet importer
-//! uses the shared reference-data schema. Opening an absent store is read-only; writes
-//! use a synchronized same-directory temporary file and atomic replacement.
-
 use std::collections::HashSet;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Write};
@@ -40,9 +26,6 @@ struct StoreData {
     items: Vec<CollectionItem>,
 }
 
-/// A local personal store. Cooperation between store handles uses a stable
-/// sidecar file lock plus an exact on-disk digest check; stale handles must reopen.
-/// This is not a collaborative or network synchronization protocol.
 pub struct CollectionStore {
     path: PathBuf,
     items: Vec<CollectionItem>,
@@ -50,7 +33,6 @@ pub struct CollectionStore {
 }
 
 impl CollectionStore {
-    /// Never creates, repairs or overwrites an existing file during open.
     pub fn open(path: impl AsRef<Path>) -> Result<Self, CollectionError> {
         let requested = path.as_ref();
         if requested.file_name().is_none() {
@@ -90,8 +72,6 @@ impl CollectionStore {
         &self.items
     }
 
-    /// Adds a new independent copy. Duplicate identities never overwrite copies.
-    /// Rejected writes leave both the previous file and in-memory items intact.
     pub fn collect(&mut self, item: CollectionItem) -> Result<(), CollectionError> {
         item.validate()?;
         if self.items.iter().any(|existing| existing.id == item.id) {
@@ -153,8 +133,6 @@ impl CollectionStore {
         if current.as_deref().map(blake3::hash) != self.disk_hash {
             return Err(CollectionError::ConcurrentChange);
         }
-        // Open the directory before publication so an open failure cannot make a
-        // successful save look like a refused mutation.
         #[cfg(unix)]
         let directory = File::open(parent)?;
         let mut temporary = tempfile::Builder::new()
@@ -171,7 +149,6 @@ impl CollectionStore {
         directory
             .sync_all()
             .map_err(CollectionError::DurabilityUncertain)?;
-        // The OS releases the lock when this handle drops, including every error.
         drop(lock);
         Ok(())
     }

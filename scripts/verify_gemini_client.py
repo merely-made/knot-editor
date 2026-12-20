@@ -1,13 +1,14 @@
-"""Independent stdlib Gemini receipt: SITE_FOLDER CERT_PEM PORT.
-
-Uses the exported local certificate as the trust anchor; no shared Rust client
-or parser. Requires exact saved bodies and a clean TLS close notification.
-"""
 import json
 from pathlib import Path
 import socket
 import ssl
 import sys
+
+USAGE_TEXT = """Independent stdlib Gemini receipt: SITE_FOLDER CERT_PEM PORT.
+
+Uses the exported local certificate as the trust anchor; no shared Rust client
+or parser. Requires exact saved bodies and a clean TLS close notification.
+"""
 
 
 def verify(root: Path, certificate: Path, port: int):
@@ -40,5 +41,5 @@ def verify(root: Path, certificate: Path, port: int):
 
 if __name__ == "__main__":
     if len(sys.argv) != 4:
-        raise SystemExit(__doc__)
+        raise SystemExit(USAGE_TEXT)
     verify(Path(sys.argv[1]), Path(sys.argv[2]), int(sys.argv[3]))

@@ -1,19 +1,8 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The host values of the Lua reading surface: what a userdata holds and the
-//! fields it answers to. See [`crate::lua_bindings`] for how they are made
-//! and why a write to one fails.
-
 use crate::{ReadingInput, ReadingItemKind, hex32};
 use didgeridoo::{Callback, CallbackReturn, Context, Error, Stack, Table, UserData, Value};
 use std::fmt;
 use std::sync::Arc;
 
-/// The error a host function or a refused write raises into the script.
 #[derive(Debug)]
 struct Refused(String);
 
@@ -29,21 +18,18 @@ pub(crate) fn refuse<'gc>(message: impl Into<String>) -> Error<'gc> {
     Error::from(Refused(message.into()))
 }
 
-/// A byte range of the source.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Range {
     pub(crate) start: usize,
     pub(crate) end: usize,
 }
 
-/// One end of a relation: a document and a byte range, absent when unplaced.
 #[derive(Clone, Debug)]
 pub(crate) struct Endpoint {
     pub(crate) document: String,
     pub(crate) range: Option<Range>,
 }
 
-/// What a host value holds. Everything is owned or shared and read-only.
 #[derive(Clone, Debug)]
 pub(crate) enum Host {
     Span(Range),
@@ -104,7 +90,6 @@ pub(crate) fn text<'gc>(ctx: Context<'gc>, value: &str) -> Value<'gc> {
     Value::String(ctx.intern(value.as_bytes()))
 }
 
-/// Make a host value carrying the shared metatable.
 pub(crate) fn make<'gc>(ctx: Context<'gc>, meta: Table<'gc>, host: Host) -> Value<'gc> {
     let value = UserData::new_static(&ctx, host);
     value.set_metatable(&ctx, Some(meta));
@@ -115,8 +100,6 @@ pub(crate) fn span<'gc>(ctx: Context<'gc>, meta: Table<'gc>, range: Range) -> Va
     make(ctx, meta, Host::Span(range))
 }
 
-/// The value of `key` on `host`, or `None` when the type has no such field.
-/// A range's end is `stop`: `end` is a Lua keyword.
 pub(crate) fn field<'gc>(
     host: &Host,
     ctx: Context<'gc>,
@@ -200,7 +183,6 @@ fn document_field<'gc>(input: &ReadingInput, ctx: Context<'gc>, key: &str) -> Op
     })
 }
 
-/// One offset of a relation endpoint, nil when the endpoint is unplaced.
 fn place<'gc>(end: &Endpoint, pick: fn(&Range) -> usize) -> Value<'gc> {
     end.range.as_ref().map_or(Value::Nil, |at| int(pick(at)))
 }
@@ -232,7 +214,6 @@ fn relation_field<'gc>(host: &Host, ctx: Context<'gc>, key: &str) -> Option<Valu
     })
 }
 
-/// Refuse a range that is backwards, past the text, or inside a character.
 pub(crate) fn check_range<'gc>(source: &str, start: usize, end: usize) -> Result<(), Error<'gc>> {
     if end > source.len() {
         return Err(refuse(format!(
@@ -255,7 +236,6 @@ pub(crate) fn host_of<'gc>(value: Value<'gc>) -> Option<&'gc Host> {
     }
 }
 
-/// `document:text_in(span)`: the source text under a span, a copy.
 fn text_in<'gc>(
     ctx: Context<'gc>,
     _: didgeridoo::Execution<'gc, '_>,

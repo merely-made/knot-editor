@@ -1,11 +1,3 @@
-"""One-shot independent localhost Titan/Spartan receiver for headed testing.
-
-Usage: submission_fixture.py titan|spartan OUTPUT_DIRECTORY [--port PORT]
-       [--reply-body TEXT] [--expect-tls-refusal]
-Requires cryptography for Titan only. Writes receipt.json and body.bin after
-one request; returns a redirect without serving its destination. Never uses
-the shared Rust client or server. All generated keys are fixture-local.
-"""
 from datetime import datetime, timedelta, timezone
 import argparse
 import hashlib
@@ -13,6 +5,15 @@ import json
 from pathlib import Path
 import socket
 import ssl
+
+CLI_DESCRIPTION = """One-shot independent localhost Titan/Spartan receiver for headed testing.
+
+Usage: submission_fixture.py titan|spartan OUTPUT_DIRECTORY [--port PORT]
+       [--reply-body TEXT] [--expect-tls-refusal]
+Requires cryptography for Titan only. Writes receipt.json and body.bin after
+one request; returns a redirect without serving its destination. Never uses
+the shared Rust client or server. All generated keys are fixture-local.
+"""
 
 
 def run(protocol, root, port=0, reply_body=None, expect_tls_refusal=False):
@@ -96,7 +97,6 @@ def run(protocol, root, port=0, reply_body=None, expect_tls_refusal=False):
                 response = (b"20 text/plain\r\n" if protocol == "titan" else b"2 text/plain\r\n") + reply_body.encode()
             stream.sendall(response)
             if context:
-                # Independent client should finish TLS cleanly as well.
                 try:
                     stream.unwrap().close()
                 except (ssl.SSLError, OSError):
@@ -105,7 +105,7 @@ def run(protocol, root, port=0, reply_body=None, expect_tls_refusal=False):
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=CLI_DESCRIPTION)
     parser.add_argument("protocol", choices=["titan", "spartan"])
     parser.add_argument("output_directory", type=Path)
     parser.add_argument("--port", type=int, default=0)

@@ -1,11 +1,4 @@
 #!/usr/bin/env python3
-# Copyright 2026 Mark Alan Boykin
-# This Source Code Form is subject to the terms of the Mozilla Public
-# License, v. 2.0. If a copy of the MPL was not distributed with this
-# file, You can obtain one at https://mozilla.org/MPL/2.0/.
-# SPDX-License-Identifier: MPL-2.0
-"""Fetch every page from a stock NomadNet Node over paired loopback UDP."""
-
 import argparse
 import importlib.metadata
 import pathlib
@@ -15,6 +8,8 @@ import subprocess
 import sys
 import tempfile
 import time
+
+CLI_DESCRIPTION = """Fetch every page from a stock NomadNet Node over paired loopback UDP."""
 
 
 def free_udp_port():
@@ -111,7 +106,7 @@ def stop_server(process):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=CLI_DESCRIPTION)
     parser.add_argument("--export")
     parser.add_argument("--timeout", type=int, default=45)
     parser.add_argument("--client", action="store_true", help=argparse.SUPPRESS)

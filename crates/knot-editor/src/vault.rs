@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Small sealed document vault built on Personae's record store.
-
 use std::path::{Path, PathBuf};
 
 use esp::embed::VectorIndex;
@@ -39,21 +31,12 @@ struct DerivedCacheBlob {
     bytes: Vec<u8>,
 }
 
-/// The sealed derived search index as it comes back out of the vault.
 #[derive(Clone, Debug)]
 pub struct KnotSealedSearchIndex {
-    /// What produced the vectors. `None` for a record sealed before Knot
-    /// recorded identity; search treats that as lexical at the index's own
-    /// dimensions and metric, which is the only provider that existed then.
     pub identity: Option<KnotIndexIdentity>,
-    /// Dense vectors keyed by document id.
     pub index: VectorIndex<String>,
 }
 
-/// Record shape on disk. The identified form nests the index beside its
-/// identity; records sealed before that stored the bare index at the root, and
-/// the untagged fallback keeps them loading. The two shapes share no field
-/// name, so neither can be mistaken for the other.
 #[derive(Deserialize)]
 #[serde(untagged)]
 enum SealedSearchRecord {
@@ -64,15 +47,12 @@ enum SealedSearchRecord {
     Unidentified(VectorIndex<String>),
 }
 
-/// Borrowing twin of [`SealedSearchRecord::Identified`], so sealing never
-/// clones the vectors. Serializes to the identical shape.
 #[derive(Serialize)]
 struct SealedSearchRecordRef<'a> {
     identity: &'a KnotIndexIdentity,
     index: &'a VectorIndex<String>,
 }
 
-/// An unlockable sealed document store.
 pub struct KnotVault {
     root: PathBuf,
     store: Option<SealedRecordStorage>,
@@ -81,7 +61,6 @@ pub struct KnotVault {
 }
 
 impl KnotVault {
-    /// Open an unlocked vault with an already-recovered Personae root key.
     pub fn open(root: impl Into<PathBuf>, key: [u8; 32]) -> Result<Self, String> {
         let root = root.into();
         let sync_key = Zeroizing::new(blake3::derive_key(SYNC_KEY_CONTEXT, &key));
@@ -108,17 +87,10 @@ impl KnotVault {
         })
     }
 
-    /// Root containing sealed record envelopes.
     pub fn root(&self) -> &Path {
         &self.root
     }
 
-    /// Create another in-process read handle over the same unlocked vault.
-    ///
-    /// A retained publishing host only needs the sealed sync key to materialize
-    /// signed source events. It must not take the authoring endpoint's mutable
-    /// vault handle, but it does need an independently zeroized copy of the
-    /// already-unlocked record-storage handle for the duration of the host.
     #[cfg(feature = "peers")]
     pub(crate) fn fork_read_handle(&self) -> Result<Self, String> {
         let store = self
@@ -137,22 +109,18 @@ impl KnotVault {
         })
     }
 
-    /// Whether document plaintext and the root key have been dropped.
     pub fn is_locked(&self) -> bool {
         self.store.is_none()
     }
 
-    /// Current authored revision.
     pub fn revision(&self) -> u64 {
         self.index.revision
     }
 
-    /// Unlocked documents. Locked vaults expose an empty iterator.
     pub fn documents(&self) -> impl Iterator<Item = &VaultDocument> {
         self.index.documents.iter()
     }
 
-    /// Insert or replace one document and persist the sealed index.
     pub fn put(&mut self, document: VaultDocument) -> Result<(), String> {
         self.require_unlocked()?;
         if let Some(existing) = self
@@ -173,12 +141,6 @@ impl KnotVault {
         self.save()
     }
 
-    /// Replace the sealed local view with a projection of recorded sync
-    /// operations.
-    ///
-    /// This is deliberately crate-private: callers author through
-    /// `KnotSyncStore`; only the endpoint may rematerialize the derived vault
-    /// index after that operation is accepted.
     pub(crate) fn replace_projection(
         &mut self,
         mut documents: Vec<VaultDocument>,
@@ -209,7 +171,6 @@ impl KnotVault {
         Ok(true)
     }
 
-    /// Read one source body while unlocked.
     pub fn body(&self, id: &str) -> Option<&[u8]> {
         if self.is_locked() {
             return None;
@@ -221,8 +182,6 @@ impl KnotVault {
             .map(|document| document.body.as_slice())
     }
 
-    /// Seal the derived vault search index, with the identity that produced
-    /// it, beside the document index.
     pub fn store_search_index(
         &self,
         identity: &KnotIndexIdentity,
@@ -238,10 +197,6 @@ impl KnotVault {
             .map_err(|error| format!("could not save Knot vault search index: {error}"))
     }
 
-    /// Unseal the derived vault search index while the vault is unlocked.
-    ///
-    /// Both record shapes load. Deciding what an unidentified record means is
-    /// search's call, not storage's, so it comes back as `identity: None`.
     pub fn load_search_index(&self) -> Result<Option<KnotSealedSearchIndex>, String> {
         let record = self
             .store
@@ -261,8 +216,6 @@ impl KnotVault {
         }))
     }
 
-    /// Seal the record shape Knot wrote before it recorded identity, so tests
-    /// can prove an existing vault still opens.
     #[cfg(test)]
     pub(crate) fn store_search_index_unidentified(
         &self,
@@ -275,8 +228,6 @@ impl KnotVault {
             .map_err(|error| format!("could not save Knot vault search index: {error}"))
     }
 
-    /// Seal a search record exactly as given, so tests can pin the shape an
-    /// earlier Knot wrote without going through today's serializer.
     #[cfg(test)]
     pub(crate) fn store_search_record_verbatim(
         &self,
@@ -289,10 +240,6 @@ impl KnotVault {
             .map_err(|error| format!("could not save Knot vault search index: {error}"))
     }
 
-    /// Seal one non-authoritative derived-cache record beside the source
-    /// index. The record id is keyed with vault material before it becomes a
-    /// path, so it can neither escape the namespace nor act as a public
-    /// dictionary oracle for document ids.
     pub(crate) fn store_derived_cache<T>(&self, id: &str, value: &T) -> Result<(), String>
     where
         T: Serialize,
@@ -313,7 +260,6 @@ impl KnotVault {
             .map_err(|error| format!("could not seal Knot derived cache: {error}"))
     }
 
-    /// Open one derived-cache record while the source vault is unlocked.
     pub(crate) fn load_derived_cache<T>(&self, id: &str) -> Result<Option<T>, String>
     where
         T: DeserializeOwned,
@@ -412,7 +358,6 @@ impl KnotVault {
             .map_err(|error| format!("could not unseal Knot sync payload: {error}"))
     }
 
-    /// Drop decrypted document state and the root key.
     pub fn lock(&mut self) {
         self.index.zeroize();
         self.index = VaultIndex::default();
@@ -420,7 +365,6 @@ impl KnotVault {
         self.sync_key = None;
     }
 
-    /// Re-open a locked vault with an already-recovered root key.
     pub fn unlock(&mut self, key: [u8; 32]) -> Result<(), String> {
         if !self.is_locked() {
             return Ok(());

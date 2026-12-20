@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-//! Knot supplies source facts and exact document actions. Shared Scenograph and
-//! Scenomise own the authoring contract and executable projection compiler.
-
 use super::SelectionSnapshot;
 use crate::workspace::{DesktopState, DesktopView};
 use cambium::{Keyed, button, el, span};
@@ -32,44 +26,25 @@ mod editor;
 mod history;
 mod scene;
 
-/// What an occurrence button adds around its label: Knot's declared
-/// `padding:6px 10px; border:1px solid` (`appearance.rs`) in the UA's
-/// border-box, so a card is its label plus this.
 const CARD_FRAME: Size2 = Size2 {
     w: 2.0 * (10.0 + 1.0),
     h: 2.0 * (6.0 + 1.0),
 };
-/// Layout rects are whole pixels and a label's advance is not: one more pixel
-/// keeps the widest label on one line (Mere burn plan 13.46).
 const CARD_ROUNDING: f32 = 1.0;
-/// The probe attribute: its value is the drawn label, shown only through CSS
-/// generated content so no DOM text or role exists for a scenario to match.
 const MEASURE_ATTR: &str = "data-knot-recipe-measure";
-/// Persistent, role-less labels observe the host's realized typography even
-/// after the temporary measurement probes have gone away. The public host
-/// context exposes geometry, so this fingerprint follows actual font advances
-/// and line boxes, including authored CSS, without depending on sheet epochs.
-/// Observe every drawn label: later glyph fallback can change while earlier
-/// labels retain identical metrics. Recipe admission bounds the copied material;
-/// unchanged observations never request another frame.
 const TYPOGRAPHY_ATTR: &str = "data-knot-recipe-typography";
 
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct RealizedTypography(Vec<(String, f32, f32)>);
 
-/// The card measured for one drawn label set.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct MeasuredCard {
     pub(super) labels: Vec<String>,
     pub(super) card: Size2,
 }
 
-/// Frames a probe may go without a usable rect before the hook stops asking
-/// for more (Mere burn plan 13.46, "Stop after a few frames").
 pub(super) const MEASURE_ATTEMPTS: u32 = 3;
 
-/// Consecutive frames whose probes gave no usable rect, for one label set in
-/// one window size. At [`MEASURE_ATTEMPTS`] the hook has given up on them.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct FailedMeasure {
     pub(super) labels: Vec<String>,
@@ -84,33 +59,20 @@ pub(super) struct RecipeState {
     pub(super) editor_controls_expanded: bool,
     pub(super) editor_option_drafts: BTreeMap<String, cambium::TextInput>,
     pub(super) editor_family_select: cambium::SelectState,
-    /// Whether this session has expanded the static-scene pan controls.
-    /// This is deliberately UI state, not part of the retained presentation.
     pub(super) camera_controls_expanded: bool,
-    /// Category controls are session UI; authored exclusions live in material.
     pub(super) background_controls_expanded: bool,
-    /// A pointer gesture previews placement without creating retained edits.
-    /// Its final release records one undo step, never one per pointer move.
     pub(super) scene_drag: Option<scene::SceneDrag>,
     pub(super) placement_controls_expanded: bool,
     pub(super) motion_controls_expanded: bool,
-    /// One playback action requests a host reveal; ordinary scrolling stays free.
     pub(super) motion_preview_reveal: bool,
-    /// Read-only projection refreshed after validated imports and edits.
     pub(super) scene_positions: BTreeMap<String, [f32; 2]>,
-    /// Disposable shared controller; neither its clock nor its pose is retained.
     pub(super) dynamics: dynamics::RuntimeState,
-    /// The card for the label set last measured; drawing waits for it.
     pub(super) measured: Option<MeasuredCard>,
-    /// How many measurements this session took.
     pub(super) measurements: u32,
-    /// The current run of failed measurements, if any.
     pub(super) failed: Option<FailedMeasure>,
     pub(super) typography: Option<RealizedTypography>,
 }
 
-/// A card for the widest probe: its rounded-up label, the rounding margin and
-/// the button frame, by one measured line and the frame.
 fn card_for(width: f32, height: f32) -> Size2 {
     Size2::new(
         width.ceil() + CARD_ROUNDING + CARD_FRAME.w,
@@ -118,8 +80,6 @@ fn card_for(width: f32, height: f32) -> Size2 {
     )
 }
 
-/// What each occurrence button shows, in instance order: the label set a
-/// measurement belongs to.
 fn drawn_labels(projection: &CompiledProjection) -> Vec<String> {
     projection
         .instance_by_occurrence
@@ -135,8 +95,6 @@ fn drawn_labels(projection: &CompiledProjection) -> Vec<String> {
         .collect()
 }
 
-/// One hidden, role-less probe: the drawn label at the pressed weight, laid out
-/// on one line through `::after { content: attr(...) }` (`readings::CSS`).
 fn probe(label: &str) -> DesktopView {
     label_probe(label, "knot-recipe-measure", MEASURE_ATTR)
 }
@@ -147,9 +105,6 @@ fn typography_probe(label: &str) -> DesktopView {
 
 fn label_probe(label: &str, class: &str, attr: &str) -> DesktopView {
     Box::new(
-        // A noninteractive button shell follows the same element/class font
-        // selectors as the drawn control, including authored `button` rules.
-        // Measure its generated child label, excluding the button frame.
         el::<_, DesktopState, ()>(
             "button",
             el("span", ())
@@ -164,11 +119,6 @@ fn label_probe(label: &str, class: &str, attr: &str) -> DesktopView {
     )
 }
 
-/// The frame hook's half of measurement. Reads the probes the previous layout
-/// placed, stores the card for their label set, and so removes them. Returns
-/// whether probes are still waiting for a layout: after [`MEASURE_ATTEMPTS`]
-/// frames without a usable rect it stops, leaving the scene hidden until the
-/// label set or the window size changes.
 pub(crate) fn measure_cards(
     ctx: &mut AppCtx<'_, DesktopState, fn(&DesktopState) -> DesktopView, DesktopView>,
 ) -> bool {
@@ -253,9 +203,6 @@ fn measure_cards_inner(
                 if changed {
                     recipe.measured = None;
                     recipe.failed = None;
-                    // The controller's footprints and fixed plane depend on
-                    // these metrics. Drop its poses before drawing new geometry;
-                    // an explicit playback action must bind a fresh controller.
                     recipe.dynamics.reset();
                     recipe.scene_drag = None;
                     recipe.motion_preview_reveal = false;
@@ -270,7 +217,6 @@ fn measure_cards_inner(
         return false;
     }
     let labels: Vec<String> = found.iter().map(|(_, label)| label.clone()).collect();
-    // The window's own size, not the zoomed layout size: a zoom is no resize.
     let surface = (
         ctx.logical_size.0 * ctx.ui_zoom,
         ctx.logical_size.1 * ctx.ui_zoom,
@@ -287,9 +233,6 @@ fn measure_cards_inner(
     if earlier >= MEASURE_ATTEMPTS {
         return false;
     }
-    // Only a finite, positive rect is a measurement. Anything else keeps the
-    // scene hidden and counts as a failed frame, so the compiler is never
-    // handed a size from a missing or degenerate probe.
     let mut widest = (0.0f32, 0.0f32);
     for (node, _) in &found {
         let usable = |width: f32, height: f32| {
@@ -331,8 +274,6 @@ fn measure_cards_inner(
 fn finish_draft(
     mut draft: RelationshipRecipeDraft,
 ) -> Result<scenograph::relationship::RelationshipRecipe, String> {
-    // Content identity belongs to the authored recipe, not the document's
-    // source revision. Exclude this self-referential field before hashing.
     let mut provenance = draft.recipe().definition.provenance.clone();
     provenance.source_revision = None;
     draft.apply(RecipeEdit::SetProvenance(provenance.clone()));
@@ -547,7 +488,6 @@ fn edit(state: &mut DesktopState, spacing_delta: i32) {
     commit_arrangement(state, arrangement);
 }
 
-/// Validate a complete candidate before recording or installing an authored edit.
 fn install_edit(state: &mut DesktopState, candidate: ProjectionRecipeMaterial) {
     let positions = match candidate.scene_positions() {
         Ok(positions) => positions,
@@ -643,9 +583,6 @@ pub(super) fn mark_retained(recipe: &mut RecipeState, retained: &ProjectionRecip
     }
 }
 
-/// An authored lens over copied disclosure, never an analysis/provider request.
-/// Compile a candidate before replacing the current reading so a refused edit
-/// cannot damage its selection, provenance or exact source actions.
 fn relationship_category(
     material: &mut ProjectionRecipeMaterial,
     kind: Option<String>,
@@ -657,8 +594,6 @@ fn relationship_category(
     draft.apply(RecipeEdit::SetRelationshipKind(kind));
     let mut candidate = material.snapshot.clone();
     candidate.recipe = finish_draft(draft)?;
-    // Keep the explanation when it remains visible. Occurrence selection and
-    // every source anchor remain unchanged, even when its edge is filtered out.
     if candidate.selected_relationship.as_ref().is_some_and(|id| {
         !material.dataset.relationships.iter().any(|relation| {
             &relation.id == id
@@ -708,8 +643,6 @@ pub(super) fn view(state: &DesktopState, key: crate::documents::DocKey) -> Deskt
             ),
         ));
     };
-    // Draw with the card measured for these labels. Until it exists the scene
-    // holds only the probes: hidden for the one frame a measurement takes.
     let measured = state.composition.recipe.measured.as_ref();
     let card = measured.map_or(VALIDATION_CARD, |measured| measured.card);
     let compiled = match ProjectionCompiler::new(ItemSizes { card })
@@ -959,8 +892,6 @@ pub(super) fn view(state: &DesktopState, key: crate::documents::DocKey) -> Deskt
                         "style",
                         format!(
                             "position:relative;height:{}px;width:{}px;",
-                            // Exactly the cards' height (Mere burn plan 13.46, "Fit
-                            // the scene's bounds"); a compiled recipe has two or more.
                             projection.scene.bounds.size.h,
                             projection.scene.bounds.size.w.max(180.0)
                         ),
@@ -1405,9 +1336,6 @@ mod tests {
 
     #[test]
     fn actual_sound_recipe_rebinds_to_woodshed_export_without_borrowing_owner_actions() {
-        // Generated by Woodshed's own keyed-pitch-set adapter at commit
-        // c92e7c96779ef316f5d8244a59de7cbc84f42a0b. Keep a repository-local
-        // fixture rather than reading another app's checkout at test time.
         let music: RelationshipDataset = serde_json::from_slice(include_bytes!(
             "../../tests/fixtures/woodshed_relationships.json"
         ))
@@ -1439,8 +1367,6 @@ mod tests {
             .compile_relationship_snapshot(&knot_snapshot, &knot.dataset)
             .unwrap();
 
-        // Retain the same authored recipe, roles and edits; only bind its
-        // declared input to the music owner's disclosed source and revision.
         let mut rebound = RelationshipRecipeDraft::new(edited_recipe.clone());
         rebound.apply(RecipeEdit::BindInput {
             name: "selection".into(),
@@ -1505,8 +1431,6 @@ mod tests {
         assert!(relation.explanation.contains("share C, E"));
         assert_eq!(relation, &music.relationships[0]);
 
-        // Domain actions are not portable recipe data: no Knot document
-        // anchors are granted to Woodshed chord occurrences by rebinding.
         let music_material = ProjectionRecipeMaterial {
             snapshot: snapshot.clone(),
             dataset: music.clone(),
@@ -1529,7 +1453,6 @@ mod tests {
         assert_eq!(serde_json::to_vec(&music).unwrap(), music_before);
     }
 
-    /// Control widths for `card_controls_view`: (label, card width).
     static CONTROLS: std::sync::Mutex<Vec<(&'static str, f32)>> = std::sync::Mutex::new(Vec::new());
 
     const CONTROL_LABELS: [&str; 4] = [
@@ -1784,8 +1707,6 @@ mod tests {
             })
             .collect();
         assert_eq!(cards.len(), CONTROL_LABELS.len());
-        // Each card at the measured width (+1px), at the rounded probe width
-        // (exact) and a pixel under that (-1px), height left to the label.
         {
             let mut controls = CONTROLS.lock().unwrap();
             for (label, card) in &cards {

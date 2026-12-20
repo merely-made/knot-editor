@@ -1,5 +1,3 @@
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
 pub(super) fn parse(xml: &[u8], max_estimated_bytes: usize) -> Result<RawWordnet, ImportError> {
@@ -7,7 +5,6 @@ pub(super) fn parse(xml: &[u8], max_estimated_bytes: usize) -> Result<RawWordnet
         used: 0,
         limit: max_estimated_bytes,
     };
-    // Include supplied input and room for bounded diagnostic map/tree overhead.
     budget.charge(xml.len() + 1024 * 1024)?;
     let mut reader = Reader::from_reader(xml);
     reader.config_mut().check_end_names = true;
@@ -220,7 +217,6 @@ pub(super) fn parse(xml: &[u8], max_estimated_bytes: usize) -> Result<RawWordnet
                     ignored_depth = None;
                 }
             },
-            // Raw content, as `decode()` gave before quick-xml 0.42: no EOL normalization.
             Event::Text(value) => {
                 budget.charge(value.len())?;
                 append_text(&mut text, &stack, ignored_depth, &value)?;

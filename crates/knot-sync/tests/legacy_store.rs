@@ -1,14 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! A store written by the code before the carve opens, folds and continues
-//! unchanged. `fixtures/legacy_store.redb` was written by the unmodified
-//! knot-editor: three documents, a delete, a recipe item, a note item and a
-//! checkpoint, in a personal space.
-
 mod common;
 
 use knot_sync::{
@@ -73,7 +62,6 @@ async fn retained_composition_reads_back_with_its_recipe_text_byte_for_byte() {
         .iter()
         .map(|(item, _, _)| (item.id.clone(), serde_json::to_string(item).unwrap().len()))
         .collect();
-    // The lengths the unmodified code wrote them at.
     assert_eq!(
         lengths,
         [

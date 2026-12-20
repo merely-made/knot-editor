@@ -1,13 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! A retained composition item whose projection recipe the scenomise-backed
-//! validator refuses is refused at admission, with the same error, however the
-//! sync store is built.
-
 #[allow(unused_imports)]
 use knot_editor::{KnotFileStoreExt as _, KnotMemoryStoreExt as _};
 use knot_composition::{CollectionItem, CollectionItemExt, ItemKind};

@@ -1,16 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Knot: Mere's files-in-place authoring port.
-//!
-//! The first slice is deliberately read-only. [`DirectorySource`] discovers
-//! files without storing their bytes in graph state, while [`KnotEndpoint`]
-//! discloses those containers through Graphshell. The directory remains source
-//! truth.
-
 mod authority;
 #[cfg(feature = "block-editor")]
 pub mod block_editor;
@@ -95,9 +82,6 @@ pub use mark::{
     MarkReadAdapterLimits, MarkRequest, MarkResponse, MarkServerError, MarkSnapshotOutcome,
     MarkTimestamp, MarkVersion, MarkVersionId, decode_mark_request, mark_server_config,
 };
-/// Admission-policy vocabulary belongs to the same Notochord instance as
-/// Knot's publishing carrier. Product hosts should take these through Knot,
-/// not add a second direct Notochord dependency.
 pub use notochord::{NetworkId, ProfileRef, TrustedRoot};
 pub use knot_sync::{
     KNOT_PREDICATE_IRI_PREFIX, KnotPredicateCatalogV1, KnotPredicateDefinitionV1,
@@ -175,8 +159,6 @@ pub use watcher::DirectoryWatcher;
 pub use web_annotation::{SpecificResource, SpecificResourceSelector};
 pub use writer::{AuthoredFile, DocumentFormat, SaveOutcome};
 
-// pandect's graph-generic types over the kernel graph the overlay tests hold,
-// one alias each (engine split D244).
 #[cfg(all(test, feature = "mere-overlay"))]
 pub(crate) type DroppedChoice = pandect::DroppedChoice<kernel::graph::Graph>;
 #[cfg(all(test, feature = "mere-overlay"))]

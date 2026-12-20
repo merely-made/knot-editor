@@ -1,5 +1,3 @@
-# Run with the compact viewport. The scenario runner scrolls targets into view;
-# this checks both authoring and session controls remain reachable after reopen.
 settle 120
 assert snap document == essay.djot
 click role:menuitem @data-key=menu

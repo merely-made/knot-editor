@@ -1,20 +1,7 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! How a host binds and meets its peers (dramatis persona document D88): a
-//! seed, ungated as before; or a listed device, bound at its carrier and met
-//! at a gated door whose directory also says which authors the store admits.
-
 use std::sync::Mutex;
 
 use super::*;
 
-/// What a host binds and how it meets its peers: a seed that is both node id
-/// and writer, ungated, as before D88; or a listed device, bound at its
-/// carrier and met at a gated door.
 #[derive(Clone, Copy)]
 pub enum KnotBinding<'a> {
     Seed(&'a [u8; 32]),
@@ -40,9 +27,7 @@ impl<'a> From<&'a KnotDevice> for KnotBinding<'a> {
 }
 
 impl KnotBinding<'_> {
-    /// The transport this binding binds: the seed, or the carrier.
     pub(super) fn builder(self) -> transport::IrohTransportBuilder<'static> {
-        // Borrowed into the builder's one cleared copy (Mere vault lock ruling 49).
         match self {
             Self::Seed(seed) => IrohTransport::builder_from_seed_ref(seed),
             Self::Listed(device) => match device.carrier() {
@@ -53,8 +38,6 @@ impl KnotBinding<'_> {
     }
 }
 
-/// A listed device's door: its gate, its persona, and the listed carriers
-/// last given evidence access.
 pub(super) struct ListedDoor {
     pub(super) gate: Arc<DocumentGate>,
     pub(super) persona: Uuid,
@@ -62,8 +45,6 @@ pub(super) struct ListedDoor {
 }
 
 impl ListedDoor {
-    /// The gate offers this device's documents and admits carriers its own
-    /// persona lists; it holds this device's documents from the start.
     pub(super) fn new(device: &KnotDevice) -> Self {
         let own = device.master();
         let persona = *personae::PersonaId::for_master(&own).as_uuid();
@@ -87,8 +68,6 @@ impl ListedDoor {
         }
     }
 
-    /// Whether the persona lists `author` under `knot`, as the directory
-    /// now holds it.
     pub(super) fn lists_author(&self, author: &[u8; 32]) -> bool {
         self.gate.with_directory(|held| {
             held.author_of(&self.persona, author)
@@ -96,7 +75,6 @@ impl ListedDoor {
         })
     }
 
-    /// Carriers the persona lists under `knot`.
     pub(super) fn carriers(&self) -> BTreeSet<[u8; 32]> {
         self.gate.with_directory(|held| {
             held.devices(&self.persona)
@@ -113,8 +91,6 @@ impl ListedDoor {
 }
 
 impl KnotSyncHost {
-    /// Join `store`'s space: ungated for a seed, at the door for a listed
-    /// device, whose store then admits the authors its persona lists.
     pub(super) async fn join_space(
         store: &KnotSyncFileStore,
         host: &murm_sync::SpaceHost,
@@ -129,8 +105,6 @@ impl KnotSyncHost {
         Ok(store.join_gated(host, peers, door.gate.clone()).await?)
     }
 
-    /// The keys dialled under `view`: carriers for a listed device, writers
-    /// for a seed.
     pub(super) fn dialled(&self, view: &KnotSpaceAuthoritySnapshot) -> BTreeSet<[u8; 32]> {
         match self.listed {
             Some(_) => view.carriers().collect(),
@@ -138,14 +112,10 @@ impl KnotSyncHost {
         }
     }
 
-    /// Serve and fetch evidence with every carrier the persona lists, as the
-    /// gate's directory now holds them, when that has changed. Nothing for a
-    /// seed binding.
     pub async fn refresh_listed(&self) -> Result<(), KnotSyncHostError> {
         self.apply_listed(false).await
     }
 
-    /// [`Self::refresh_listed`]; `force` after the base readers changed.
     pub(super) async fn apply_listed(&self, force: bool) -> Result<(), KnotSyncHostError> {
         let (Some(door), Some(evidence)) = (&self.listed, &self.evidence) else {
             return Ok(());

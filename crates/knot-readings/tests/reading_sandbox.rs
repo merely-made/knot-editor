@@ -1,16 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-//! Sandbox receipts for the Lua reading lane, the counterpart of
-//! `reading_sandbox.rs`. A reading gets the reading surface and nothing else:
-//! no file, no fetch, no module, no `load`, no reach into the host's input, and
-//! no write to a host value.
-//!
-//! Nothing here is checked by reading an error's wording alone. Where a name
-//! must be absent the test reads the name itself (`io == nil`); where a call
-//! must fail it asserts the failure is a runtime error and that a call to a
-//! name that is present resolves (the control in the surface test).
-
 use knot_document::KnotDocumentSession;
 use knot_readings::backend::ReadingBackend;
 use knot_readings::lua::LuaReadingBackend;
@@ -34,12 +21,10 @@ fn evaluate(source: &str) -> Result<ReadingResult, ReadingError> {
     evaluate_with(source, ReadingBudget::default())
 }
 
-/// The one row a script returns, as its label.
 fn label_of(source: &str) -> String {
     evaluate(source).unwrap().rows.remove(0).label
 }
 
-/// A call that must not resolve is a runtime error, never a result.
 fn must_not_resolve(call: &str) {
     match evaluate(call) {
         Err(ReadingError::Runtime { message }) => assert!(
@@ -53,10 +38,6 @@ fn must_not_resolve(call: &str) {
     }
 }
 
-/// The globals every state has besides the reading surface: Lua's `base`
-/// (without `load`, `dofile`, `loadfile`, `require` or `print`) and the
-/// libraries the sandbox loads. A name the fork or the sandbox adds shows up
-/// here as a failure, to be read and named, not inherited.
 const ALLOWED_GLOBALS: &[&str] = &[
     "_VERSION",
     "assert",
@@ -82,8 +63,6 @@ const ALLOWED_GLOBALS: &[&str] = &[
     "utf8",
 ];
 
-/// (11) The allowlist receipt: every name on the reading surface resolves, and
-/// the globals are the surface plus Lua's named libraries and nothing else.
 #[test]
 fn the_reading_surface_is_the_whole_surface() {
     let calls = [
@@ -122,7 +101,6 @@ fn the_reading_surface_is_the_whole_surface() {
            return row(table.concat(names, ","))"#,
     );
     for name in globals.split(',') {
-        // `text_in` is a method of a document, not a global.
         let named = READING_SURFACE.contains(&name) && name != "text_in";
         assert!(
             named || ALLOWED_GLOBALS.contains(&name),
@@ -134,7 +112,6 @@ fn the_reading_surface_is_the_whole_surface() {
     }
 }
 
-/// (12) Nothing file-shaped exists to call.
 #[test]
 fn no_file_binding_exists() {
     for call in [
@@ -161,10 +138,6 @@ fn no_file_binding_exists() {
     );
 }
 
-/// (13) Nothing can bring in code that really is on disk. The plan named a
-/// sibling script in the cwd; an absolute path is the same receipt without
-/// changing a cwd the other tests share. The control is the same script with
-/// the reach removed, which runs.
 #[test]
 fn no_module_or_file_can_be_loaded_from_disk() {
     let directory = tempfile::tempdir().unwrap();
@@ -190,9 +163,6 @@ fn no_module_or_file_can_be_loaded_from_disk() {
     assert_eq!(label_of("return row('not borrowed')"), "not borrowed");
 }
 
-/// (13b) `load` is not there, so a script cannot assemble its own program, and
-/// `string.dump`, `setfenv`-shaped tricks and the environment are not a way in
-/// either.
 #[test]
 fn load_and_friends_are_absent() {
     let absent = label_of(
@@ -214,7 +184,6 @@ fn load_and_friends_are_absent() {
     }
 }
 
-/// (14) Nothing network-shaped exists to call.
 #[test]
 fn no_fetch_binding_exists() {
     for call in [
@@ -229,10 +198,6 @@ fn no_fetch_binding_exists() {
     }
 }
 
-/// (15) There is no `print` and no `debug`: the Rhai lane silences them, and
-/// here they do not exist, so there is nothing to silence. (Stdout is not
-/// observable from in here; what is asserted is the absence and that a reading
-/// without them is untouched.)
 #[test]
 fn print_and_debug_do_not_exist() {
     assert_eq!(
@@ -247,9 +212,6 @@ fn print_and_debug_do_not_exist() {
     assert!(result.notes.is_empty());
 }
 
-/// (16) A script gets copies. Nothing it does reaches the host's input, and a
-/// host value is a read-only userdata: every write to it fails, however it is
-/// attempted, and a write to a table the script owns works (the control).
 #[test]
 fn a_script_cannot_mutate_the_host_input() {
     let before = input();
@@ -286,8 +248,6 @@ fn a_script_cannot_mutate_the_host_input() {
             "a reader value accepted a write: {write}: {outcome:?}"
         );
     }
-    // Control: the same shapes on tables the script owns are fine, and the
-    // host values read back what the host put there.
     assert_eq!(
         label_of(
             r#"local own = {label = "a"}; own.label = "b"; local h = outline()
@@ -296,7 +256,6 @@ fn a_script_cannot_mutate_the_host_input() {
         ),
         "b|Sandbox|changed"
     );
-    // A list a reader returns is the script's own: it may reorder or empty it.
     assert_eq!(
         label_of(r#"local h = outline(); h[1] = nil; return row(tostring(h[1]) .. #outline())"#),
         "nil1"
@@ -304,8 +263,6 @@ fn a_script_cannot_mutate_the_host_input() {
     assert_eq!(input(), before);
 }
 
-/// Each call builds its values afresh, so a script never holds a value that
-/// another call, or the host, also holds.
 #[test]
 fn readers_hand_back_fresh_values() {
     assert_eq!(

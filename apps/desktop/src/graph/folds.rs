@@ -1,7 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-//! Reversible, host-owned catalog curation. No source or resident route writes.
 use incipit::curation::{FoldId, FoldRecord};
 use mere_view::{GraphModel, HostAction};
 use std::collections::BTreeSet;

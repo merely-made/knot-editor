@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Deterministic tests for the serialized mutation boundary in [`super`].
-
 use std::future::Future;
 use std::pin::Pin;
 use std::task::{Context, Poll, Waker};
@@ -221,7 +213,6 @@ async fn queued_retention_observes_admission_after_gate_release() {
     assert!(store.admitted_writers().is_empty());
     assert!(store.load_operations().await.unwrap().is_empty());
 
-    // Cancelling a queued request must release its place without authoring.
     assert!(store.admit_writer(writer));
     let guard = store.mutation_gate.lock().await;
     let mut cancelled = Box::pin(store.retain_file_revision_with_cipher(

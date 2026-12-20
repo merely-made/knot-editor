@@ -1,22 +1,6 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Inline links with byte spans.
-//!
-//! The parsed preview is authoritative for links, labels and predicates. It
-//! carries no source ranges, so a bounded scan supplies candidate ranges for
-//! simple inline links. Candidates are joined by URL and literal label in
-//! document order. Syntax the scan cannot place keeps `span: None`; a scan hit
-//! without a parsed link is never emitted as a link fact.
-
 use crate::ReadingLinkV1;
 use inker::{Block, EngineDocument, InlineSpan, inline_text};
 
-/// Upper bound on scanned links, so a pathological source cannot make the scan
-/// the expensive part of a bounded reading.
 const MAX_SCANNED_LINKS: usize = 4_096;
 
 struct Scanned {
@@ -93,9 +77,6 @@ fn collect_spans(spans: &[InlineSpan], out: &mut Vec<ReadingLinkV1>) {
     }
 }
 
-/// Scan `[text](url)` inline links, with the trailing `{...}` attribute block
-/// folded into the span when present. Fenced code is skipped so a link inside a
-/// code block is not offered as a selectable range.
 fn scan(source: &str) -> Vec<Scanned> {
     let bytes = source.as_bytes();
     let mut out = Vec::new();
@@ -159,7 +140,6 @@ fn scan_line(
             continue;
         }
         if bytes[index] == b'\\' {
-            // Escaped punctuation cannot start either a link or inline code.
             index += 1;
             if index < line_end && bytes[index].is_ascii_punctuation() {
                 index += 1;
@@ -178,7 +158,6 @@ fn scan_line(
             index += 1;
             continue;
         }
-        // Image syntax is not a navigation link.
         if index > line_start && bytes[index - 1] == b'!' {
             index += 1;
             continue;

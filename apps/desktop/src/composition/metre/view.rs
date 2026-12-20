@@ -1,6 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
 pub fn view(state: &DesktopState, key: DocKey) -> DesktopView {
@@ -11,7 +8,6 @@ pub fn view(state: &DesktopState, key: DocKey) -> DesktopView {
             "p",
             "Position spans are authored alignment. Heights show candidate lexical stress; rhyme arcs retain their disclosed evidence.",
         )),
-        // A stable status slot keeps pointer capture alive through message changes.
         Box::new(el("p", m.notice.clone().unwrap_or_default()).attr("role", "status")),
     ];
     if m.draft.is_none() {

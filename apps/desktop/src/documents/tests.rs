@@ -1,6 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
 fn path(name: &str) -> DocIdentity {
@@ -117,7 +114,6 @@ fn closing_a_tile_drops_its_entry_and_moves_the_focus() {
     assert_eq!(space.role(tile), None);
     assert_eq!(space.focused(), Some(a));
     assert_eq!(tabs(&space), ["a.djot"]);
-    // The key is never reused.
     let (c, _) = space.open(path("c.djot"), "c.djot", "C");
     assert_ne!(c, b);
 }

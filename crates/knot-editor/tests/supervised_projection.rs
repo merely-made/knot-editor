@@ -1,17 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Knot's projection through the door, served by the supervised child (cycle
-//! breaks P2 remainder, ruling 2). Ported from Mere's deleted
-//! `knot_checkpoint_receiving`, which drove the resident's own Knot lane:
-//! here the resident hosts only the door, the real `knot_sync_host` runs as
-//! the supervised child, opens the sealed store, and offers the `knot` route
-//! as a projection provider. A viewer
-//! (Turnstone's stand-in) reads and saves through that route.
-
 #![cfg(all(unix, feature = "door-custody"))]
 
 use std::path::{Path, PathBuf};
@@ -58,7 +44,6 @@ const CHILD_BODY: &str = "# Saved through the supervised child's route a65bb21d\
 const VIEWER: &str = "turnstone";
 const ROUTE: &str = "knot";
 
-/// The fixture profile's master; its persona follows from it (persona document D23).
 const MASTER: [u8; 32] = [0x5e; 32];
 
 fn chain_root() -> personae::carry::PersonaChainRoot {
@@ -69,8 +54,6 @@ fn persona() -> PersonaId {
     chain_root().persona_id()
 }
 
-/// What the owner granted: Knot its custody, blob custody and the provider
-/// route; the viewer nothing by grant (the provider permission admits it).
 fn owner_grant() -> Vec<AppGrant> {
     serde_json::from_value(serde_json::json!([{
         "app": "knot-editor",
@@ -92,7 +75,6 @@ fn owner_grant() -> Vec<AppGrant> {
     .unwrap()
 }
 
-/// The host over the fixture profile, holding the wallet at `wallet` when given.
 fn resident_host(wallet: Option<&std::path::Path>) -> Arc<PersonaeHost<InMemoryStorage>> {
     let profile = Profile::new(
         ProfileId("default".into()),
@@ -197,8 +179,6 @@ async fn wait_offer(catalog: &AppEndpointCatalog, present: bool, message: &str) 
     .unwrap_or_else(|_| panic!("{message}"));
 }
 
-/// Open the route as the viewer and, optionally, perform the ordinary Save.
-/// Returns the document's source as the route disclosed it.
 async fn visit(endpoint: &str, replacement: Option<&str>) -> String {
     let mut client = AppBrokerClient::open_declared_route_at(
         endpoint,
@@ -262,16 +242,12 @@ async fn the_supervised_child_serves_the_route() {
     let temp = tempfile::tempdir().unwrap();
     let data_root = temp.path().join("shared");
     std::fs::create_dir_all(&data_root).unwrap();
-    // The wallet is opened in this process only: the supervised child gets its
-    // keys through the door, so an in-memory store serves (custody D5).
     castellan::custody::os_kek::install_memory_os_kek(&data_root);
     castellan::custody::wallet::ensure_wallet_state(&data_root, chain_root(), DEVICE).unwrap();
-    // The child refuses to start without a sync section; nobody is paired.
     KnotSettings { sync: Some(KnotSyncSettings::default()) }
         .save(&knot_settings_path(&data_root, persona()))
         .unwrap();
 
-    // An earlier checkpoint under a later signed source.
     let (released, vault_key) = keys(&data_root);
     let startup = StartupUnlockedPersonalVault::open(&data_root, persona(), released, []).unwrap();
     startup.author_document(document(LEGACY_BODY)).unwrap();
@@ -292,8 +268,6 @@ async fn the_supervised_child_serves_the_route() {
     drop(vault);
     drop(startup);
 
-    // The resident: only the door, custody for the child, and the owner's
-    // permission for the viewer to reach Knot's offered route.
     let custody = ResidentBlobCustody::open(
         &temp.path().join("resident"),
         &ResidentContentSettings {
@@ -335,7 +309,6 @@ async fn the_supervised_child_serves_the_route() {
         let _ = serve_app_broker(&serving, keeper, grants, 60_000, None, serving_catalog).await;
     });
 
-    // The supervised child, as the resident's generic supervisor runs it.
     let mut supervisor = AppSupervisor::new(
         SupervisedAppSettings {
             app: knot_editor::KNOT_APP_ID.into(),
@@ -354,13 +327,9 @@ async fn the_supervised_child_serves_the_route() {
     assert!(supervisor.start(&endpoint).unwrap());
     wait_offer(&catalog, true, "the supervised child never offered the knot route").await;
 
-    // The child opened the store and serves the signed source, not the
-    // earlier checkpoint's.
     assert_eq!(visit(&endpoint, None).await, CURRENT_BODY);
     assert_sealed(&database(&data_root));
 
-    // Lock: the supervisor ends the child, which releases the store, and the
-    // offer is withdrawn with it.
     assert!(supervisor.stop().await.unwrap());
     wait_offer(&catalog, false, "the offer outlived the child").await;
     let (released, vault_key) = keys(&data_root);
@@ -374,8 +343,6 @@ async fn the_supervised_child_serves_the_route() {
     drop(vault);
     drop(authority);
 
-    // Unlock: a fresh child process continues the signed author, saving
-    // through the route.
     assert!(supervisor.start(&endpoint).unwrap());
     wait_offer(&catalog, true, "the restarted child never offered the knot route").await;
     assert_eq!(visit(&endpoint, Some(CHILD_BODY)).await, CURRENT_BODY);

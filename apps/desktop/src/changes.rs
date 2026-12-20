@@ -1,20 +1,8 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The Changes tile: how a document's buffer stands against its file on
-//! disk, and, with a catalog, the saved revision a reviewer would retain.
-//! Both are snapshots taken on request; each says when it has gone stale
-//! and offers to read disk again.
-
 use cambium::{button, el, span};
 
 use crate::documents::DocKey;
 use crate::workspace::{DesktopState, DesktopView, DocumentEntry};
 
-/// The Changes tile `tile`, reading `key`'s document.
 pub(crate) fn view(state: &DesktopState, key: DocKey, tile: workbench::TileId) -> DesktopView {
     let Some(entry) = state.docs.doc(key) else {
         return Box::new(el("div", ()));
@@ -44,7 +32,6 @@ fn hide_comparison(key: DocKey) -> DesktopView {
     ))
 }
 
-/// The disk comparison: its error, its two versions, or an offer to take one.
 fn comparison(entry: &DocumentEntry, key: DocKey) -> DesktopView {
     if let Some(error) = &entry.comparison_error {
         return Box::new(
@@ -135,7 +122,6 @@ fn comparison(entry: &DocumentEntry, key: DocKey) -> DesktopView {
     )
 }
 
-/// The saved revision review, when this window has a catalog.
 fn review(state: &DesktopState, entry: &DocumentEntry, key: DocKey) -> DesktopView {
     if state.catalog.is_none() {
         return Box::new(el("div", ()));

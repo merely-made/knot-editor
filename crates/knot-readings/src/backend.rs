@@ -1,29 +1,12 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! A typed host dispatch seam for readings, independent of script value types.
-//!
-//! Implementing this trait does not sandbox a runtime. It is an in-process
-//! host extension; each backend must enforce the budget and authority it
-//! advertises. Hosts decide which backend may run a given script.
-
 use crate::{ReadingBudget, ReadingError, ReadingInput, ReadingResult, ReadingScript};
 
-/// How a backend enforces the `ReadingBudget::max_ops` bound.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BudgetSupport {
-    /// The evaluator itself counts and refuses excess operations.
     NativeOperations,
-    /// A separate worker/process enforces execution and resource limits.
     ExternalIsolation,
-    /// No reliable runaway bound; the host must use this only for trusted work.
     None,
 }
 
-/// Stable identity and version for receipts and host routing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ReadingBackendDescriptor {
     pub id: &'static str,
@@ -31,9 +14,6 @@ pub struct ReadingBackendDescriptor {
     pub budget_support: BudgetSupport,
 }
 
-/// Evaluate a typed reading input into owned rows, notes and provenance.
-///
-/// This trait carries no language-specific VM value.
 pub trait ReadingBackend: Send {
     fn descriptor(&self) -> ReadingBackendDescriptor;
 

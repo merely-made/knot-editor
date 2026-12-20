@@ -1,7 +1,3 @@
-// SPDX-License-Identifier: MPL-2.0
-//! Native acceptance instrument, NEVER a personal-wallet initializer.
-//! Uses public deterministic test keys in a marked disposable fixture. Ordinary
-//! Knot launch never calls this instrument or acquires its synthetic authority.
 #[allow(unused_imports)]
 use knot_editor::{KnotFileStoreExt as _, KnotMemoryStoreExt as _};
 use knot_capture::KnotPersonaDisplayV1;
@@ -188,9 +184,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         resident.composition_retention(CompositionGrant::new(8192, 20))?,
     )?;
     if mode == "--inspect-test-fixture" {
-        // Read-only object identity after authorized fixture storage repair,
-        // for selecting one immutable test version.
-        // This mode is guarded by the same public-fixture marker as reopen.
         let recipes: Vec<_> = port.list(port.target())?.into_iter().filter_map(|entry| {
             let material = entry.item.recipe_material().ok().flatten()?;
             Some(serde_json::json!({

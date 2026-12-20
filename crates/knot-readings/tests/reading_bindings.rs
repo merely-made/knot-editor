@@ -1,16 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-//! The Lua reading lane's counterpart of `reading_bindings.rs`: every binding
-//! reads the snapshot it was given, results carry valid spans and provenance,
-//! and every failure arrives as a labelled error rather than a hang.
-//!
-//! Differences from the Rhai file, all by ruling (plan D4, D6, D7, D8):
-//! a reading `return`s its value; lists are 1-based but byte offsets stay
-//! 0-based; text joins with `..`; `#s` is bytes and `utf8.len(s)` is
-//! characters; `end` is a Lua keyword, so a range's end is `stop`; absent values
-//! are nil.
-
 use knot_document::KnotDocumentSession;
 use knot_readings::backend::{BudgetSupport, ReadingBackend};
 use knot_readings::lua::LuaReadingBackend;
@@ -68,7 +55,6 @@ fn the_backend_names_itself_and_counts_fuel() {
     assert_eq!(descriptor.budget_support, BudgetSupport::NativeOperations);
 }
 
-/// (1) Every reader hands back exactly what the host put in the input.
 #[test]
 fn every_binding_reads_the_snapshot_it_was_given() {
     let input = input_from(&field_notes());
@@ -103,8 +89,6 @@ fn every_binding_reads_the_snapshot_it_was_given() {
             "relations=0".to_owned(),
             "address=memory:field-notes".to_owned(),
             "format=djot".to_owned(),
-            // D8: `#` is bytes, as spans are; the Rhai test's characters are
-            // `utf8.len`.
             format!("text_bytes={}", input.text.len()),
             format!("text_chars={}", input.text.chars().count()),
         ]
@@ -143,8 +127,6 @@ fn every_binding_reads_the_snapshot_it_was_given() {
     );
 }
 
-/// (2) The headings-without-a-citation reading returns exactly the uncited
-/// sections, in document order, with the outline items' own spans.
 #[test]
 fn headings_without_a_citation_returns_the_uncited_sections() {
     let source = field_notes();
@@ -193,8 +175,6 @@ fn headings_without_a_citation_returns_the_uncited_sections() {
     }
 }
 
-/// (3) Rows carry char-boundary spans of the source they ran against, and an
-/// undeclared note is plain.
 #[test]
 fn rows_carry_valid_spans_and_a_plain_trailing_note() {
     let source = field_notes();
@@ -219,7 +199,6 @@ fn rows_carry_valid_spans_and_a_plain_trailing_note() {
     );
 }
 
-/// (4) A runaway is a budget receipt, promptly, and the lane still works after.
 #[test]
 fn a_runaway_is_a_budget_receipt_not_a_hang() {
     let input = input_from(&field_notes());
@@ -238,8 +217,6 @@ fn a_runaway_is_a_budget_receipt_not_a_hang() {
     assert_eq!(after.rows[0].label, "still here");
 }
 
-/// (5) A budget of 0 is refused: the lane never runs unbounded. The control is
-/// the same script under a stated budget, which runs.
 #[test]
 fn a_zero_operation_budget_is_refused_not_unlimited() {
     let input = input_from(&field_notes());
@@ -260,8 +237,6 @@ fn a_zero_operation_budget_is_refused_not_unlimited() {
     assert!(run(&inline(r#"row("ok")"#), &input, one_thousand).is_ok());
 }
 
-/// (6) Compile and runtime failures are separable in the panel, and a compile
-/// error names its line.
 #[test]
 fn compile_and_runtime_errors_are_separable() {
     let input = input_from(&field_notes());
@@ -275,7 +250,6 @@ fn compile_and_runtime_errors_are_separable() {
         ReadingError::Compile { line, .. } => assert_eq!(line, Some(1)),
         other => panic!("expected a compile error, got {other:?}"),
     }
-    // The line is the author's, though the source is first tried as a value.
     let third = run(
         &inline("local a = 1\nlocal b = 2\nlocal c = = 3\nreturn row('x')"),
         &input,
@@ -299,8 +273,6 @@ fn compile_and_runtime_errors_are_separable() {
     }
 }
 
-/// (7) A script whose result is not a reading is a shape error. An ambiguous
-/// table is refused, never guessed (D14).
 #[test]
 fn a_non_reading_result_is_a_shape_error() {
     let input = input_from(&field_notes());
@@ -321,7 +293,6 @@ fn a_non_reading_result_is_a_shape_error() {
             "expected a shape error for {source}, got {error:?}"
         );
     }
-    // Controls: a list, an empty list, and a single item are readings.
     let list = run(
         &inline("{row('a'), note('b')}"),
         &input,
@@ -334,7 +305,6 @@ fn a_non_reading_result_is_a_shape_error() {
     assert!(run(&inline("note('b')"), &input, ReadingBudget::default()).is_ok());
 }
 
-/// (8) Every reading is labelled, and an edited source is a different source.
 #[test]
 fn provenance_labels_every_reading_and_tracks_the_source() {
     let source = field_notes();
@@ -352,7 +322,6 @@ fn provenance_labels_every_reading_and_tracks_the_source() {
     assert_ne!(second.provenance.source.hash, first.provenance.source.hash);
     assert_eq!(second.provenance.script_hash, first.provenance.script_hash);
 
-    // `ops_used` is fuel: more work reads as more, and never more than allowed.
     let small = run(&inline("row('x')"), &input, ReadingBudget::default()).unwrap();
     let big = run(
         &inline("local n = 0 for i = 1, 1000 do n = n + i end return row('x')"),
@@ -364,8 +333,6 @@ fn provenance_labels_every_reading_and_tracks_the_source() {
     assert!(big.provenance.ops_used <= ReadingBudget::default().max_ops);
 }
 
-/// (9) Inline links carry spans, and predicate links carry their rel, in
-/// document order, through the Lua reader.
 #[test]
 fn links_carry_spans_and_rel_in_document_order() {
     let source = field_notes();
@@ -408,8 +375,6 @@ fn links_carry_spans_and_rel_in_document_order() {
     );
 }
 
-/// (9b) A paragraph link's `{rel=...}` predicate survives the knot preview and
-/// reaches a Lua script with its rel; a plain link's rel is nil.
 #[test]
 fn paragraph_link_predicates_reach_a_lua_reading() {
     let source = field_notes();
@@ -436,7 +401,6 @@ fn paragraph_link_predicates_reach_a_lua_reading() {
     assert_eq!(unplaced, vec!["unplaced=0"]);
 }
 
-/// (10) A section runs to the next heading at or above its own level.
 #[test]
 fn sections_nest_by_level() {
     let source = field_notes();
@@ -478,9 +442,6 @@ fn sections_nest_by_level() {
     assert!(source.is_char_boundary(greek.0));
 }
 
-/// (20) `load_dir` lists `.lua` readings, sorted; a missing directory is an
-/// empty list; a skipped entry says why, and an old `.rhai` reading is named
-/// as no longer run (plan D27, D28).
 #[test]
 fn load_dir_lists_sorted_scripts_and_refuses_nothing_silently() {
     let (missing, notes) = knot_readings::load_dir(&PathBuf::from("no/such/readings"), 64, 65_536);

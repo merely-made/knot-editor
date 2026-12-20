@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-//! The Command packs panel (macro packs MP2 step 8, D5): beside Appearance,
-//! listing installed packs with their level, commands, grants and last failed
-//! reload, the pack folders not yet installed, and recent applications and
-//! refusals. It matches Turnstone's settings section (graphshell command
-//! packs D17).
-
 use cambium::{Keyed, TextInput, button, el, lens, span, text_field_typed};
 use command_packs::{Level, PackHost, PackRow};
 

@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use crate::documents::{DocKey, ReadingKind, SiteKey, TileRole};
 use crate::workspace::{DesktopState, DesktopView, DocumentEntry};
 use cambium::{
@@ -37,9 +31,6 @@ const LABELS: [&str; 6] = [
 ];
 const RESPONSE_DISPLAY_LIMIT: usize = 8 * 1024;
 
-/// Ephemeral state for a Micron request form.  It deliberately lives beside the
-/// preview rather than in the document: editing a field never changes authored
-/// source, a site manifest, or an address.
 struct MicronFormEditor {
     source: String,
     address: String,
@@ -55,30 +46,20 @@ struct MicronPreparedRequest {
     input_snapshot: Vec<String>,
 }
 
-/// The Micron preview's reader fold state (navigation plan decision 3). Like
-/// the form editor it is preview state only: toggling or following an in-page
-/// link never writes source, the document, the site manifest or an address.
 #[derive(Default)]
 pub(crate) struct MicronPreviewFolds {
     folds: FoldState,
-    /// The shared marker token (decision 17); a theme may replace it.
     pub(crate) markers: FoldMarkers,
-    /// Address and source text `folds` was last reconciled against.
     reconciled: Option<(String, String)>,
-    /// An in-page link's target, awaiting its scroll in `after_dispatch`.
     jump: Option<InPageTarget>,
 }
 
-/// Names a top-level preview block's element by its block index.
 const BLOCK_INDEX_ATTR: &str = "data-block-index";
 
 fn lower_micron(address: &str, text: &str) -> Result<EngineDocument, EngineError> {
     nematic::MicronEngine::new().render(&EngineInput::new(address, text))
 }
 
-/// One open site: its manifest, the port it publishes on, its local server, how
-/// many times it has been published, and the metadata drafts of its pages
-/// whose metadata tiles are open.
 pub struct SiteEntry {
     pub site: Site,
     pub port: TextInput,
@@ -88,7 +69,6 @@ pub struct SiteEntry {
 }
 
 impl SiteEntry {
-    /// The site's name: its folder's.
     pub(crate) fn name(&self) -> String {
         let root = self.site.root();
         root.file_name()
@@ -96,12 +76,10 @@ impl SiteEntry {
             .unwrap_or_else(|| crate::workspace::display_path(root))
     }
 
-    /// How many times the site has been published locally.
     pub(crate) fn publication_number(&self) -> usize {
         self.publication_number
     }
 
-    /// The manifest page whose file is `path`, a canonical path.
     fn page_at(&self, path: &Path) -> Option<&Page> {
         self.site
             .config
@@ -111,18 +89,13 @@ impl SiteEntry {
     }
 }
 
-/// The window's site state: the open sites, the Site popover and the fields
-/// that open or create the next site. What belongs to one document, its page,
-/// Micron form and composer, is on its entry ([`DocumentSite`]).
 pub struct ScrollWorkspace {
     pub(crate) history: crate::site_history::SiteHistoryState,
     pub(crate) generation: crate::site_generation::GenerationState,
     sites: BTreeMap<SiteKey, SiteEntry>,
     next_site: u64,
-    /// The Site popover: the folder, format, Create and Open.
     pub(crate) popover: PopoverState,
     pub folder: TextInput,
-    /// The port the next site opened or created publishes on.
     pub port: TextInput,
     pub format: SiteFormat,
     submission_wake: Option<HostWake>,
@@ -171,8 +144,6 @@ impl ScrollWorkspace {
         })
     }
 
-    /// The most recently opened site, for legacy single-site test fixtures.
-    /// Product behavior must resolve a site from an explicit key or page.
     #[cfg(test)]
     pub(crate) fn current_key(&self) -> Option<SiteKey> {
         self.sites.keys().next_back().copied()
@@ -201,9 +172,6 @@ impl ScrollWorkspace {
             .map(|(key, _)| *key)
     }
 
-    /// Hold another open site. A repeated canonical folder resolves to its
-    /// existing entry. When the requested port is this format's default and
-    /// another site already claims it, defer to the OS with port 0.
     fn insert(&mut self, site: Site) -> (SiteKey, bool) {
         if let Some(key) = self.key_for_root(site.root()) {
             return (key, false);
@@ -236,20 +204,17 @@ impl ScrollWorkspace {
         (key, true)
     }
 
-    /// The open site page whose file is `path`, a canonical path.
     fn page_at(&self, path: &Path) -> Option<(SiteKey, &Page)> {
         self.sites
             .iter()
             .find_map(|(key, entry)| entry.page_at(path).map(|page| (*key, page)))
     }
 
-    /// Drop `site`, which stops its server.
     fn remove(&mut self, site: SiteKey) {
         self.generation.drafts.remove(&site);
         self.sites.remove(&site);
     }
 
-    /// `site`'s port field, whose value its next publication binds.
     pub(crate) fn site_port(&self, site: SiteKey) -> Option<&TextInput> {
         self.sites.get(&site).map(|entry| &entry.port)
     }
@@ -258,7 +223,6 @@ impl ScrollWorkspace {
         self.sites.get_mut(&site).map(|entry| &mut entry.port)
     }
 
-    /// Stop `site`'s local server.
     pub(crate) fn stop_serving(&mut self, site: SiteKey) {
         if let Some(entry) = self.sites.get_mut(&site) {
             entry.server = None;
@@ -266,25 +230,19 @@ impl ScrollWorkspace {
     }
 }
 
-/// Which metadata fields a site format supports.
 fn metadata_indices(format: SiteFormat) -> &'static [usize] {
     match format {
         SiteFormat::Scroll => &[0, 1, 2, 3, 4, 5],
-        // Gemini has a native language parameter. The other Scroll-only
-        // header/abstract fields are not silently projected into Gemtext.
         SiteFormat::Gemini => &[1],
         SiteFormat::Spartan | SiteFormat::Micron => &[],
     }
 }
 
-/// A document's place in an open site: which site, and which of its pages.
 pub(crate) struct SitePage {
     pub(crate) site: SiteKey,
     pub(crate) name: String,
 }
 
-/// A page's metadata being edited, against the manifest's saved values. It
-/// lives with the site while the page's metadata tile is open.
 pub(crate) struct MetadataDraft {
     pub(crate) fields: [TextInput; 6],
     baseline: [String; 6],
@@ -292,8 +250,6 @@ pub(crate) struct MetadataDraft {
 
 impl MetadataDraft {
     fn new(page: &Page) -> Self {
-        // Preserve the entire abstract in the text field when opening an
-        // existing site; metadata saving never reformats its source.
         let baseline = [
             page.author.clone(),
             page.language.clone(),
@@ -320,8 +276,6 @@ impl MetadataDraft {
     }
 }
 
-/// A document's Titan or Spartan composer: what is being written, the reviewed
-/// bytes, and the send in flight or its reply.
 pub(crate) struct Submission {
     pub(crate) target: TextInput,
     pub(crate) mime: TextInput,
@@ -411,8 +365,6 @@ impl Submission {
     }
 }
 
-/// A document's Micron request: the form being filled, the request in flight,
-/// and its reply.
 #[derive(Default)]
 pub(crate) struct MicronRequest {
     form: Option<MicronFormEditor>,
@@ -447,8 +399,6 @@ impl MicronRequest {
 
     fn close_form(&mut self) {
         self.form = None;
-        // A reopened form must not show the previous reply. An in-flight send
-        // keeps its own status, which its completion replaces.
         if self.receiver.is_none() {
             self.result = None;
             self.response = None;
@@ -510,8 +460,6 @@ impl MicronRequest {
         Ok(())
     }
 
-    /// Take a finished request's outcome. The reply shows only while the
-    /// document's source and address are still the ones it was sent from.
     fn drain(&mut self, current_source: &str, current_address: &str) {
         let Some(rx) = self.receiver.as_ref() else {
             return;
@@ -559,8 +507,6 @@ impl MicronRequest {
     }
 }
 
-/// What one document holds of the site workspace. Each document keeps its own,
-/// so switching tabs never carries a draft, form or reply across.
 #[derive(Default)]
 pub(crate) struct DocumentSite {
     pub(crate) page: Option<SitePage>,
@@ -569,7 +515,6 @@ pub(crate) struct DocumentSite {
 }
 
 impl DocumentSite {
-    /// Whether a send from this document is in flight.
     pub(crate) fn busy(&self) -> bool {
         self.submission.receiver.is_some() || self.micron.receiver.is_some()
     }
@@ -580,8 +525,6 @@ impl DocumentSite {
     }
 }
 
-/// Parse-or-default for one numeric request bound, clamped to the supported
-/// range. A malformed value falls back to the default rather than refusing.
 fn env_bound<T>(raw: Option<&str>, default: T, min: T, max: T) -> T
 where
     T: std::str::FromStr + Ord,
@@ -591,9 +534,6 @@ where
         .clamp(min, max)
 }
 
-/// Request bounds for one Micron send. `KNOT_NOMADNET_TIMEOUT_SECS` (seconds,
-/// default 30, clamped 1–120) and `KNOT_NOMADNET_MAX_RESPONSE_BYTES` (default
-/// 4 MiB, clamped 1 byte–64 MiB) override the compile-time defaults.
 fn micron_submission_config() -> MicronSubmissionConfig {
     let secs = env_bound(
         std::env::var("KNOT_NOMADNET_TIMEOUT_SECS").ok().as_deref(),
@@ -634,8 +574,6 @@ fn response_display(body: &[u8]) -> Option<String> {
 }
 
 impl DesktopState {
-    /// Whether fold overrides exist that the current source has not been
-    /// reconciled against. With no overrides there is nothing to drop.
     pub(crate) fn micron_folds_need_sync(&self) -> bool {
         let folds = &self.entry().micron_folds;
         if folds.folds == FoldState::default() {
@@ -649,10 +587,6 @@ impl DesktopState {
         })
     }
 
-    /// Reconcile fold overrides with the current source, as the shared session
-    /// does on replacement: the same address keeps every heading key still
-    /// present (decisions 10 and 11), a new address or a non-Micron document
-    /// starts fresh.
     pub(crate) fn sync_micron_folds(&mut self) {
         if let Some(key) = self.focused_key() {
             self.sync_micron_folds_for(key);
@@ -681,7 +615,6 @@ impl DesktopState {
         folds.reconciled = Some((current.source.address, current.text));
     }
 
-    /// Open or close the preview fold whose heading key is `key`.
     fn toggle_micron_fold_for(&mut self, document: DocKey, key: &FoldKey) {
         self.sync_micron_folds_for(document);
         let current = self.surface_for(document).snapshot();
@@ -706,9 +639,6 @@ impl DesktopState {
         }
     }
 
-    /// Follow an in-page link (decision 18): open the folds hiding its target,
-    /// so this dispatch renders it, and queue the scroll for `after_dispatch`.
-    /// A target with no block is inert.
     fn follow_micron_in_page_for(&mut self, document: DocKey, target: &InPageTarget) {
         let Some(block) = target.block else {
             return;
@@ -867,8 +797,6 @@ impl DesktopState {
         });
     }
 
-    /// Prepare `key`'s saved file for Titan. The document and its page's open
-    /// metadata must be saved first.
     fn prepare_titan(&mut self, key: DocKey) {
         let entry = self.entry_for(key);
         if entry.site.busy() {
@@ -963,8 +891,6 @@ impl DesktopState {
         });
     }
 
-    /// A Spartan prompt link picked in a preview: fill that document's
-    /// composer with its target and bring up a Submit tile pinned to it.
     fn select_spartan_prompt_for(&mut self, document: DocKey, target: String) {
         self.entry_mut_for(document)
             .site
@@ -997,8 +923,6 @@ impl DesktopState {
         }
     }
 
-    /// Bring up the Submit tile that follows the focused document, opening it
-    /// if none is open.
     pub(crate) fn open_submit(&mut self) {
         match self.docs.following_reading(ReadingKind::Submit) {
             Some(tile) => self.docs.activate(tile),
@@ -1012,12 +936,10 @@ impl DesktopState {
         }
     }
 
-    /// The focused document's site page, if it is one.
     pub(crate) fn site_page(&self) -> Option<&SitePage> {
         self.entry().site.page.as_ref()
     }
 
-    /// Whether `page`'s open metadata in `site` has unsaved edits.
     pub(crate) fn draft_dirty(&self, site: SiteKey, page: &str) -> bool {
         self.scroll
             .site(site)
@@ -1025,7 +947,6 @@ impl DesktopState {
             .is_some_and(MetadataDraft::dirty)
     }
 
-    /// Whether the open metadata of `key`'s page has unsaved edits.
     fn page_draft_dirty(&self, key: DocKey) -> bool {
         self.entry_for(key)
             .site
@@ -1034,7 +955,6 @@ impl DesktopState {
             .is_some_and(|page| self.draft_dirty(page.site, &page.name))
     }
 
-    /// The open pages of `site` with unsaved changes, in the order they opened.
     pub(crate) fn site_dirty_pages(&self, site: SiteKey) -> Vec<DocKey> {
         self.docs
             .docs()
@@ -1050,7 +970,6 @@ impl DesktopState {
             .collect()
     }
 
-    /// The metadata tiles of `site` with unsaved edits, in tile order.
     pub(crate) fn site_dirty_drafts(&self, site: SiteKey) -> Vec<TileId> {
         self.docs
             .metadata_tiles(site)
@@ -1061,12 +980,10 @@ impl DesktopState {
             .collect()
     }
 
-    /// Whether `site` holds anything unsaved: a page or a metadata draft.
     fn site_unsaved(&self, site: SiteKey) -> bool {
         !self.site_dirty_pages(site).is_empty() || !self.site_dirty_drafts(site).is_empty()
     }
 
-    /// Open metadata tiles with unsaved edits, in tile order.
     pub(crate) fn dirty_metadata(&self) -> Vec<TileId> {
         let mut tiles: Vec<TileId> = self
             .scroll
@@ -1081,8 +998,6 @@ impl DesktopState {
         tiles
     }
 
-    /// Open `name`'s metadata tile in `site`, its draft starting from the
-    /// manifest's saved values, or activate the one already open.
     pub(crate) fn open_metadata(&mut self, site: SiteKey, name: &str) {
         let Some(entry) = self.scroll.sites.get_mut(&site) else {
             self.message = Some("Open a site first".into());
@@ -1157,7 +1072,6 @@ impl DesktopState {
         }
     }
 
-    /// Close a metadata tile without asking; its draft goes with it.
     pub(crate) fn close_metadata(&mut self, tile: TileId) {
         if let Some(TileRole::Metadata { site, page }) = self.docs.role(tile).cloned()
             && let Some(entry) = self.scroll.sites.get_mut(&site)
@@ -1167,7 +1081,6 @@ impl DesktopState {
         self.docs.close(tile);
     }
 
-    /// Bind every open document to the site page its file is.
     pub(crate) fn bind_site_pages(&mut self) {
         let scroll = &self.scroll;
         for (_, entry) in self.docs.docs_mut() {
@@ -1175,7 +1088,6 @@ impl DesktopState {
         }
     }
 
-    /// Bind one document, as after it opens or is saved under a new name.
     pub(crate) fn bind_site_page_for(&mut self, key: DocKey) {
         let scroll = &self.scroll;
         if let Some(entry) = self.docs.doc_mut(key) {
@@ -1183,8 +1095,6 @@ impl DesktopState {
         }
     }
 
-    /// Create or open the site in the Site popover's folder, alongside every
-    /// site already open in the window.
     fn enter_site(&mut self, create: bool) {
         let root = std::path::PathBuf::from(self.scroll.folder.text());
         let result = if create {
@@ -1206,9 +1116,6 @@ impl DesktopState {
         }
     }
 
-    /// Hold `site` alongside the other sites, bind open documents that are its
-    /// pages, and show its tile. Opening the same canonical folder activates
-    /// the entry already held rather than duplicating its authority.
     pub(crate) fn hold_site(&mut self, site: Site) -> SiteKey {
         let (key, inserted) = self.scroll.insert(site);
         self.bind_site_pages();
@@ -1224,15 +1131,12 @@ impl DesktopState {
         key
     }
 
-    /// Close `site`'s metadata tiles; their drafts went with the site.
     fn close_metadata_tiles(&mut self, site: SiteKey) {
         for tile in self.docs.metadata_tiles(site) {
             self.docs.close(tile);
         }
     }
 
-    /// Close `site`, asking first when it holds anything unsaved: one prompt
-    /// lists its unsaved pages and metadata.
     pub(crate) fn request_close_site(&mut self, site: SiteKey) {
         if self.site_unsaved(site) {
             self.pending = Some(crate::workspace::PendingAction::CloseSite(site));
@@ -1241,8 +1145,6 @@ impl DesktopState {
         }
     }
 
-    /// Close `site` without asking: its page tabs, its metadata tiles and its
-    /// tile close, and its server stops.
     pub(crate) fn close_site_now(&mut self, site: SiteKey) {
         let name = self
             .scroll
@@ -1274,7 +1176,6 @@ impl DesktopState {
         self.message = Some(format!("Closed site {name}."));
     }
 
-    /// Open the page `name` of `site`, or activate the tab already showing it.
     pub(crate) fn open_site_page(&mut self, site: SiteKey, name: &str) {
         let path = self
             .scroll
@@ -1289,9 +1190,6 @@ impl DesktopState {
         }
     }
 
-    /// Publish `site`'s saved pages to its local server, starting it on the
-    /// site's port the first time. Refused while the site holds anything
-    /// unsaved, since publication reads saved files.
     pub(crate) fn publish_site(&mut self, site: SiteKey) {
         if self.site_unsaved(site) {
             self.message = Some("Save source and metadata before publishing locally.".into());
@@ -1330,9 +1228,6 @@ impl DesktopState {
     }
 }
 
-/// Bind `entry` to the open site page its file is. A session's source path is
-/// canonical, since knot-document opens and saves through the canonical path,
-/// as `Site::page_path` is.
 fn bind_site_page(scroll: &ScrollWorkspace, entry: &mut DocumentEntry) {
     entry.site.page = entry
         .document
@@ -1377,7 +1272,6 @@ fn password_field(
     on_key(el("input", shown).attr("type", "password"), edit_password)
 }
 
-/// The site and page a metadata tile shows.
 fn metadata_key(state: &DesktopState, tile: TileId) -> (SiteKey, String) {
     match state.docs.role(tile) {
         Some(TileRole::Metadata { site, page }) => (*site, page.clone()),
@@ -1385,8 +1279,6 @@ fn metadata_key(state: &DesktopState, tile: TileId) -> (SiteKey, String) {
     }
 }
 
-/// The fields of a metadata tile's draft. They render only while the tile and
-/// its draft exist, so a lens or text route over one always finds them.
 pub(crate) fn draft_fields(state: &mut DesktopState, tile: TileId) -> &mut [TextInput; 6] {
     let (site, page) = metadata_key(state, tile);
     &mut state
@@ -1398,7 +1290,6 @@ pub(crate) fn draft_fields(state: &mut DesktopState, tile: TileId) -> &mut [Text
         .fields
 }
 
-/// One field of a metadata tile's draft, to read.
 pub(crate) fn draft_field(state: &DesktopState, tile: TileId, index: usize) -> &TextInput {
     let (site, page) = metadata_key(state, tile);
     &state
@@ -1409,9 +1300,6 @@ pub(crate) fn draft_field(state: &DesktopState, tile: TileId, index: usize) -> &
         .fields[index]
 }
 
-/// A site page's metadata form, as its own tile in the document stack. Its
-/// fields carry their index by class and the tile by attribute, so two
-/// metadata tiles never share an id.
 pub(crate) fn metadata_view(
     state: &DesktopState,
     tile: TileId,
@@ -1496,8 +1384,6 @@ pub(crate) fn metadata_view(
     )
 }
 
-/// The composer field a text route names by index: target, MIME, body or
-/// token, in `key`'s composer.
 pub(crate) fn composer_text_mut(
     state: &mut DesktopState,
     key: DocKey,
@@ -1512,7 +1398,6 @@ pub(crate) fn composer_text_mut(
     }
 }
 
-/// The composer field a text route names by index, to read.
 pub(crate) fn composer_text(state: &DesktopState, key: DocKey, field: usize) -> &TextInput {
     let submission = &state.entry_for(key).site.submission;
     match field {
@@ -1523,7 +1408,6 @@ pub(crate) fn composer_text(state: &DesktopState, key: DocKey, field: usize) -> 
     }
 }
 
-/// The classes of the composer's fields, in the order text routes index them.
 pub(crate) const COMPOSER_FIELDS: [&str; 4] = [
     "knot-submission-target",
     "knot-submission-mime",
@@ -1531,7 +1415,6 @@ pub(crate) const COMPOSER_FIELDS: [&str; 4] = [
     "knot-submission-token",
 ];
 
-/// A labelled one-line composer field over the text `get` finds.
 fn composer_field(
     label: &'static str,
     class: &'static str,
@@ -1549,8 +1432,6 @@ fn composer_field(
     )
 }
 
-/// A labelled password field over the text `get` finds; it never paints its
-/// value.
 fn composer_password(
     label: &'static str,
     class: &'static str,
@@ -1568,9 +1449,6 @@ fn composer_password(
     )
 }
 
-/// A document's Titan or Spartan composer, as a reading tile that follows the
-/// focused document or is pinned to one. The document's key rides on the
-/// tile, so its fields take text for that document, not the focused one.
 pub(crate) fn submit_view(state: &DesktopState, key: DocKey) -> DesktopView {
     let entry = state.entry_for(key);
     let submission = &entry.site.submission;
@@ -1691,9 +1569,6 @@ pub(crate) fn submit_view(state: &DesktopState, key: DocKey) -> DesktopView {
     )
 }
 
-/// An open site's tile, in the left stack: its pages, each opening its tab or
-/// its metadata, and its publishing. Its key rides on the tile, so its port
-/// field takes text for this site.
 pub(crate) fn site_view(state: &DesktopState, site: SiteKey) -> DesktopView {
     let Some(entry) = state.scroll.site(site) else {
         return Box::new(span("This site is closed.").attr("class", "knot-site-tile"));
@@ -1804,8 +1679,6 @@ pub(crate) fn site_view(state: &DesktopState, site: SiteKey) -> DesktopView {
     )
 }
 
-/// A site tile's port field. It renders only while its site is open, so a
-/// lens or text route over it always finds it.
 pub(crate) fn site_port_field_mut(state: &mut DesktopState, site: SiteKey) -> &mut TextInput {
     state
         .scroll
@@ -1813,7 +1686,6 @@ pub(crate) fn site_port_field_mut(state: &mut DesktopState, site: SiteKey) -> &m
         .expect("a site tile's port renders only while its site is open")
 }
 
-/// A site tile's port field, to read.
 pub(crate) fn site_port_field(state: &DesktopState, site: SiteKey) -> &TextInput {
     state
         .scroll
@@ -1821,7 +1693,6 @@ pub(crate) fn site_port_field(state: &DesktopState, site: SiteKey) -> &TextInput
         .expect("a site tile's port renders only while its site is open")
 }
 
-/// The command row's Site popover: the folder, the format, Create and Open.
 pub(crate) fn site_popover(state: &DesktopState) -> DesktopView {
     site_popover_with_hidden_trigger(state, false)
 }
@@ -1955,7 +1826,6 @@ fn inline(items: &[InlineSpan], document: DocKey) -> DesktopView {
                         .attr("class", "knot-spartan-submit"),
                     )
                 },
-                // Preview state only: opens folds and scrolls, never navigates.
                 InlineSpan::InPage { target, spans } => {
                     let target = target.clone();
                     Box::new(
@@ -2035,9 +1905,6 @@ fn preview_manifest_page_for<'a>(
     document: DocKey,
     destination: &'a str,
 ) -> Option<(SiteKey, &'a str)> {
-    // A site can remain open while the editor displays an unrelated local
-    // file. The manifest is an authority only while the current document is
-    // one of that site's pages, and only for its own site.
     let site = state.entry_for(document).site.page.as_ref()?.site;
     let entry = state.scroll.site(site)?;
     let active_destination = entry
@@ -2065,7 +1932,6 @@ fn blocks(items: &[Block], document: DocKey) -> DesktopView {
     Box::new(el("div", Keyed::new(children)))
 }
 
-/// A top-level block's element carries its index; nested blocks carry none.
 fn indexed<Seq>(
     element: El<Seq, DesktopState, ()>,
     index: Option<usize>,
@@ -2076,7 +1942,6 @@ fn indexed<Seq>(
     }
 }
 
-/// The preview element of top-level block `index`, if rendered.
 fn preview_block_node<D: LayoutDom>(dom: &D, node: D::NodeId, index: &str) -> Option<D::NodeId> {
     if dom.attribute(
         node,
@@ -2090,9 +1955,6 @@ fn preview_block_node<D: LayoutDom>(dom: &D, node: D::NodeId, index: &str) -> Op
         .find_map(|child| preview_block_node(dom, child, index))
 }
 
-/// Finish an in-page jump queued by this dispatch. The dispatch already rebuilt
-/// the preview with the target's folds open, so its element exists; the host
-/// scrolls it to the top on the next layout.
 pub(crate) fn scroll_to_micron_jump(
     ctx: &mut AppCtx<'_, DesktopState, fn(&DesktopState) -> DesktopView, DesktopView>,
 ) {
@@ -2139,16 +2001,12 @@ pub(crate) fn scroll_to_micron_jump(
     }
 }
 
-/// A collapsible heading's toggle, resolved for one render.
 struct FoldToggle {
     key: FoldKey,
     open: bool,
     marker: String,
 }
 
-/// A lowered document's top-level blocks. With fold state, closed extents are
-/// skipped and collapsible headings toggle; navigation indices name top-level
-/// blocks only, so nested blocks never carry a fold.
 fn document_blocks(
     rendered: &EngineDocument,
     folds: Option<&MicronPreviewFolds>,
@@ -2279,8 +2137,6 @@ fn block(
         Block::Quote { blocks: items } => {
             Box::new(indexed(el("blockquote", blocks(items, document)), index))
         },
-        // Nematic retains ordered markers in the text; use one bullet list
-        // to avoid assigning a second, invented set of ordered numbers.
         Block::List { items, .. } => Box::new(indexed(
             el(
                 "ul",
@@ -2776,12 +2632,10 @@ mod tests {
     use layout_dom_api::{LayoutDom, LocalName, Namespace};
     use taproot::Selector;
 
-    /// The focused document's page name, if it is a site page.
     fn page_name(state: &DesktopState) -> Option<&str> {
         state.site_page().map(|page| page.name.as_str())
     }
 
-    /// Set the open site's port.
     fn set_port(state: &mut DesktopState, port: &str) {
         let site = state.scroll.current_key().expect("a site is open");
         *state.scroll.site_port_mut(site).unwrap() = TextInput::new(port);
@@ -2794,13 +2648,11 @@ mod tests {
     }
 
     impl DesktopState {
-        /// Open the page `name` of the open site.
         fn scroll_open_page(&mut self, name: &str) {
             let site = self.scroll.current_key().expect("a site is open");
             self.open_site_page(site, name);
         }
 
-        /// Open the focused page's metadata tile.
         fn open_page_metadata(&mut self) {
             let page = self.site_page().expect("a site page has the focus");
             let (site, name) = (page.site, page.name.clone());
@@ -2830,7 +2682,6 @@ mod tests {
             .metadata_tile(site, "index.scroll")
             .expect("index.scroll's metadata tile");
         draft_fields(&mut state, index)[0] = TextInput::new("Writer");
-        // The draft lives in its tile, so the focus moves on without it.
         state.scroll_open_page("about.scroll");
         assert_eq!(page_name(&state), Some("about.scroll"));
         state.publish_site(site);
@@ -3086,9 +2937,6 @@ mod tests {
         assert!(text.contains("accepted"));
     }
 
-    /// The site page follows the focused tab. A page's metadata tile keeps its
-    /// draft while the focus moves, marks its tab unsaved, and asks before it
-    /// closes over unsaved edits (step 7b).
     #[test]
     fn the_site_page_follows_the_focused_tab_and_a_metadata_tile_keeps_its_draft() {
         let temp = tempfile::tempdir().unwrap();
@@ -3137,14 +2985,10 @@ mod tests {
             assert!(text_content(&dom, marked[0]).contains("Metadata · about.scroll"));
         }
 
-        // The focus moves on; the draft stays with its tile.
         assert!(host.click_on(&Selector::role("tab").containing("index.scroll")));
         assert_eq!(page_name(host.state()), Some("index.scroll"));
         assert_eq!(draft_field(host.state(), tile, 0).text(), "Writer");
 
-        // Closing the tile over unsaved edits asks; Discard drops the draft and
-        // leaves the manifest as it was.
-        // A tab's close shows on the active tab, so bring the metadata tab up first.
         let manifest = std::fs::read(root.join(site_host::CONFIG)).unwrap();
         assert!(host.click_on(&Selector::role("tab").containing("Metadata · about.scroll")));
         assert!(host.click_on(
@@ -3182,8 +3026,6 @@ mod tests {
         assert_eq!(state.docs.len(), 3);
     }
 
-    /// Step 7a: each document keeps its own composer, so a target typed for
-    /// one never shows in another.
     #[test]
     fn a_composer_stays_with_its_document() {
         let temp = tempfile::tempdir().unwrap();
@@ -3234,7 +3076,6 @@ mod tests {
         assert!(target(&host).contains("spartan://one.test/"));
     }
 
-    /// A harness over the full desktop sheet whose window commands reach it.
     fn site_harness(mut state: DesktopState) -> DesktopHarness {
         state.set_command_chrome(crate::workspace::CommandChrome::PlainRow);
         let mut host = Harness::with_hooks(
@@ -3253,7 +3094,6 @@ mod tests {
         host
     }
 
-    /// Every button under `node`, in document order.
     fn buttons_under(
         dom: &genet_scripted_dom::ScriptedDom,
         node: genet_scripted_dom::NodeId,
@@ -3270,7 +3110,6 @@ mod tests {
         }
     }
 
-    /// Click the button labelled `label` in the site tile's row for `page`.
     fn click_site_row(host: &mut DesktopHarness, page: &str, label: &str) {
         let (x, y) = {
             let dom = host.runner().dom();
@@ -3292,7 +3131,6 @@ mod tests {
         host.relayout();
     }
 
-    /// The text of the one open prompt.
     fn prompt_text(host: &DesktopHarness) -> Option<String> {
         let dom = host.runner().dom();
         let dom = dom.borrow();
@@ -3301,7 +3139,6 @@ mod tests {
             .map(|prompt| text_content(&dom, *prompt))
     }
 
-    /// Click a button of the open prompt by its label.
     fn click_prompt(host: &mut DesktopHarness, label: &str) {
         let (x, y) = {
             let dom = host.runner().dom();
@@ -3320,9 +3157,6 @@ mod tests {
         host.relayout();
     }
 
-    /// Step 7c: the Site popover creates a site, whose tile opens left of the
-    /// documents; its rows open a page's tab and a page's metadata, and the
-    /// panel above the frame is gone.
     #[test]
     fn the_site_popover_creates_a_site_whose_tile_opens_pages_and_metadata() {
         let temp = tempfile::tempdir().unwrap();
@@ -3369,9 +3203,6 @@ mod tests {
         );
     }
 
-    /// Step 7c: closing a site with unsaved work asks once, listing its
-    /// unsaved page and metadata. Cancel keeps everything; Save all writes both
-    /// and closes the site, its tabs and tile, and leaves other documents.
     #[test]
     fn closing_a_site_asks_once_for_its_unsaved_pages_and_metadata() {
         let temp = tempfile::tempdir().unwrap();
@@ -3431,8 +3262,6 @@ mod tests {
         );
     }
 
-    /// Step 7c: a site with nothing unsaved closes without asking: its page
-    /// tabs close and its server stops.
     #[test]
     fn closing_a_clean_site_closes_its_pages_and_stops_its_server() {
         let temp = tempfile::tempdir().unwrap();
@@ -3464,8 +3293,6 @@ mod tests {
         assert_eq!(state.message.as_deref(), Some("Closed site site."));
     }
 
-    /// Step 7e: a second site opens alongside an unsaved first site. Each
-    /// keeps its page, tile and default-port choice.
     #[test]
     fn another_site_opens_alongside_unsaved_work() {
         let temp = tempfile::tempdir().unwrap();
@@ -3608,7 +3435,6 @@ mod tests {
         assert_eq!(host.state().scroll.serving_count(), 1);
     }
 
-    /// Step 7c: a site tile's port field takes typing for its own site.
     #[test]
     fn a_site_tiles_port_field_takes_typing_for_its_site() {
         let temp = tempfile::tempdir().unwrap();
@@ -3648,8 +3474,6 @@ mod tests {
         );
     }
 
-    /// Step 7b: closing the window over unsaved metadata asks once, naming the
-    /// metadata tile, and Save all writes the manifest before the window goes.
     #[test]
     fn the_quit_prompt_names_unsaved_metadata_and_save_all_writes_it() {
         let temp = tempfile::tempdir().unwrap();
@@ -3703,9 +3527,6 @@ mod tests {
         assert!(manifest.contains("Quitter"), "{manifest}");
     }
 
-    /// Step 7b: a Submit tile pinned to one document takes typing for that
-    /// document, whichever document has the focus, and a click places the
-    /// caret in that document's field.
     #[test]
     fn a_pinned_submit_tile_writes_its_own_documents_composer() {
         let temp = tempfile::tempdir().unwrap();
@@ -3746,8 +3567,6 @@ mod tests {
             );
             field
         };
-        // A click at the field's start puts the caret there, ahead of the
-        // text already in it.
         let (x, y, _, height) = host.visible_rect(field).expect("the target textbox shows");
         host.click_at(x + 1.0, y + height / 2.0);
         host.key_injected("spartan://");
@@ -3764,8 +3583,6 @@ mod tests {
         );
     }
 
-    /// Step 7b: a page's metadata lives with its site, so its tile stays open,
-    /// draft and all, when the page's source tab closes.
     #[test]
     fn a_metadata_tile_outlives_its_pages_source_tab() {
         let temp = tempfile::tempdir().unwrap();
@@ -3790,7 +3607,6 @@ mod tests {
             host_hooks(),
         );
         host.layout_at(1100.0, 730.0);
-        // Bring the page's own tab up, so its close shows, then close it.
         let page_tab = {
             let dom = host.runner().dom();
             let dom = dom.borrow();
@@ -3818,8 +3634,6 @@ mod tests {
         assert_eq!(draft_field(host.state(), tile, 0).text(), "Kept");
     }
 
-    /// Step 7a: a Micron reply belongs to the page it was sent from, and lands
-    /// there even after the focus has moved to another document.
     #[test]
     fn a_micron_reply_lands_on_its_page_after_the_focus_moves() {
         let temp = tempfile::tempdir().unwrap();
@@ -3863,9 +3677,6 @@ mod tests {
         );
     }
 
-    /// Step 7a: a site page is known by its file, whatever spelling of the
-    /// path opened it. The session opens the canonical path, which the page
-    /// binding relies on; this held before per-document state too.
     #[test]
     fn a_page_opened_through_another_spelling_of_its_path_is_its_site_page() {
         let temp = tempfile::tempdir().unwrap();
@@ -3887,8 +3698,6 @@ mod tests {
         );
     }
 
-    /// Step 7a: a Spartan site presents its own pages as Spartan; a Gemtext
-    /// file outside it keeps Gemtext's presentation while the site is open.
     #[test]
     fn a_gemtext_file_outside_a_spartan_site_keeps_its_presentation() {
         const PROMPT: &str = "=: spartan://localhost:65025/upload Submit locally\n";
@@ -3990,9 +3799,6 @@ mod tests {
         assert!(host.state().entry().site.micron.form.is_none());
     }
 
-    /// Step 5d: a site page shows the serving chip. Its popover says why
-    /// nothing is served and offers Publish locally; once published, it
-    /// shows the address and offers Stop serving.
     #[test]
     fn a_site_page_shows_the_serving_chip_and_its_popover_publishes_and_stops() {
         let temp = tempfile::tempdir().unwrap();
@@ -4034,7 +3840,6 @@ mod tests {
             assert_eq!(detail.len(), 1, "one popover open");
             text_content(&dom, detail[0])
         };
-        // The site tile offers Publish and Stop too; press the popover's own.
         fn buttons(
             dom: &genet_scripted_dom::ScriptedDom,
             node: genet_scripted_dom::NodeId,
@@ -4316,7 +4121,6 @@ mod tests {
 
     type DesktopHarness = Harness<DesktopState, fn(&DesktopState) -> DesktopView, DesktopView>;
 
-    /// A saved `.mu` file open in the editor with only its preview shown.
     fn micron_preview_harness(source: &str) -> (tempfile::TempDir, DesktopHarness) {
         let temp = tempfile::tempdir().unwrap();
         let path = temp.path().join("page.mu");
@@ -4363,8 +4167,6 @@ mod tests {
         found
     }
 
-    // Probe 03's two links, inline: both in-page links render as their label
-    // inside an activatable link, present target or not.
     #[test]
     fn micron_preview_renders_in_page_links_as_activatable_links() {
         let source = "`[jump to a missing anchor`#no-such-anchor-here]\n`[jump to a present anchor`#present-control]\n`:present-control\nMARKER CONTROL: line bound by the present-control anchor.\n";
@@ -4386,16 +4188,12 @@ mod tests {
         }
     }
 
-    /// `pad {series}001` to `pad {series}060`, the filler the navigation probes
-    /// use to push targets below the fold.
     fn pads(series: char, count: usize) -> String {
         (1..=count)
             .map(|line| format!("pad {series}{line:03}\n"))
             .collect()
     }
 
-    // Mere `crates/nematic/nematic/tests/fixtures/micron/nomadnet-1.4.2/navigation/`
-    // at 5dff2f93, rebuilt byte for byte (checked with `cmp` when written).
     fn probe_03() -> String {
         format!(
             "# Probe 03: a link to an anchor that is never declared.\n`!PROBE 03 TOP`!\n`[jump to a missing anchor`#no-such-anchor-here]\n`[jump to a present anchor`#present-control]\nThe second link is the positive control for the same gesture.\n{}`:present-control\nMARKER CONTROL: line bound by the present-control anchor.\n{}>Probe 03 end\nEnd of probe 03.\n",
@@ -4430,7 +4228,6 @@ mod tests {
         )
     }
 
-    /// Everything an in-page jump must leave alone.
     #[derive(Debug, PartialEq)]
     struct Authored {
         text: String,
@@ -4441,8 +4238,6 @@ mod tests {
         manifest_page: Option<String>,
     }
 
-    /// A Micron site whose `about.mu` holds `source`, open in the editor with
-    /// its preview shown and its manifest page selected.
     fn micron_site_preview_harness(source: &str) -> (tempfile::TempDir, DesktopHarness) {
         let temp = tempfile::tempdir().unwrap();
         let site = Site::create_for(&temp.path().join("micron"), SiteFormat::Micron).unwrap();
@@ -4487,7 +4282,6 @@ mod tests {
         }
     }
 
-    /// The preview element of the block `anchor` names in `source`.
     fn anchor_block(
         host: &DesktopHarness,
         source: &str,
@@ -4505,8 +4299,6 @@ mod tests {
             .unwrap_or_else(|| panic!("block {block} for #{anchor} is rendered"))
     }
 
-    /// The in-page link labelled `label`. Its label sits in nested spans, which
-    /// a taproot selector's shallow text match does not read.
     fn in_page_link(host: &DesktopHarness, label: &str) -> genet_scripted_dom::NodeId {
         let dom = host.runner().dom();
         let dom = dom.borrow();
@@ -4516,7 +4308,6 @@ mod tests {
             .unwrap_or_else(|| panic!("no in-page link {label:?}"))
     }
 
-    /// Click the centre of the in-page link labelled `label`, then lay out.
     fn click_in_page_link(host: &mut DesktopHarness, label: &str) {
         let (x, y, width, height) = host
             .painted_rect(in_page_link(host, label))
@@ -4525,7 +4316,6 @@ mod tests {
         host.relayout();
     }
 
-    /// The area the preview scrolls in: its document tile's content.
     fn pane(host: &DesktopHarness) -> genet_scripted_dom::NodeId {
         let dom = host.runner().dom();
         let dom = dom.borrow();
@@ -4543,7 +4333,6 @@ mod tests {
         panic!("the preview sits in a tile")
     }
 
-    /// How far the preview's tile has scrolled.
     fn pane_scroll(host: &DesktopHarness) -> f32 {
         host.element_scroll(pane(host)).1
     }
@@ -4565,8 +4354,6 @@ mod tests {
         );
     }
 
-    // Probe 05: stock opens the closed section and puts the target at the top
-    // of the viewport, for a heading and for an explicit anchor alike.
     #[test]
     fn micron_in_page_link_opens_the_closed_section_and_scrolls_its_target_to_the_top() {
         let source = probe_05();
@@ -4591,7 +4378,6 @@ mod tests {
             "the jump is spent"
         );
 
-        // Back to the top, then the explicit anchor in the now-open section.
         host.wheel(0.0, -100_000.0);
         assert_eq!(pane_scroll(&host), 0.0);
         click_in_page_link(&mut host, "jump to the hidden explicit anchor");
@@ -4605,7 +4391,6 @@ mod tests {
         );
     }
 
-    // Probe 17: both closed folds around the target open before the scroll.
     #[test]
     fn micron_in_page_link_into_two_closed_sections_opens_both_then_scrolls() {
         let source = probe_17();
@@ -4628,8 +4413,6 @@ mod tests {
         assert_eq!(authored(&host), before);
     }
 
-    // Probes 03 and 04: a missing anchor and a `#` below the last heading are
-    // inert. Each page's working link is the control for the same gesture.
     #[test]
     fn micron_in_page_link_to_a_missing_target_is_inert() {
         let source = probe_03();
@@ -4683,8 +4466,6 @@ mod tests {
         let target = anchor_block(&host, &source, "first-heading");
         at_pane_top(&host, target, "probe 04 control");
 
-        // Neither probe has a collapsible section, so this composed page (not a
-        // stock capture) puts probe 03's missing link above a closed one.
         let source = format!(
             "`[jump to a missing anchor`#no-such-anchor-here]\n{}`->Closed Outer\nMARKER OUTER BODY.\n",
             pads('a', 60)
@@ -4700,7 +4481,6 @@ mod tests {
         assert_eq!(pane_scroll(&host), 0.0);
     }
 
-    // Enter on a focused in-page link lands exactly where a click does.
     #[test]
     fn micron_in_page_link_activates_with_enter_like_a_click() {
         let source = probe_05();
@@ -4734,8 +4514,6 @@ mod tests {
         assert_eq!(authored(&host), before);
     }
 
-    // Mere `crates/nematic/nematic/tests/fixtures/micron/nomadnet-1.4.2/`,
-    // inlined: `guide-structure.mu` and the navigation probes 08 and 06b.
     const GUIDE_STRUCTURE: &str = "# Reference fixture: heading, collapse, divider, and table forms displayed in Guide.\n>Top heading\nTop body.\n---\n>>Nested heading\nNested body.\n\n>Fold examples\n`+>Open fold\nOpen fold body.\n`->Closed fold\nClosed fold body.\n\n>Table example\n`t\n| Name | Price | Qty |\n| ---- | :---: | --: |\n| `F3a3Apple`f | Free | `!5`! |\n| Orange | Ask nicely | 3 |\n`t\n\n>>>>\nAn unnamed depth-four section.\n";
     const PROBE_08: &str = "# Probe 08: Enter and Space on a focused collapsible heading.\n`!PROBE 08 TOP`!\n`->Enter Target\nMARKER ENTER BODY: revealed only when Enter Target is open.\n>Sentinel One\nMARKER SENTINEL ONE.\n`->Space Target\nMARKER SPACE BODY: revealed only when Space Target is open.\n>Sentinel Two\nMARKER SENTINEL TWO.\n`+>Already Open\nMARKER ALREADY OPEN BODY.\n>Probe 08 end\nEnd of probe 08.\n";
     const PROBE_06B: &str = "# Probe 06b: a closed section containing depth-two collapsible headings.\n`!PROBE 06B TOP`!\n`->Outer Closed\nMARKER OUTER: body directly under the closed outer heading.\n`+>>Inner Authored Open\nMARKER INNER OPEN: body under the depth-two heading authored open.\n`->>Inner Authored Closed\nMARKER INNER CLOSED: body under the depth-two heading authored closed.\n>Sentinel After\nMARKER SENTINEL: always visible, ends the outer fold.\n";
@@ -4744,7 +4522,6 @@ mod tests {
         format!("{}{heading}", FoldMarkers::default().marker(open))
     }
 
-    /// Replace the whole source, then run the dispatch tail as a real edit does.
     fn replace_source(host: &mut DesktopHarness, text: &str) {
         host.update(|state| {
             state
@@ -4859,7 +4636,6 @@ mod tests {
         assert!(host.click_on(&Selector::role("button").containing("Closed fold")));
         assert!(preview_text(&host).contains("Closed fold body."));
 
-        // Lines above shift every source line and block index; the key holds.
         let unrelated = format!(
             "Inserted first line.\n{}",
             GUIDE_STRUCTURE.replace("Top body.", "Top body, edited.")
@@ -4872,8 +4648,6 @@ mod tests {
             "state kept across an unrelated edit"
         );
 
-        // Editing the heading drops its state, so undoing the edit shows the
-        // authored closed fold rather than the reader's open one.
         replace_source(
             &mut host,
             &unrelated.replace("`->Closed fold", "`->Closed folds"),
@@ -4884,7 +4658,6 @@ mod tests {
             "an edited heading drops its fold state"
         );
 
-        // A marker flip is a heading edit too (decision 11).
         assert!(host.click_on(&Selector::role("button").containing("Closed fold")));
         assert!(preview_text(&host).contains("Closed fold body."));
         replace_source(
@@ -4931,7 +4704,6 @@ mod tests {
             !preview_text(&host).contains("Hidden body."),
             "the link click did not reach the fold toggle"
         );
-        // The same heading row outside the link does toggle.
         let marker = {
             let dom = host.runner().dom();
             let dom = dom.borrow();
@@ -4948,11 +4720,6 @@ mod tests {
         assert!(preview_text(&host).contains("Hidden body."));
     }
 
-    // Decision 19: one focus rule for every control. The harness exposes no
-    // computed style, so beside the shipped rule a probe rule on the same
-    // selector changes geometry: it proves the selector parses and matches
-    // wherever keyboard focus lands, and outranks the pressed-toggle rule even
-    // when that comes later in the sheet.
     #[test]
     fn keyboard_focus_matches_the_one_focus_rule_on_every_kind_of_control() {
         let selector = crate::appearance::focus_selector(".knot-theme-light");
@@ -4992,8 +4759,6 @@ mod tests {
         );
         host.layout_at(1100.0, 730.0);
         assert!(host.click_on(&Selector::role("button").containing("Appearance")));
-        // A single-line textbox to Tab to that leaves the frame's layout
-        // alone: the Site popover's folder field.
         host.update(|state| state.site_popover_event(PopoverEvent::Toggle));
         host.relayout();
 
@@ -5021,7 +4786,6 @@ mod tests {
                 in_page_link(&host, "jump to the heading below"),
             )])
             .collect::<Vec<_>>();
-        // One forward Tab pass visits them all.
         let order = host.runner().focusables();
         controls.sort_by_key(|(_, node)| order.iter().position(|each| each == node));
         let height = |host: &DesktopHarness, node| host.painted_rect(node).expect("paints").3;
@@ -5229,12 +4993,6 @@ mod tests {
         )
     }
 
-    // `.knot-scroll-preview` grows to content height inside its Frisket pane,
-    // and the pane (`.frisket-content`, `overflow: auto`) carries the offset.
-    // Content inside a nested scroll container no longer enlarges the
-    // document (Mere `e1053942`), so the test wheels over the pane itself and
-    // lays out with the desktop's real sheet, which sizes the Frisket stack.
-    // The form panel switching to its sending view must not move that offset.
     #[test]
     fn a_micron_submission_redraw_keeps_the_scrolled_preview_where_it_was() {
         let mut source = String::from(

@@ -1,17 +1,9 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-//! Pure helpers for source-authored links between explicitly named local files.
-//! These links are source text, not signed relation assertions.
-
 use std::path::{Component, Path, PathBuf};
 
 use knot_document::{DocumentFormat, KnotDocumentSession};
 use knot_readings::{ReadingInput, ReadingLinkV1};
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 
-// Encode a component, never the slash separating components. Keeping only URL
-// unreserved punctuation prevents a filename from becoming Djot syntax.
 const PATH_COMPONENT: &AsciiSet = &NON_ALPHANUMERIC
     .remove(b'-')
     .remove(b'_')
@@ -35,7 +27,6 @@ macro_rules! relationship {
     };
 }
 
-/// The existing Knot core vocabulary, also used by Mere's relation kernel.
 pub(crate) const RELATIONSHIPS: &[Relationship] = &[
     relationship!("cites", "cites"),
     relationship!("quotes", "quotes"),
@@ -54,7 +45,6 @@ pub(crate) fn supported(format: DocumentFormat) -> bool {
     format == DocumentFormat::Djot
 }
 
-/// Read links through the same parsed preview used by readings and navigation.
 pub(crate) fn parsed_links(session: &KnotDocumentSession) -> Result<Vec<ReadingLinkV1>, String> {
     if session.snapshot().text.len() > MAX_SOURCE_BYTES {
         return Err("Document links are unavailable for sources larger than 1 MiB".into());
@@ -66,8 +56,6 @@ pub(crate) fn parsed_links(session: &KnotDocumentSession) -> Result<Vec<ReadingL
     Ok(links)
 }
 
-/// Serialize a relative URL from one saved file to another. This does not touch
-/// the filesystem or resolve symlinks; callers supply the actual saved paths.
 pub(crate) fn relative_url(source: &Path, target: &Path) -> Result<String, String> {
     let source = normalized_path(source)?;
     let target = normalized_path(target)?;
@@ -93,8 +81,6 @@ pub(crate) fn relative_url(source: &Path, target: &Path) -> Result<String, Strin
             .ok_or_else(|| "The target path is not UTF-8".to_owned())?;
         parts.push(utf8_percent_encode(value, PATH_COMPONENT).to_string());
     }
-    // An explicit relative prefix also makes names such as `https:notes.djot`
-    // unambiguously local in URL consumers.
     let url = parts.join("/");
     Ok(if url.starts_with("../") {
         url
@@ -103,8 +89,6 @@ pub(crate) fn relative_url(source: &Path, target: &Path) -> Result<String, Strin
     })
 }
 
-/// Wrap a single line of literal Unicode text. An empty selection uses the
-/// target's display label; every ASCII punctuation character is Djot-escaped.
 pub(crate) fn markup(
     source: &Path,
     target: &Path,
@@ -139,10 +123,6 @@ pub(crate) fn markup(
     Ok(result)
 }
 
-/// Resolve only a local relative URL. Fragments and queries are not paths;
-/// encoded punctuation is decoded after splitting them off. The returned path
-/// is a candidate for matching against the host's explicitly admitted files.
-/// It never opens a file, follows a network URL, or expands an authority.
 pub(crate) fn resolve_local(source: &Path, target: &str) -> Option<PathBuf> {
     let source = normalized_path(source).ok()?;
     let raw = target.split(['#', '?']).next()?;
@@ -205,8 +185,6 @@ fn normalized_path(path: &Path) -> Result<PathBuf, String> {
                 }
             },
             Component::Normal(value) => {
-                // On Unix this can be a filename; on Windows it is a path
-                // separator. Reject it to keep authored URLs portable.
                 if value.to_str().is_none_or(|value| value.contains('\\')) {
                     return Err("A document path is not portable as a local link".into());
                 }

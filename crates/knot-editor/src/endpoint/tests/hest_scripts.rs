@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Receive command-producing fences through the actual consented Knot endpoint.
-
 use super::*;
 use cambium::{CommandSet, Invocation, catalogue};
 use script_didge::{CommandLimits, LuaCommandEvaluator};
@@ -163,8 +155,6 @@ fn hest_failed_command_fences_preserve_source_without_partial_request_output() {
         let preview = editable.derived.unwrap();
         assert_eq!(preview.summary, "ran 0; denied 0; failed 1");
         assert!(preview.source.contains(script));
-        // The fence stays and only an error block follows it: no request data
-        // from the command that ran before the failure (D31).
         let derived = endpoint.derived.values().next().unwrap();
         assert!(matches!(
             derived.document.blocks.as_slice(),

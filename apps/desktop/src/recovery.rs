@@ -1,16 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Private, app-local crash recovery records for the standalone desktop.
-//!
-//! Recovery identities are independent of runtime document keys. Each item
-//! is an individually checksummed JSON file, replaced through a synced sibling
-//! file and atomic rename. A per-session advisory lock identifies live app
-//! sessions; record contents alone never grant authority to claim a session.
-
 use serde::{Deserialize, Serialize};
 use std::{
     fs::{self, File, OpenOptions},
@@ -58,21 +45,15 @@ impl std::fmt::Display for RecoveryId {
 pub struct CaretSelection {
     pub anchor: usize,
     pub head: usize,
-    /// `true` is upstream affinity; `false` is downstream affinity.
     pub anchor_upstream: bool,
-    /// `true` is upstream affinity; `false` is downstream affinity.
     pub head_upstream: bool,
 }
 
-/// The local retention limits. The hard per-item ceiling remains 64 MiB even
-/// if a caller configures a larger value, so a corrupt file cannot trigger an
-/// unbounded allocation.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RecoveryRetention {
     pub max_records: usize,
     pub max_total_bytes: u64,
     pub max_item_bytes: u64,
-    /// Expire only records belonging to sessions that are no longer live.
     pub max_age_days: Option<u32>,
 }
 
@@ -98,7 +79,6 @@ pub struct RecoveryRecord {
     pub active_hint: bool,
     pub created_at_ms: u64,
     pub updated_at_ms: u64,
-    /// Opaque owner token assigned by `RecoveryStore::upsert`.
     pub session_id: String,
 }
 
@@ -123,7 +103,6 @@ impl RecoveryRecord {
 pub struct RecoveryListing {
     pub records: Vec<RecoveryRecord>,
     pub issues: Vec<RecoveryIssue>,
-    /// False means a hard directory or byte budget stopped inspection.
     pub complete: bool,
 }
 
@@ -189,7 +168,6 @@ struct Envelope {
     record: RecoveryRecord,
 }
 
-/// One app window's handle to the app-local recovery directory.
 pub struct RecoveryStore {
     items: PathBuf,
     sessions: PathBuf,
@@ -283,8 +261,6 @@ impl RecoveryStore {
         &self.session_id
     }
 
-    /// A session is live only while a process holds the advisory lock on its
-    /// marker. The serialized session id is not itself proof of liveness.
     pub fn is_session_live(&self, session_id: &str) -> bool {
         if session_id == self.session_id {
             return true;
@@ -427,8 +403,6 @@ impl RecoveryStore {
         listing
     }
 
-    /// Insert or atomically replace exactly the record named by `record.id`.
-    /// Records owned by another live session cannot be overwritten.
     pub fn upsert(&self, mut record: RecoveryRecord) -> Result<(), RecoveryError> {
         let _mutation = self.mutation_lock()?;
         let configured_limit = self.retention.max_item_bytes.min(HARD_MAX_ITEM_BYTES);
@@ -486,8 +460,6 @@ impl RecoveryStore {
             .iter()
             .map(|item| encoded_len(item).unwrap_or(u64::MAX))
             .sum::<u64>();
-        // Oldest dead-session records are evicted first. Live sessions remain
-        // protected, even when that means refusing this new snapshot.
         retained.sort_by_key(|item| item.updated_at_ms);
         while retained.len() + 1 > count_limit
             || size.saturating_add(bytes.len() as u64) > total_limit
@@ -541,8 +513,6 @@ impl RecoveryStore {
         Ok(true)
     }
 
-    /// Claim a crash candidate before restoring it. The shared mutation lock
-    /// makes this transfer exclusive across windows and processes.
     pub fn claim(&self, id: RecoveryId) -> Result<Option<RecoveryRecord>, RecoveryError> {
         let _mutation = self.mutation_lock()?;
         let path = item_path(&self.items, id);
@@ -958,7 +928,6 @@ fn atomic_replace(path: &Path, bytes: &[u8]) -> Result<(), RecoveryError> {
             source,
         });
     }
-    // Rename replaces only the directory entry, never follows a target symlink.
     if fs::symlink_metadata(path).is_ok_and(|metadata| !metadata.file_type().is_file()) {
         let _ = fs::remove_file(&temporary);
         return Err(RecoveryError::Io {
@@ -1002,8 +971,6 @@ fn sync_directory(path: &Path) -> Result<(), RecoveryError> {
             source,
         })?;
     #[cfg(not(unix))]
-    // Directory handles are not portably syncable here; file data was synced,
-    // and privacy depends on the parent directory's inherited ACLs.
     let _ = path;
     Ok(())
 }

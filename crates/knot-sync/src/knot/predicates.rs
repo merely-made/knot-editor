@@ -1,28 +1,11 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Writer-defined relation predicates: identity minted once, label mutable.
-//!
-//! A predicate has three faces kept apart. The label is what the writer sees
-//! and may change; the identity is the IRI an assertion stores and export
-//! names; the behaviour is the Mere sub-kind it lowers to, if any.
-
 use zeroize::Zeroize;
 
 use crate::did_key::did_key;
 use crate::relations::{KnotCorePredicateV1, KnotPredicateRefV1};
 use crate::document::hex32;
 
-/// URN namespace for a predicate minted under a Knot signing key.
 pub const KNOT_PREDICATE_IRI_PREFIX: &str = "urn:knot:rel:";
 
-/// Mere sub-kind slugs Knot recognizes as lowering targets.
-///
-/// A local mirror of the graph kernel's recognized vocabulary: knot-editor
-/// depends on neither graph-kernel nor linked-data.
 const MERE_SUB_KINDS: [&str; 17] = [
     "hyperlink",
     "user-grouped",
@@ -43,43 +26,32 @@ const MERE_SUB_KINDS: [&str; 17] = [
     "next-step",
 ];
 
-/// What a superseding definition says about the predicate it replaces.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, Zeroize)]
 #[serde(rename_all = "kebab-case")]
 pub enum KnotPredicateReplacementV1 {
-    /// No successor: the predicate refuses new assertions and keeps old ones.
     Retired,
-    /// A successor a writer should assert with instead.
     Predicate(KnotPredicateRefV1),
 }
 
-/// One signed definition of a writer's own predicate.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, Zeroize)]
 pub struct KnotPredicateDefinitionV1 {
-    /// This definition's operation hash, not caller-provided identity.
     pub id: [u8; 32],
     pub author: [u8; 32],
     pub operation: [u8; 32],
     pub scope: [u8; 32],
-    /// The first definition in the chain: the minted identity.
     pub root: [u8; 32],
-    /// Minted once at the root and carried unchanged through every rename.
     pub iri: String,
     pub slug: String,
     pub label: String,
     pub description: Option<String>,
-    /// A core Mere IRI or any standard IRI; exports as `rdfs:subPropertyOf`.
     pub subproperty_of: Option<String>,
-    /// A Mere sub-kind slug this predicate lowers to.
     pub lowers_to: Option<String>,
     pub supersedes: Option<[u8; 32]>,
     pub replaced_by: Option<KnotPredicateReplacementV1>,
-    /// Author-asserted wall clock from the signed header. Informative only.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub asserted_at_ms: Option<u64>,
 }
 
-/// A definition retained in history but refused from the active catalog.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, Zeroize)]
 pub struct KnotRejectedPredicateV1 {
     pub operation: [u8; 32],
@@ -87,7 +59,6 @@ pub struct KnotRejectedPredicateV1 {
     pub reason: String,
 }
 
-/// Every predicate definition folded from one space, in causal order.
 #[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct KnotPredicateCatalogV1 {
     pub definitions: Vec<KnotPredicateDefinitionV1>,
@@ -105,7 +76,6 @@ impl KnotPredicateCatalogV1 {
         self.definition(id).map(|definition| definition.root)
     }
 
-    /// The latest definition in `id`'s chain: where the current label lives.
     pub fn current(&self, id: [u8; 32]) -> Option<&KnotPredicateDefinitionV1> {
         let root = self.root_of(id)?;
         self.definitions
@@ -113,7 +83,6 @@ impl KnotPredicateCatalogV1 {
             .rfind(|definition| definition.root == root)
     }
 
-    /// Whether any definition in `id`'s chain declares a replacement.
     pub fn is_retired(&self, id: [u8; 32]) -> bool {
         self.root_of(id).is_some_and(|root| {
             self.definitions
@@ -122,8 +91,6 @@ impl KnotPredicateCatalogV1 {
         })
     }
 
-    /// The label to display for an assertion, which may have been signed under
-    /// an older one.
     pub fn label_of(&self, predicate: &KnotPredicateRefV1) -> Option<&str> {
         match predicate {
             KnotPredicateRefV1::Core(core) => Some(core.default_label()),
@@ -155,11 +122,6 @@ impl KnotPredicateCatalogV1 {
     }
 }
 
-/// Mint the permanent IRI for a predicate rooted at `root` under `author`.
-///
-/// The namespace is the signing key, because that is what signs the definition
-/// and what a peer verifies. It is minted once and never changes; a rename is
-/// a superseding definition carrying this same IRI.
 pub fn mint_predicate_iri(author: &[u8; 32], root: [u8; 32]) -> String {
     let multibase = did_key(author)
         .strip_prefix("did:key:")
@@ -168,10 +130,6 @@ pub fn mint_predicate_iri(author: &[u8; 32], root: [u8; 32]) -> String {
     format!("{KNOT_PREDICATE_IRI_PREFIX}{multibase}:{}", hex32(&root))
 }
 
-/// Whether `value` is an absolute IRI by scheme.
-///
-/// A scheme-and-colon check plus a NUL and whitespace refusal: `url` rejects a
-/// bare `urn:` form, which is exactly the shape Knot mints.
 fn is_absolute_iri(value: &str) -> bool {
     if value.contains('\0') || value.chars().any(char::is_whitespace) {
         return false;

@@ -1,35 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Manual two-process receipt runner for private Knot publishing.
-//!
-//! ```text
-//! # On the reader device, make a public key from its private local seed:
-//! KNOT_PUBLISH_READER_SEED=<64 hex> cargo run -p knot-editor --example knot_publish_peer -- reader-key
-//!
-//! # On the holder, issue a ticket only to that public key and print it:
-//! KNOT_PUBLISH_HOLDER_SEED=<64 hex> KNOT_PUBLISH_READER_PUBLIC=<64 hex> \
-//!   cargo run -p knot-editor --example knot_publish_peer -- hold
-//!
-//! # Paste the printed ticket on the reader. The reader never receives the
-//! # holder's seed, vault key, paired-writer key, or sync store:
-//! KNOT_PUBLISH_READER_SEED=<same 64 hex> \
-//!   cargo run -p knot-editor --example knot_publish_peer -- visit <ticket>
-//!
-//! # On the same LAN, prove mDNS discovery without adding the endpoint ticket
-//! # to the address book. The ticket still supplies the holder identity and
-//! # signed publication delegation, but never a dial address:
-//! KNOT_PUBLISH_READER_SEED=<same 64 hex> \
-//!   cargo run -p knot-editor --example knot_publish_peer -- visit-mdns <ticket>
-//! ```
-//!
-//! `KNOT_PUBLISH_SOURCE` may set the holder's fixture source. The runner is a
-//! receipt harness: it creates one in-memory retained source for its lifetime
-//! and serves one request, rather than exposing a product UI or directory.
-
 #[allow(unused_imports)]
 use knot_editor::{KnotFileStoreExt as _, KnotMemoryStoreExt as _};
 use std::sync::Arc;
@@ -47,17 +15,11 @@ use personae::{IdentityProvider, InMemoryProvider};
 use transport::{IrohTransport, PeerID, Transport};
 
 const ROOT_AUTHORITY: [u8; 32] = [7; 32];
-/// Bounded time for mDNS to populate the ticket-bound holder's address.
 const MDNS_DIAL_DEADLINE: Duration = Duration::from_secs(20);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum PeerRoute {
-    /// Explicit endpoint information from the share ticket. This is the
-    /// off-LAN path and can also be used when discovery is unavailable.
     Ticket,
-    /// mDNS names the known holder identity on the local network. No endpoint
-    /// information is read from the ticket, and this runner registers no
-    /// relay, so a successful path is direct LAN transport.
     Mdns,
 }
 
@@ -248,10 +210,6 @@ async fn visit(encoded_ticket: &str, route: PeerRoute) -> Result<(), String> {
             return Err("endpoint ticket identity does not match the share ticket".into());
         }
     } else {
-        // mDNS started when the overlay mounted. Retry the identity-only dial
-        // while the discovery actor fills its address book. The share ticket
-        // is still required below for Notochord delegation; it simply
-        // contributes no carrier address in this branch.
         println!(
             "  waiting for mDNS to resolve holder {}",
             short(&ticket.publisher)

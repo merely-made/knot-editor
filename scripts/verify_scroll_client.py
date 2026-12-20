@@ -1,6 +1,10 @@
-# Copyright 2026 Mark Alan Boykin
-# SPDX-License-Identifier: MPL-2.0
-"""Verify a local Knot publication with an independently obtained Scroll client.
+import asyncio
+from datetime import datetime
+import json
+from pathlib import Path
+import sys
+
+USAGE_TEXT = """Verify a local Knot publication with an independently obtained Scroll client.
 
 Obtain smolnet-portal ac926d2ab37b53443795439a7181e36416253909 separately;
 install its Python dependencies in a disposable Python 3.13+ environment.
@@ -8,11 +12,6 @@ No upstream client implementation is copied into this repository.
 Usage: python verify_scroll_client.py UPSTREAM_CHECKOUT SITE_FOLDER PORT
 The site's saved bytes must be the revision currently published by Knot.
 """
-import asyncio
-from datetime import datetime
-import json
-from pathlib import Path
-import sys
 
 
 async def verify(upstream, site, port):
@@ -22,8 +21,6 @@ async def verify(upstream, site, port):
     from geminiportal.urls import URLReference
     from geminiportal.utils import ProxyOptions
 
-    # Configure the proxy client's port policy for an ephemeral loopback port.
-    # Its request generation, TLS exchange, and response parsing stay unchanged.
     ALLOWED_PORTS.add(port)
     config = json.loads((site / "site.json").read_text(encoding="utf-8"))
     for page in config["pages"]:
@@ -59,5 +56,5 @@ async def verify(upstream, site, port):
 
 if __name__ == "__main__":
     if len(sys.argv) != 4:
-        raise SystemExit(__doc__)
+        raise SystemExit(USAGE_TEXT)
     asyncio.run(verify(Path(sys.argv[1]), Path(sys.argv[2]), int(sys.argv[3])))

@@ -1,28 +1,15 @@
-//! The resident mere's overmap layer, read on a worker.
-//!
-//! Knot's graph is its catalog; when the launch names a resident mere's
-//! domain, this worker reads Djinn's `mere/<domain>` route as `knot-editor`
-//! (knot-editor `mere_overlay`) and hands the graph state the route's sessions
-//! and archive. Session and archive requests come back here; graph and node
-//! requests never do. The UI thread never waits on the door.
-
 use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
 
 use cambium_genet_winit_host::HostWake;
 use knot_editor::mere_overlay::{MereOverlay, MereOverlayReading};
 use mere_view::MereViewRequest;
 
-/// What the worker reports.
 pub(crate) enum OverlayUpdate {
-    /// A fresh reading of the route's sessions and archive.
     Reading(MereOverlayReading),
-    /// The route declined a request, with its reason for the view's notice.
     Declined(String),
-    /// The route could not be reached or read; the layer is withdrawn.
     Failed(String),
 }
 
-/// The UI side of the overmap worker.
 pub(crate) struct OverlayLink {
     pub(crate) domain: String,
     requests: Sender<MereViewRequest>,
@@ -31,8 +18,6 @@ pub(crate) struct OverlayLink {
 }
 
 impl OverlayLink {
-    /// Start the worker on `mere/<domain>` at the configured first-party
-    /// endpoint. It reads once on open, and again after every request.
     pub(crate) fn spawn(domain: String, wake: Option<HostWake>) -> Self {
         Self::spawn_at(None, domain, wake)
     }
@@ -114,7 +99,6 @@ impl OverlayLink {
             outstanding,
         };
         if let Err(error) = spawned {
-            // No worker: report it the way a failed open is reported.
             let (sender, updates) = mpsc::channel();
             let _ = sender.send(OverlayUpdate::Failed(error.to_string()));
             return Self {
@@ -126,7 +110,6 @@ impl OverlayLink {
         link
     }
 
-    /// Send one session or archive request to the route.
     pub(crate) fn request(&mut self, request: MereViewRequest) -> Result<(), String> {
         self.requests
             .send(request)
@@ -135,12 +118,10 @@ impl OverlayLink {
         Ok(())
     }
 
-    /// A request or the opening read is still on its way.
     pub(crate) fn busy(&self) -> bool {
         self.outstanding > 0
     }
 
-    /// Everything the worker has reported since the last drain.
     pub(crate) fn drain(&mut self) -> Vec<OverlayUpdate> {
         let mut drained = Vec::new();
         loop {

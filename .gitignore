@@ -1,15 +1,11 @@
-# Cargo output and isolated verification caches.
 target/
 target-*/
 .cargo-*/
-# No Cargo.lock is tracked; see `house resolved`.
 Cargo.lock
 
-# Local Cargo path overrides. A committed example may document the edit loop.
 **/.cargo/*
 !/.cargo/config.toml.example
 
-# Local receipts, logs, and runtime state.
 .tmp/
 logs/
 .test-logs/
@@ -20,7 +16,6 @@ diagnostics-dump.txt
 flamegraph.svg
 perf.data*
 
-# Editors, operating systems, and secrets.
 .vscode/
 .idea/
 *.iml

@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use std::fs;
 
 use knot_composition::{
@@ -111,7 +105,6 @@ fn stale_source_is_not_implicitly_relocated_even_if_quote_still_exists() {
     let source = "The tide withdrew.";
     let anchor = DocumentAnchor::capture("document:one", source, 4..8).unwrap();
     assert_eq!(anchor.validate_source(source), Ok(()));
-    // The same quote still occurs at the same byte range, but the captured source changed.
     assert_eq!(
         anchor.validate_source("The tide returned."),
         Err(AnchorError::StaleSource)
@@ -382,5 +375,5 @@ fn saved_personal_data_is_private_and_temporary_files_are_cleaned() {
         .unwrap()
         .map(|entry| entry.unwrap().file_name())
         .collect();
-    assert_eq!(names.len(), 2); // personal JSON and stable lock, no temporary copies
+    assert_eq!(names.len(), 2);
 }

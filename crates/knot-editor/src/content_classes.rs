@@ -1,35 +1,19 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Knot's content-class pack.
-
 use eidetic::{MereNativeFieldSpec, MereNativeSchemaBuilder, SchemaDefinition, SchemaFormat};
 use pandect::SchemaFacetValidator;
 use periplus::{CLASS_FACET, ClassRegistry, ContentClass, FacetId};
 use serde_json::json;
 
-/// The general files-in-place class.
 pub const FILE_CLASS: &str = "knot.file";
-/// Authored text. Its required facets include the general file profile.
 pub const NOTE_CLASS: &str = "knot.note";
-/// Disk-observation metadata shared by every file.
 pub const FILE_DOCUMENT_FACET: &str = "file.document";
-/// Format metadata for authored text.
 pub const NOTE_DOCUMENT_FACET: &str = "note.document";
 
-/// The classes and schemas Knot ships through the same data seams a pack uses.
 pub struct KnotContentClasses {
-    /// Known class definitions.
     pub registry: ClassRegistry,
-    /// Preloaded facet schemas.
     pub validator: SchemaFacetValidator,
 }
 
 impl KnotContentClasses {
-    /// Build Knot's built-in pack.
     pub fn new() -> Self {
         let mut validator = SchemaFacetValidator::new();
         validator.register(

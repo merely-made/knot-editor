@@ -1,24 +1,9 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The Navigator: the catalog's document history as a tile (slice 1 step 6).
-//!
-//! Each record says whether its file is available. An available record opens
-//! its document, or activates the tab already showing it. An unavailable
-//! record stays in the history, labelled, and does nothing: rebinding it is a
-//! later, explicit action, never inferred from a name. Listing reads the
-//! catalog and each file's metadata, never a document's bytes.
-
 use cambium::{Keyed, button, el, span};
 use knot_file_catalog::KnotFileCatalogAvailability;
 use workbench::TileId;
 
 use crate::workspace::{DesktopState, DesktopView};
 
-/// The Navigator tile's tab title.
 pub(crate) const TITLE: &str = "Navigator";
 
 pub const CSS: &str = "\
@@ -30,13 +15,10 @@ pub const CSS: &str = "\
 .knot-navigator-availability { flex:none; font-size:13px; }\
 ";
 
-/// The id of a Navigator tile's region, which the command row's toggle names.
 pub(crate) fn region_id(tile: TileId) -> String {
     format!("knot-navigator-{}", tile.0)
 }
 
-/// A Navigator tile: the catalog's records by path, each with whether its
-/// file is available, or why there is nothing to list.
 pub(crate) fn view(state: &DesktopState, tile: TileId) -> DesktopView {
     let body: DesktopView = match state.catalog.as_ref() {
         None => Box::new(
@@ -159,7 +141,6 @@ mod tests {
         host
     }
 
-    /// The Navigator's rows as (path, availability, whether it is a button).
     fn rows(host: &DesktopHarness) -> Vec<(String, String, bool)> {
         let dom = host.runner().dom();
         let dom = dom.borrow();
@@ -188,8 +169,6 @@ mod tests {
         text(&dom, section)
     }
 
-    /// A catalog of two bound documents, `a.djot` and `b.djot`, with `b.djot`
-    /// since deleted.
     fn catalog_with_history(temp: &std::path::Path) -> (std::path::PathBuf, KnotFileCatalog) {
         let root = temp.join("documents");
         std::fs::create_dir(&root).unwrap();
@@ -234,8 +213,6 @@ mod tests {
             "a.djot opened beside the scratch"
         );
         assert_eq!(host.state().document().snapshot().display_label, "a.djot");
-        // The catalog's root is canonical; the message shows the path as a
-        // person reads it, without Windows' verbatim prefix.
         let message = host.state().message.clone().unwrap_or_default();
         assert!(
             message.starts_with("Opened ") && !message.contains(r"\\?\"),

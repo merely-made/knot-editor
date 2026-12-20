@@ -1,6 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-//! Explicit file export over the same bounded lexical reading used by Knot.
 use knot_readings::{
     metre_scene::{MetreTemplate, metre_scene},
     sound::{MAX_SELECTION_BYTES, SoundLayers, analyze},

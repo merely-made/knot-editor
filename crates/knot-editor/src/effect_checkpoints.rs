@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-//! In-process handoff from an accepted native effect to its exact source capture.
-//! The endpoint does not write a second retained copy outside checkpoint custody.
-
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -18,8 +12,6 @@ const MAX_LIVE_EFFECT_BYTES: usize = 32 * 1024 * 1024;
 type Revision = blake3::Hash;
 type EffectTable = BTreeMap<String, (Revision, KnotCheckpointEffectsV1)>;
 
-/// Shared only by the hosts of an in-process native endpoint. Reads never
-/// fetch inputs, evaluate code, or reuse observations from another revision.
 #[derive(Clone, Default)]
 pub struct KnotEffectCheckpointIndex(Arc<Mutex<EffectTable>>);
 

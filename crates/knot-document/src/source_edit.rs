@@ -1,7 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-//! Host adapter: proposals do not own a buffer or grant write authority.
 use crate::{KnotDocumentIntentV1, KnotDocumentSession, KnotDocumentWritePostureV1};
 use cambium::{CaretSelection, TextCommand};
 use mere_source_edit::{
@@ -38,9 +34,6 @@ impl SourceVersion {
 }
 
 impl KnotDocumentSession {
-    /// A session-local source version, never a durable identity or write grant.
-    /// Mutable input escape hatches conservatively advance it before lending
-    /// the input, including selection-only borrows. Undo/redo cannot revive it.
     pub fn source_stamp(&self) -> SourceStamp {
         SourceStamp {
             document: self.editor.address().to_owned(),
@@ -49,13 +42,10 @@ impl KnotDocumentSession {
         }
     }
 
-    /// Capture an immutable source witness, not another editor buffer.
     pub fn source_snapshot(&self) -> SourceSnapshot {
         SourceSnapshot::capture(self.source_stamp(), self.editor.source())
     }
 
-    /// Read the captured selection only while its source and host selection
-    /// still match. Shared identity/revision/byte checks remain in one place.
     pub fn selected_source<'a>(
         &self,
         base: &'a SourceSnapshot,
@@ -67,8 +57,6 @@ impl KnotDocumentSession {
         Ok(&base.source()[range])
     }
 
-    /// Preview a replacement against the original captured source, not a fresh
-    /// base silently captured after a form was opened. No mutation or I/O.
     pub fn propose_selection_edit(
         &self,
         base: &SourceSnapshot,
@@ -85,9 +73,6 @@ impl KnotDocumentSession {
         .map_err(|error| error.to_string())
     }
 
-    /// Apply one captured-selection replacement through the existing input and
-    /// undo journal. The receipt is returned only after application; no I/O.
-    /// Multi-range batches need a host undo transaction and are refused here.
     pub fn apply_source_proposal(
         &mut self,
         proposal: &Proposal,
@@ -103,8 +88,6 @@ impl KnotDocumentSession {
         let application = proposal
             .application(&self.source_stamp(), self.editor.source())
             .map_err(|error| error.to_string())?;
-        // Break typing coalescence on both sides, preserving the exact selection
-        // and affinities in the ordinary one-step undo snapshot.
         self.editor.apply(TextCommand::SetSelection(selection));
         self.apply(KnotDocumentIntentV1::Edit(TextCommand::Insert(
             edit.text.clone(),
@@ -117,22 +100,6 @@ impl KnotDocumentSession {
         Ok(application.receipt)
     }
 
-    /// Apply every edit of `proposal` as one undo step (Knot macro packs MP1,
-    /// D2): the sorted edits collapse into one replacement of the span from the
-    /// first edit's start to the last one's end, so Undo restores the exact
-    /// prior bytes and selection. The same authority checks as
-    /// [`apply_source_proposal`](Self::apply_source_proposal) run first, and
-    /// the proposal is rechecked against the current stamp and bytes. The
-    /// selection held before the run is mapped through the edits: outside
-    /// every edit it shifts by the preceding length changes; touching the
-    /// inside of one it collapses to that edit's end. No I/O; saving stays the
-    /// host's.
-    ///
-    /// # Errors
-    ///
-    /// Read-only posture or file, an active composition, an empty proposal, or
-    /// a stale or forged base. Each leaves the buffer, selection and undo
-    /// journal unchanged.
     pub fn apply_source_batch(&mut self, proposal: &Proposal) -> Result<EditReceipt, String> {
         self.check_proposal_authority()?;
         let (Some(first), Some(last)) = (proposal.edits().first(), proposal.edits().last()) else {
@@ -184,9 +151,6 @@ impl KnotDocumentSession {
     }
 }
 
-/// Where a pre-run selection lands after the batch `ranges` (base and result
-/// coordinates, sorted). A selection reaching into an edit collapses to that
-/// edit's end; otherwise each end moves by the length changes before it.
 fn map_selection(selection: CaretSelection, ranges: &[ChangedRange]) -> CaretSelection {
     let range = selection_range(selection);
     let inside = ranges.iter().find(|r| {

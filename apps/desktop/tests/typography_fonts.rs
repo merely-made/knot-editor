@@ -1,8 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-//! Geometry receipts for Knot's bundled typefaces through the desktop host.
-
 use cambium::{AnyView, GenetCtx, GenetElement, el, text};
 use cambium_genet_winit_host::{Harness, HostFont, Init, WindowCommands, inert_hooks};
 use knot_desktop::{
@@ -92,13 +87,9 @@ fn width(h: &FontHarness, class: &str) -> f32 {
 fn bundled_native_families_shape_and_ch_measure_tracks_the_selected_face() {
     let mut small = harness(12);
 
-    // IBM Plex Mono's OpenType advance is 600/1000 em: eight zero glyphs at
-    // 12px are 57.6px wide. This checks the bytes under the native family
-    // name, rather than only checking that the app's CSS mentions that name.
     let zeroes_12 = width(&small, "plex-zeroes");
     assert!((zeroes_12 - 57.6).abs() < 0.6, "got {zeroes_12}px");
 
-    // The engine's shaping-derived `ch` advance is 0.6em for Plex Mono.
     let measure_12 = width(&small, "plex-measure");
     assert!(
         (measure_12 - 72.0 * 12.0 * 0.6).abs() < 0.5,
@@ -119,14 +110,9 @@ fn bundled_native_families_shape_and_ch_measure_tracks_the_selected_face() {
         "long Source Serif sample distinguishes upright and italic advances; short i runs can round equal (short widths {serif_narrow}px/{serif_italic}px)"
     );
 
-    // Weight and italic requests run through actual geometry as well. IBM Plex
-    // Mono's static faces retain their shared 600-unit advance across styles.
     assert!((width(&small, "plex-italic") - zeroes_12).abs() < 0.2);
     assert!((width(&small, "plex-bold") - zeroes_12).abs() < 0.2);
 
-    // Use the real Plex regular bytes under a synthetic, fixed CSS family to
-    // prove the host registration path, then an empty ledger as its negative
-    // control. The unique name cannot be supplied by an installed font.
     let regular_bytes = include_bytes!("../assets/fonts/ibm-plex-mono/IBMPlexMono-Regular.ttf");
     let synthetic = HostFont {
         family: Some("KnotTypographySyntheticFamily".to_owned()),
@@ -142,8 +128,6 @@ fn bundled_native_families_shape_and_ch_measure_tracks_the_selected_face() {
         "unique synthetic family has no fallback face"
     );
 
-    // Resize creates a new retained text system; host fonts must be registered
-    // again there as well.
     small.layout_at(1000.0, 260.0);
     assert!((width(&small, "plex-zeroes") - zeroes_12).abs() < 0.15);
 
@@ -218,8 +202,6 @@ fn measure_root(state: &MeasureApp) -> MeasureChild {
 #[test]
 fn appearance_source_and_preview_measures_are_glyph_geometry_at_12_and_24px() {
     for size in [12, 24] {
-        // Precomposed Latin-1 glyphs count as one source column even though
-        // their UTF-8 encoding is two bytes per character.
         let hard_wrap_source =
             format!("{}\n{}\n{}", "é".repeat(76), "é".repeat(76), "é".repeat(76));
         let appearance = Appearance {
@@ -255,8 +237,6 @@ fn appearance_source_and_preview_measures_are_glyph_geometry_at_12_and_24px() {
         let hard_wrap_rect = rect_measure(&h, "hard-wrap-box");
         assert!((source - 72.0 * f32::from(size) * 0.6).abs() < 1.0);
         assert!((source - 9.0 * source_zero).abs() < 5.0);
-        // Nine eight-glyph advances equal 72ch; a few pixels allow for the
-        // host's integer painted glyph bounds in the independent reference.
         assert!((preview - 9.0 * preview_zero).abs() < 5.0);
         assert!(
             (hard_wrap_rect.2 - 77.0 * f32::from(size) * 0.6).abs() < 1.0,
@@ -327,8 +307,6 @@ fn desktop_rect(h: &DesktopHarness, class: &str) -> (f32, f32, f32, f32) {
 fn desktop_chrome_geometry_is_stable_across_source_sizes_12_and_24() {
     let small = desktop_harness(12);
     let large = desktop_harness(24);
-    // On macOS the menu bar is native and is not in this DOM. These rendered
-    // chrome elements cover the app-owned status text and document tabs.
     for class in ["status-bar", "status-message", "frisket-tab"] {
         let a = desktop_rect(&small, class);
         let b = desktop_rect(&large, class);

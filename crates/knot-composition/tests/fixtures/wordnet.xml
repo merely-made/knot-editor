@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE LexicalResource SYSTEM "https://globalwordnet.github.io/schemas/WN-LMF-1.4.dtd">
-<!-- Synthetic original fixture with the real WN-LMF structure, no bundled OEWN data. -->
 <LexicalResource xmlns:dc="https://globalwordnet.github.io/schemas/dc/">
   <Lexicon id="oewn" label="Fixture WordNet" language="en" version="2025" license="https://creativecommons.org/licenses/by/4.0/" citation="Original test fixture" url="https://example.org/wordnet">
     <LexicalEntry id="oewn-tide-n">

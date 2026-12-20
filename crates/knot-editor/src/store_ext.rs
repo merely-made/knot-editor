@@ -1,16 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Knot's sync store constructors, with the real projection-recipe judge.
-//!
-//! `knot-sync` builds a store only from a domain that carries a recipe
-//! validator. Here, where the scene crates live, the constructors hand it
-//! [`ScenomiseRecipes`], so a store built through them refuses exactly the
-//! recipes the editor always refused.
-
 use std::path::Path;
 use std::sync::Arc;
 
@@ -25,7 +12,6 @@ fn recipes() -> Arc<dyn RecipeValidator> {
     Arc::new(ScenomiseRecipes)
 }
 
-/// The in-memory constructors.
 pub trait KnotMemoryStoreExt: Sized {
     fn in_memory(space_id: [u8; 32], writers: impl IntoIterator<Item = [u8; 32]>) -> Self;
     fn in_memory_commons(space_id: [u8; 32], writers: impl IntoIterator<Item = [u8; 32]>) -> Self;
@@ -54,7 +40,6 @@ impl KnotMemoryStoreExt for KnotSyncStore<MemoryBackend> {
     }
 }
 
-/// The redb file constructors.
 #[allow(async_fn_in_trait)]
 pub trait KnotFileStoreExt: Sized {
     fn open(

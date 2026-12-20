@@ -1,4 +1,3 @@
-# Marked collection_acceptance fixture; compact View menu, 420 logical px.
 settle 120
 assert snap dirty == false
 click role:menuitem @data-key=menu

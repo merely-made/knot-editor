@@ -1,7 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-//! Knot's catalog fold commands and preference boundary.
 use super::*;
 impl DesktopState {
     pub(super) fn catalog_fold_scope(&self) -> Option<String> {

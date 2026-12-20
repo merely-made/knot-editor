@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
 impl MarkReadAdapter {
@@ -15,9 +9,6 @@ impl MarkReadAdapter {
         }
     }
 
-    /// Create or update an owner-selected Mark path. A path keeps its existing
-    /// immutable history when its access rule changes, but cannot be rebound to
-    /// another native publication.
     pub fn configure_export(
         &mut self,
         path: impl Into<String>,
@@ -43,7 +34,6 @@ impl MarkReadAdapter {
         Ok(())
     }
 
-    /// Withdraw a Mark export and all future reads through this adapter.
     pub fn withdraw(&mut self, path: &str) -> bool {
         let removed = self.documents.remove(path).is_some();
         if removed {
@@ -52,7 +42,6 @@ impl MarkReadAdapter {
         removed
     }
 
-    /// Convert and append one explicit native source snapshot.
     pub fn snapshot(
         &mut self,
         path: &str,
@@ -111,8 +100,6 @@ impl MarkReadAdapter {
         Ok(MarkSnapshotOutcome::Created(next))
     }
 
-    /// Materialize the holder's *currently eligible* native publication and
-    /// append it only when the owner explicitly invokes this method.
     pub async fn snapshot_current<B>(
         &mut self,
         path: &str,
@@ -133,9 +120,6 @@ impl MarkReadAdapter {
         self.snapshot(path, &source, modified)
     }
 
-    /// Handle one complete Mark request. Absence and a protected export denied
-    /// by this adapter both use `not-found`, preserving the native lane's
-    /// catalog non-disclosure discipline.
     pub fn respond(&self, request: &[u8]) -> MarkResponse {
         match decode_mark_request(request) {
             Ok(request) => self.respond_to(request),

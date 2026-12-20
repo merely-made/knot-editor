@@ -3,7 +3,6 @@ mod_id = "overreach"
 display_name = "Overreach"
 mod_type = "lua"
 
-# Granted curation only: its request to edit the source must be refused.
 [grants]
 classes = ["Curation"]
 

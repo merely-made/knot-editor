@@ -1,12 +1,3 @@
-// SPDX-License-Identifier: MPL-2.0
-//! Explicit offline WN-LMF subset conversion. No DTD/entity fetching occurs.
-//!
-//! This is deliberately a lexical subset, not an archival WN-LMF round trip.
-//! Exact selected lemmas and one-hop lexical neighbors are included. Unsupported
-//! relation labels are counted, never relabeled as synonyms or generic related
-//! words. Source sense IDs and the complete imported sense-to-synset map remain
-//! available in the conversion report.
-
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::io::{self, Write};
@@ -21,7 +12,6 @@ use reference_data::{
 use serde::Serialize;
 
 pub const MAX_XML_BYTES: usize = 256 * 1024 * 1024;
-/// Conservative retained-record/string/index accounting, not an RSS guarantee.
 pub const MAX_ESTIMATED_BYTES: usize = 512 * 1024 * 1024;
 const MAX_DIAGNOSTIC_KEYS: usize = 1024;
 const MAX_XML_ENTRIES: usize = 300_000;
@@ -36,7 +26,6 @@ const OEWN_NOTICES: &str = include_str!("../assets/oewn-notices.txt");
 pub struct ImportOptions {
     pub source: String,
     pub version: String,
-    /// Exact, case-sensitive lemmas; no normalization or wildcard expansion.
     pub lemmas: Vec<String>,
 }
 
@@ -48,12 +37,9 @@ pub struct ImportReport {
     pub input_entries: usize,
     pub output_entries: usize,
     pub excluded_entries: usize,
-    /// Unsupported kinds count original input edges. Boundary exclusions count
-    /// lexical projections omitted while constructing imported senses.
     pub excluded_relations: BTreeMap<String, usize>,
     pub ignored_elements: BTreeMap<String, usize>,
     pub ignored_attributes: BTreeMap<String, usize>,
-    /// Exact original identities for every sense retained in the output pack.
     pub sense_synsets: BTreeMap<String, String>,
 }
 
@@ -131,9 +117,6 @@ impl MemoryBudget {
     }
 }
 
-/// Convert locally supplied UTF-8 WN-LMF bytes. The XML Lexicon identity must
-/// match the caller's explicit source/version; multiple lexicons/extensions are
-/// refused rather than flattened together.
 pub fn import_wordnet(xml: &[u8], options: &ImportOptions) -> Result<ImportedWordnet, ImportError> {
     import_wordnet_with_budget(xml, options, MAX_ESTIMATED_BYTES)
 }
@@ -164,8 +147,6 @@ fn relation_kind(value: &str) -> Option<RelationKind> {
         "meronym" => Some(RelationKind::Meronym),
         "holonym" => Some(RelationKind::Holonym),
         "derivation" => Some(RelationKind::Derivation),
-        // Do not collapse instance/member/substance/domain/similar/also etc.
-        // into a broader relation whose exact original meaning would be lost.
         _ => None,
     }
 }
@@ -208,7 +189,6 @@ fn attributes(event: &BytesStart<'_>) -> Result<BTreeMap<String, String>, Import
         if name.len() > 128 {
             return Err(invalid("XML attribute name exceeds 128 bytes"));
         }
-        // Unescape only: no attribute-value whitespace normalization.
         let value = quick_xml::escape::unescape(&attribute.value)
             .map_err(|error| invalid(error.to_string()))?
             .into_owned();

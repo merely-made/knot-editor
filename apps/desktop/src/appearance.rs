@@ -1,12 +1,6 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-//! Appearance preferences for the desktop host. They persist across launches
-//! through [`crate::preferences`] and never enter document storage.
 use serde::{Deserialize, Serialize};
 use tinct::{Seeds, Srgb, derive_palette};
 
-/// Fields missing from a stored file take their defaults.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "kebab-case")]
 pub struct Appearance {
@@ -107,15 +101,10 @@ impl Appearance {
     }
 
     pub fn preview_style(&self) -> String {
-        // Family is supplied by the reading role stylesheet, before authored
-        // CSS. Keeping it out of this inline style gives authored selectors
-        // their ordinary cascade authority without changing writer metrics.
         self.body_style("", self.measure.columns())
     }
 
     fn body_style(&self, family: &str, columns: Option<usize>) -> String {
-        // Direct ch lengths use the host's real font advances. Keep insets
-        // outside this box so the measure describes text, not frame padding.
         let max_width = columns.map_or_else(|| "none".to_owned(), |column| format!("{column}ch"));
         let family = if family.is_empty() { String::new() } else { format!("font-family:{family};") };
         format!(
@@ -145,24 +134,16 @@ fn rgb(c: Srgb) -> String {
     format!("rgb({}, {}, {})", c.r, c.g, c.b)
 }
 
-/// The one focus selector for every control in a theme `scope` (navigation
-/// plan decision 19). Both root classes outrank the pressed-toggle outline, so
-/// a focused toggle still shows focus. Genet's selectors have `:focus` but not
-/// `:focus-visible`, so a click that focuses a control shows it too.
 pub fn focus_selector(scope: &str) -> String {
     format!(".knot-workspace{scope} :focus")
 }
 
-/// Faces beside document links (iconography T4): the canvas's face palette
-/// held at 3:1 against both the light and the dark page, so a theme switch
-/// never leaves a face unreadable. Middle lightness reaches 3:1 against both.
 pub fn inline_faces() -> cartography::canvas::InlineFaces {
     use cartography::canvas::{DerivedFacePalette, InlineFaces, TextFacePalette};
     let grounds = [false, true].map(|dark| derive_palette(&seeds(dark)).bg);
     InlineFaces::new(TextFacePalette::new(DerivedFacePalette::default(), &grounds))
 }
 
-/// Both palettes are installed once; a root class switches the active theme.
 pub fn appearance_css() -> String {
     let mut css = String::from(
         ".knot-workspace { min-height:100vh;box-sizing:border-box;font-family:system-ui,sans-serif;font-size:13px; } \
@@ -267,8 +248,6 @@ mod tests {
             );
             assert_eq!(css.matches(rule.as_str()).count(), 1, "{rule}");
             assert_eq!(css.matches(":focus").count(), 2, "one rule per theme");
-            // Non-text contrast (WCAG 1.4.11). The 2px offset puts the ring on
-            // the parent's ground, not on the control's own fill.
             for ground in [p.bg, p.surface] {
                 let ratio = tinct::contrast(p.primary, ground);
                 assert!(ratio >= 3.0, "dark={dark}: {ratio:.2}");
@@ -277,7 +256,6 @@ mod tests {
     }
 }
 
-/// Map the exact selected Tabard mode onto Knot’s existing semantic roles.
 pub fn selected_palette_css(mode: &tabard::ModePalette) -> String {
     let scope = if mode.mode.dark() {
         ".knot-theme-dark"
@@ -296,8 +274,6 @@ pub fn selected_palette_css(mode: &tabard::ModePalette) -> String {
     )
 }
 
-/// Consume authored Tabard role properties without claiming a derived palette.
-/// Fallbacks keep omitted roles at Knot's existing mode colors.
 pub fn authored_role_css(mode: &tabard::ModePalette) -> String {
     let scope = if mode.mode.dark() {
         ".knot-theme-dark"
@@ -383,10 +359,6 @@ fn palette_css(
     css
 }
 
-/// A graph node's paint by kind: catalog documents by state, and the
-/// resident mere's sessions and archives in the overmap tier apart from them
-/// (sessions secondary, archives and the shelf tertiary, a trashed session
-/// dimmed). Each node's label carries its kind and state in words as well.
 pub(crate) fn graph_color(
     palette: &tinct::Palette,
     kind: &mere_view::MereNodeKind,

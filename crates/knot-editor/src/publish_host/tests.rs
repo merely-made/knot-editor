@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 #[allow(unused_imports)]
 use crate::{KnotFileStoreExt as _, KnotMemoryStoreExt as _};
 use super::*;
@@ -124,9 +118,6 @@ async fn host_and_publication() -> HostFixture {
     }
 }
 
-/// Ordered in-process fixture for Reticulum's honest carrier facts. This
-/// models the absent initiator identity and shared link; it is not a live
-/// Reticulum or radio qualification.
 struct LinkCarrier {
     inner: MemoryTransport,
     link: [u8; 16],
@@ -335,8 +326,6 @@ async fn ticket_client_binds_noise_identity_without_inventing_a_carrier_peer() {
     let fixture = host_and_publication().await;
     let ticket = share_ticket(&fixture);
     let holder_peer = PeerID::from_bytes(&ticket.publisher).unwrap();
-    // The carrier-local routing identity is deliberately not the reader
-    // application identity, and the carrier does not authenticate it.
     let routing_peer =
         PeerID::from_public_key(InMemoryProvider::from_seed([0xb1; 32]).master_public_key());
     let (server, client) = link_carriers(holder_peer, routing_peer, [0xb2; 16], [0xb2; 16]);

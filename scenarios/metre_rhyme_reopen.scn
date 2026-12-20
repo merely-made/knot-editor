@@ -1,4 +1,3 @@
-# Fresh sealed copy, ordinary horizontal scroll to the far edge of the metre.
 settle 8
 click role:button Readings
 click role:button Collection

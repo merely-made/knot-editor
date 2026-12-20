@@ -1,14 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Djot-first document authority and reusable Cambium presentation for Knot.
-//!
-//! The default dependency graph owns a single [`cambium::TextInput`] and native file
-//! writes. Preview and conversion are opt-in through [`engine`].
-
 mod document_checkpoint_history;
 mod document_checkpoint_hooks;
 mod document_effect_capture;

@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use crate::{DocumentFormat, KnotEditor, KnotEditorSaveError, SaveOutcome};
 use cambium::{CaretAffinity, CaretPosition};
 use cambium::{CaretSelection, TextCommand, TextInput};
@@ -65,16 +59,13 @@ pub struct KnotDocumentSnapshotV1 {
     pub last_save_failure: Option<KnotDocumentSaveFailureV1>,
 }
 
-/// Exact source inputs captured from the owning session, without rereading its path.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct KnotDocumentCheckpointSourceV1 {
     pub address: String,
     pub format: DocumentFormat,
     pub working: Vec<u8>,
     pub baseline: KnotDocumentCheckpointBaselineV1,
-    /// `None` inherits the current profile; bytes are an opaque override.
     pub draft_facets: Option<Vec<u8>>,
-    /// The owner's last accepted facet override, the baseline for Save.
     pub saved_facets: Option<Vec<u8>>,
     pub draft_facets_dirty: bool,
     pub effects: crate::KnotCheckpointEffectsV1,
@@ -86,8 +77,6 @@ pub enum KnotDocumentCheckpointBaselineV1 {
     Distinct(Vec<u8>),
     NeverSaved,
 }
-/// A read-only point-in-time observation of a file-backed session's source.
-/// It does not authorize overwriting the observed file.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct KnotDiskComparisonV1 {
     pub address: String,
@@ -95,14 +84,12 @@ pub struct KnotDiskComparisonV1 {
     pub disk_text: String,
     pub disk_changed_since_baseline: bool,
 }
-/// A source-bound outline projection from the committed editor text.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct KnotOutlineSnapshotV1 {
     pub address: String,
     pub source_text: String,
     pub items: Vec<KnotOutlineItemV1>,
 }
-/// One heading's UTF-8 byte span, including its source heading syntax.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct KnotOutlineItemV1 {
     pub label: String,
@@ -110,8 +97,6 @@ pub struct KnotOutlineItemV1 {
     pub start: usize,
     pub end: usize,
 }
-/// A rendered preview and its heading rows, bound to the editor source that
-/// produced both. Preview blocks do not presently carry source ranges.
 #[cfg(feature = "engine")]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct KnotPreviewSnapshotV1 {
@@ -120,7 +105,6 @@ pub struct KnotPreviewSnapshotV1 {
     pub document: EngineDocument,
     pub headings: Vec<KnotOutlineItemV1>,
 }
-/// The source container kind represented by a collapsible editor fold.
 #[cfg(feature = "engine")]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum KnotFoldKindV1 {
@@ -130,7 +114,6 @@ pub enum KnotFoldKindV1 {
     CodeBlock,
     Div,
 }
-/// One foldable UTF-8 byte span in the source document.
 #[cfg(feature = "engine")]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct KnotFoldItemV1 {
@@ -138,7 +121,6 @@ pub struct KnotFoldItemV1 {
     pub start: usize,
     pub end: usize,
 }
-/// A source-bound set of editor folds from the committed editor text.
 #[cfg(feature = "engine")]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct KnotFoldSnapshotV1 {
@@ -151,11 +133,9 @@ pub enum KnotDocumentIntentV1 {
     Edit(TextCommand),
     Save,
     SaveAs(PathBuf),
-    /// The caller must obtain any discard confirmation before dispatching this.
     Reload,
 }
 
-/// One selected document over the retained Knot editor. There is no second buffer.
 pub struct KnotDocumentSession {
     pub(crate) editor: KnotEditor,
     pub(crate) source_version: crate::source_edit::SourceVersion,
@@ -169,10 +149,6 @@ impl KnotDocumentSession {
         Self::open_with_posture(path, KnotDocumentWritePostureV1::FileTarget)
     }
 
-    /// Opens a local document for inspection while retaining its file identity.
-    ///
-    /// The session refuses both edit and save intents. A host uses this when it
-    /// has deliberately admitted a file without delegating write authority.
     pub fn open_read_only(path: impl Into<std::path::PathBuf>) -> Result<Self, String> {
         Self::open_with_posture(path, KnotDocumentWritePostureV1::ReadOnly)
     }
@@ -209,8 +185,6 @@ impl KnotDocumentSession {
         }
     }
 
-    /// Reopen local recovery bytes as an unsaved candidate. The serialized
-    /// source address is never used as a write target or file baseline.
     pub fn recovery_candidate(
         address: impl Into<String>,
         source: String,
@@ -248,12 +222,10 @@ impl KnotDocumentSession {
         Ok(session)
     }
 
-    /// Builds an intentionally immutable in-memory document projection.
     pub fn read_only(address: impl Into<String>, source: impl Into<String>) -> Self {
         Self::read_only_with_format(address, source, crate::DocumentFormat::Djot)
     }
 
-    /// Builds an immutable in-memory projection parsed as `format`.
     pub fn read_only_with_format(
         address: impl Into<String>,
         source: impl Into<String>,
@@ -271,12 +243,9 @@ impl KnotDocumentSession {
     pub fn input(&self) -> &TextInput {
         self.editor.input()
     }
-    /// The local file selected for this session, if it has one.
     pub fn source_path(&self) -> Option<&Path> {
         self.editor.path()
     }
-    /// Borrow the committed source and selection for a host's debounced local
-    /// recovery writer without cloning the source on every UI dispatch.
     pub fn recovery_observation(
         &self,
     ) -> (
@@ -296,10 +265,6 @@ impl KnotDocumentSession {
             self.editor.address(),
         )
     }
-    /// Borrows the input only when this session delegated text-write authority.
-    ///
-    /// Hosts should route document mutations through [`Self::apply`]. This
-    /// guarded escape hatch remains for compatible editable text hosts.
     pub fn input_mut(&mut self) -> Result<&mut TextInput, KnotDocumentRefusalV1> {
         if self.write_posture == KnotDocumentWritePostureV1::ReadOnly {
             self.refuse_read_only_edit();
@@ -309,9 +274,6 @@ impl KnotDocumentSession {
         Ok(self.editor.input_mut())
     }
 
-    /// The editable view has already selected its writable branch. Kept crate
-    /// private so a product cannot bypass [`Self::input_mut`] for a read-only
-    /// session.
     pub(crate) fn input_mut_for_editable_view(&mut self) -> &mut TextInput {
         debug_assert_ne!(self.write_posture, KnotDocumentWritePostureV1::ReadOnly);
         self.editor.input_mut()
@@ -414,11 +376,6 @@ impl KnotDocumentSession {
             last_save_failure: self.last_save_failure.clone(),
         }
     }
-    /// Observe the current file without changing this session's source,
-    /// baseline, selection, undo history, dirty state, or save refusal.
-    ///
-    /// The returned external text is a point-in-time snapshot and does not
-    /// authorize overwriting the observed file.
     pub fn compare_disk(&self) -> Result<KnotDiskComparisonV1, String> {
         let (disk_text, disk_changed_since_baseline) = self.editor.compare_disk()?;
         Ok(KnotDiskComparisonV1 {
@@ -428,7 +385,6 @@ impl KnotDocumentSession {
             disk_changed_since_baseline,
         })
     }
-    /// Returns a point-in-time outline of committed source without updating session state.
     pub fn outline_snapshot(&self) -> KnotOutlineSnapshotV1 {
         KnotOutlineSnapshotV1 {
             address: self.editor.address().to_owned(),
@@ -436,8 +392,6 @@ impl KnotDocumentSession {
             items: self.outline_items(),
         }
     }
-    /// Renders the current retained source without creating a second editor
-    /// buffer. Only the accompanying headings have source byte spans.
     #[cfg(feature = "engine")]
     pub fn preview_snapshot(&self) -> Result<KnotPreviewSnapshotV1, String> {
         Ok(KnotPreviewSnapshotV1 {
@@ -447,7 +401,6 @@ impl KnotDocumentSession {
             headings: self.outline_items(),
         })
     }
-    /// Returns point-in-time fold rows with exact source byte spans.
     #[cfg(feature = "engine")]
     pub fn fold_snapshot(&self) -> KnotFoldSnapshotV1 {
         KnotFoldSnapshotV1 {
@@ -456,7 +409,6 @@ impl KnotDocumentSession {
             items: self.fold_items(),
         }
     }
-    /// Selects an item only when its source-bound snapshot still matches this session.
     pub fn select_outline_item(
         &mut self,
         snapshot: &KnotOutlineSnapshotV1,
@@ -477,8 +429,6 @@ impl KnotDocumentSession {
             "outline item",
         )
     }
-    /// Selects a preview heading only when the preview and its source-bound
-    /// heading rows still describe this session's retained source.
     #[cfg(feature = "engine")]
     pub fn select_preview_heading(
         &mut self,
@@ -500,8 +450,6 @@ impl KnotDocumentSession {
             "preview heading",
         )
     }
-    /// Selects a fold row only when the snapshot's exact fold set still
-    /// describes this session's retained source.
     #[cfg(feature = "engine")]
     pub fn select_fold_item(
         &mut self,
@@ -523,12 +471,6 @@ impl KnotDocumentSession {
             "fold item",
         )
     }
-    /// Selects an arbitrary source range a derived reading proposed, only while
-    /// the exact text that reading ran against is still this session's source.
-    ///
-    /// The caller passes the text it read, not a snapshot type, because a
-    /// reading is host-computed derived state with no snapshot of its own. A
-    /// stale range is refused rather than reinterpreted against moved source.
     pub fn select_source_span(
         &mut self,
         address: &str,

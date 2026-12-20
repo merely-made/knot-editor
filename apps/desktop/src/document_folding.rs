@@ -1,17 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The desktop's read-only folded source reading, as a tile.
-//!
-//! Folding is a projection over the committed source in a
-//! [`KnotFoldSnapshotV1`]. It deliberately does not use a second text input:
-//! the ordinary source textarea remains the only editable buffer. Each
-//! visible source line is a row, and a fold's control sits in the gutter
-//! beside the line it starts on.
-
 use cambium::{
     FieldChild, FoldProjectionLine, FoldProjectionSegment, button, el, fold_projection, span,
 };
@@ -53,9 +39,6 @@ pub(crate) fn snapshot_matches(
     &session.fold_snapshot() == snapshot
 }
 
-/// Validate fold ranges against the source and drop crossing ranges. Nested
-/// ranges remain available, while projection rendering gives an outer
-/// collapsed range precedence over its contained ranges.
 pub(crate) fn normalized_folds(snapshot: &KnotFoldSnapshotV1) -> Vec<NormalizedFold> {
     let source = snapshot.source_text.as_str();
     let mut candidates = snapshot
@@ -103,7 +86,6 @@ fn kind_name(kind: KnotFoldKindV1) -> &'static str {
     }
 }
 
-/// The first line of a fold, trimmed.
 fn opener(snapshot: &KnotFoldSnapshotV1, fold: NormalizedFold) -> &str {
     snapshot.source_text[fold.start..fold.end]
         .lines()
@@ -131,10 +113,6 @@ pub(crate) fn fold_label(snapshot: &KnotFoldSnapshotV1, fold: NormalizedFold) ->
     }
 }
 
-/// Build conceal ranges for a read-only folded reading. A collapsed fold
-/// hides everything from its opening line's break to its own last break,
-/// so its marker sits at the end of the opening line and the text after
-/// the fold starts a line of its own.
 pub(crate) fn conceal_ranges(
     snapshot: &KnotFoldSnapshotV1,
     collapsed: &BTreeSet<usize>,
@@ -174,8 +152,6 @@ pub(crate) fn collapse_all_indices(snapshot: &KnotFoldSnapshotV1) -> BTreeSet<us
         .collect()
 }
 
-/// A fold as a reader knows it across edits: its kind, its opening line,
-/// and how many folds before it share both.
 type FoldIdentity = (&'static str, String, usize);
 
 fn identities(snapshot: &KnotFoldSnapshotV1) -> Vec<(usize, FoldIdentity)> {
@@ -192,9 +168,6 @@ fn identities(snapshot: &KnotFoldSnapshotV1) -> Vec<(usize, FoldIdentity)> {
         .collect()
 }
 
-/// Carry collapsed folds across a change of source: a fold stays collapsed
-/// while a fold of the same kind and opening line still exists, and the
-/// rest open.
 pub(crate) fn remap_collapsed(
     old: &KnotFoldSnapshotV1,
     collapsed: &BTreeSet<usize>,
@@ -212,7 +185,6 @@ pub(crate) fn remap_collapsed(
         .collect()
 }
 
-/// The Folded source tile `tile`, reading `key`'s document.
 pub(crate) fn view(state: &DesktopState, key: DocKey, tile: workbench::TileId) -> DesktopView {
     let Some(entry) = state.docs.doc(key) else {
         return Box::new(el("div", ()));
@@ -247,8 +219,6 @@ pub(crate) fn view(state: &DesktopState, key: DocKey, tile: workbench::TileId) -
             );
         },
     };
-    // Every control carries the snapshot it acts on, to refuse a stale one;
-    // they share one copy rather than each cloning the source.
     let shared = Arc::new(snapshot.clone());
     let rows = projection.rows(|line: &FoldProjectionLine| {
         folds
@@ -330,7 +300,6 @@ pub(crate) fn view(state: &DesktopState, key: DocKey, tile: workbench::TileId) -
     )
 }
 
-/// Whether a fold starting at `start` begins in `line`'s visible source.
 fn starts_on(line: &FoldProjectionLine, start: usize) -> bool {
     line.segments.iter().any(
         |segment| matches!(segment, FoldProjectionSegment::Source(range) if range.contains(&start)),
@@ -407,7 +376,6 @@ mod tests {
                 item(KnotFoldKindV1::Section, b, before.len()),
             ],
         );
-        // The second "# B" is collapsed; an edit inserts a section above.
         let after = format!("# New\n\nzero\n\n{before}");
         let shift = after.len() - before.len();
         let new = snapshot(

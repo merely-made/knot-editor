@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-//! Batched source edits (macro packs MP1): one undo step, the authority
-//! refusals, and the selection mapped through the edits.
-
 use super::*;
 use crate::KnotDocumentIntentV1;
 use cambium::{CaretAffinity, CaretPosition};
@@ -42,7 +36,6 @@ fn edit(start: usize, end: usize, text: &str) -> TextEdit {
     }
 }
 
-/// "one" -> "1", "three" -> "3", "five" -> "5".
 fn three_edits() -> Vec<TextEdit> {
     vec![edit(8, 13, "3"), edit(0, 3, "1"), edit(19, 23, "5")]
 }
@@ -79,7 +72,6 @@ fn a_three_range_batch_is_one_undo_step_and_redo_reapplies_it() {
         .apply(KnotDocumentIntentV1::Edit(TextCommand::Redo))
         .unwrap();
     assert_eq!(session.input().text(), "1 two 3 four 5");
-    // The proposal's base is gone once the buffer moved past it.
     assert!(session.apply_source_batch(&proposal).is_err());
 }
 
@@ -107,7 +99,6 @@ fn the_selection_maps_before_between_inside_and_after_the_edits() {
         (caret(23), caret(14)),
         (span(4, 7), span(2, 5)),
         (span(7, 4), span(5, 2)),
-        // A selection reaching into an edit collapses to that edit's end.
         (span(5, 10), caret(7)),
     ] {
         let mut session = session_at(before);
@@ -135,7 +126,6 @@ fn multibyte_sources_round_trip_through_a_batch() {
     session.apply_source_batch(&proposal).unwrap();
     let curly = "日本 \u{201c}語\u{201d} 👩‍🚀 \u{201c}x\u{201d} end";
     assert_eq!(session.input().text(), curly);
-    // Four quotes each grew from one byte to three.
     assert_eq!(session.input().caret_selection(), caret(end + 8));
     undo(&mut session);
     assert_eq!(session.input().text().as_bytes(), source.as_bytes());

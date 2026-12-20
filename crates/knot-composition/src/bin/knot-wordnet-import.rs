@@ -1,6 +1,3 @@
-// SPDX-License-Identifier: MPL-2.0
-//! An explicit offline conversion tool, never a downloader or pack installer.
-
 use std::env;
 use std::fs::File;
 use std::io::{Read, Write};

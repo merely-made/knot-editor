@@ -120,8 +120,6 @@ fn presentation_rejects_invalid_background_categories() {
     assert!(error.contains("too many recipe scene background categories"));
 }
 
-/// Validation compiles with a nominal card (Mere burn plan 13.46): a recipe's
-/// accept or refuse, and every issue, must not depend on the card size.
 #[test]
 fn validation_outcome_does_not_depend_on_card_size() {
     use knot_composition::retention::{ProjectionRecipeMaterial, VALIDATION_CARD};

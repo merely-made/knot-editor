@@ -1,5 +1,3 @@
-// SPDX-License-Identifier: MPL-2.0
-//! Marked synthetic files through the real native desktop and site tile.
 use knot_desktop::{DesktopLaunch, run_desktop_with_targets};
 use knot_document::KnotDocumentSession;
 use site_host::{Site, SiteFormat};

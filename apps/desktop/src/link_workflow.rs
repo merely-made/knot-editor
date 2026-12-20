@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-//! Explicit links are source edits. The form holds the document and selection
-//! it was opened for; neither a tab switch nor Save As can redirect its edit.
-
 use crate::document_links;
 use crate::documents::{DocIdentity, DocKey};
 use crate::workspace::{DesktopState, DesktopView};
@@ -252,8 +246,6 @@ pub(crate) fn form_view(state: &DesktopState) -> DesktopView {
         .attr("role", "dialog").attr("aria-label", "Link to document"))
 }
 
-/// Follow a link belonging to an exact source snapshot. The host's ordinary
-/// open path operation retains duplicate-open custody and all admission checks.
 pub(crate) fn follow_link(
     state: &mut DesktopState,
     key: DocKey,

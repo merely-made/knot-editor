@@ -1,10 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-//! Knot's compact, editable presentation of a compiled relationship recipe.
-//! Scene truth stays in the copied recipe. Authored occurrence placements are
-//! portable scene traces; visibility, emphasis and camera remain host preferences.
-
 use super::*;
 use cambium::{
     GraphCanvasEdge, GraphCanvasEvent, GraphCanvasNode, GraphCanvasRelation, GraphCanvasSubgraph,
@@ -16,9 +9,6 @@ use sprigging::{ColorF, GraphViewport};
 use std::collections::{BTreeMap, BTreeSet};
 
 const SCENE_LEAF_KEY: u64 = 0x4b4e_4f54_5343_454e;
-// The compact drawer leaves about 232 logical pixels after its padding.
-// Keep the declared viewport inside it: CSS-clamping a wider shared canvas
-// would crop its node targets while camera projection still used that width.
 const SCENE_WIDTH: u32 = 220;
 const SCENE_HEIGHT: u32 = 200;
 const CAMERA_STEP: f32 = 0.1;
@@ -109,8 +99,6 @@ fn swatch_with_preview(
     let mut positions = BTreeMap::new();
     let mut nodes = Vec::with_capacity(material.dataset.dataset.occurrences.len());
 
-    // Occurrence identity, not source identity, keys every node. Two readings
-    // of the same document span therefore remain two distinct scene items.
     for occurrence in &material.dataset.dataset.occurrences {
         let Some(instance) = compiled
             .projection
@@ -188,7 +176,6 @@ fn swatch_with_preview(
                     && visible_occurrences.contains(&disclosure.from_occurrence)
                     && visible_occurrences.contains(&disclosure.to_occurrence));
             visible.then(|| GraphCanvasRelation {
-                // Copied recipe disclosure has no source assertion-pair identity.
                 link_key: None,
                 marks: Default::default(),
                 strength: 1.0,
@@ -649,7 +636,6 @@ fn handle_drag(
             else {
                 return Ok(None);
             };
-            // A click or abandoned secondary press is not a placement edit.
             if pending.preview.is_none() {
                 return Ok(None);
             }
@@ -1096,7 +1082,6 @@ pub(super) fn viewport_geometry(
     (node.and_then(|node| ctx.painted_rect(node)), node.and_then(|node| ctx.visible_rect(node)))
 }
 
-/// Clock only a mounted, painted, intersecting scene—not a retained tab.
 pub(super) fn presented(
     ctx: &AppCtx<'_, DesktopState, fn(&DesktopState) -> DesktopView, DesktopView>,
 ) -> bool {
@@ -1132,8 +1117,6 @@ pub(super) fn presented(
 pub(super) fn refresh_leaf(
     ctx: &mut AppCtx<'_, DesktopState, fn(&DesktopState) -> DesktopView, DesktopView>,
 ) {
-    // The shared pointer protocol has no Cancel event. Losing capture (focus
-    // loss, removed target, or an uncaptured secondary press) abandons preview.
     if ctx.runner.pointer_capture().is_none()
         && ctx.runner.state().composition.recipe.scene_drag.is_some()
     {

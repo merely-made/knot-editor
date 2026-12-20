@@ -1,6 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
 impl<D> DocumentWorkspace<D> {
@@ -33,8 +30,6 @@ impl<D> DocumentWorkspace<D> {
                 (tile.0, binding)
             })
             .collect();
-        // Reading pins refer to runtime document keys; include every document's
-        // identity so identical numeric keys in another launch cannot rebind them.
         scope.sort_by_key(|(tile, _)| *tile);
         scope
     }
@@ -52,7 +47,6 @@ impl<D> DocumentWorkspace<D> {
                 .is_some_and(|fractions| fractions.len() >= 2)
     }
 
-    /// A keyboard/menu route until the shared Frisket pointer producer exists.
     pub fn resize_forme_first(&mut self, more: bool) -> Result<(), String> {
         if !self.forme_editing() {
             return Err("Unlock the workspace layout first".into());
@@ -87,8 +81,6 @@ impl<D> DocumentWorkspace<D> {
             self.forme_scope(),
             saved,
         )?;
-        // Restoring geometry must not hide the document that still receives
-        // the writer's editing, Save and Close commands.
         if let Some(tile) = self.focused.and_then(|key| self.tile_of(key)) {
             forme.edit(&WorkspaceEvent::Tile(TileEvent::Activated(tile)))?;
         }

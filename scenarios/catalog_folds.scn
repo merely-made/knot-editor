@@ -1,4 +1,3 @@
-# Production catalog source is five bound files with six extracted links.
 click role:button Graph
 wait
 assert snap graph_visible == true

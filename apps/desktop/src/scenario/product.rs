@@ -1,6 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
 impl mandrake::Product for KnotLane {
@@ -250,7 +247,6 @@ impl mandrake::Product for KnotLane {
             {
                 return Err("Resident fork node is clipped".into());
             }
-            // Inspect through the mounted shared card callback; never synthesize an owner action.
             ctx.runner.dispatch_click(
                 node,
                 cambium::PointerClick::at((painted.2 / 2.0, painted.3 / 2.0)),

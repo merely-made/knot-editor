@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Opening Knot's operation store through the reservoir: the `notes` mere's
-//! archive, one owner per process, under the shared root.
-
 use std::fmt;
 use std::path::Path;
 use std::sync::Arc;
@@ -20,15 +11,12 @@ use personae::PersonaId;
 
 use crate::{KnotDomain, KnotEncryptionProfile, KnotSyncStore, RecipeValidator};
 
-/// The reservoir domain Knot's operation store belongs to.
 pub const NOTES_DOMAIN: &str = "notes";
 
 const ARCHIVE_FILE: &str = "archive.redb";
 
-/// Why the store could not be opened through the reservoir.
 #[derive(Debug)]
 pub enum ReservoirOpenError {
-    /// The reservoir refused: another owner, a corrupt index or a bad path.
     Reservoir(ReservoirError),
 }
 
@@ -48,15 +36,6 @@ impl From<ReservoirError> for ReservoirOpenError {
     }
 }
 
-/// Open the `notes` mere of `persona`'s reservoir under `shared_root` and wrap
-/// its archive as a Knot sync store. The mere is created when the reservoir has
-/// none; `created_at_ms` stamps that creation.
-///
-/// `recipes` is required: it judges every projection recipe the store admits.
-///
-/// # Errors
-/// Fails when the reservoir or the mere's archive cannot be opened, including
-/// when another process already owns the archive.
 pub fn open_through_reservoir(
     shared_root: &Path,
     persona: PersonaId,

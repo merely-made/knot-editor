@@ -1,12 +1,5 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-//! Host-issued retention capabilities for an immutable reviewed file revision.
-//! This contract neither opens storage nor selects or creates an identity.
-
 use knot_file_catalog::KnotFileRevisionV1;
 
-/// Display identity bound to a capability by its owning host.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct KnotPersonaDisplayV1 {
     pub stable_id: String,
@@ -19,7 +12,6 @@ pub enum KnotRetainEncryptionV1 {
     CommonsDataV1,
 }
 
-/// Immutable selection snapshot, not a promise of continuing authorization.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct KnotRetainTargetV1 {
     pub persona: KnotPersonaDisplayV1,
@@ -36,7 +28,6 @@ pub struct KnotRetainReceiptV1 {
     pub already_retained: bool,
 }
 
-/// User-safe failure text. An error does not imply a write was rolled back.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct KnotRetainError(pub String);
 
@@ -49,12 +40,8 @@ impl std::fmt::Display for KnotRetainError {
 impl std::error::Error for KnotRetainError {}
 
 pub trait KnotRetainPort: Send + Sync {
-    /// Return the host-issued snapshot without I/O or waiting on storage locks.
     fn target(&self) -> &KnotRetainTargetV1;
 
-    /// Blocking operation: run on a worker. Recheck live authorization and the
-    /// expected destination before retaining precisely these reviewed bytes.
-    /// Implementations must not reopen the source file or create another owner.
     fn retain_reviewed(
         &self,
         expected_target: &KnotRetainTargetV1,

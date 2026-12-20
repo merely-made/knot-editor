@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 #[test]
 fn site_history_requires_an_explicit_single_directory() {
     assert!(
@@ -366,8 +360,6 @@ fn app_authored_open_edit_save_close_reopen_receipt() {
     };
     let mut harness = Harness::with_hooks(init, host_hooks());
     harness.layout_at(900.0, 640.0);
-    // Highlighted text is nested in spans. Target the field's stable
-    // accessible name rather than the probe's direct-child text matcher.
     assert!(harness.click_on(&Selector::role("textbox").containing("Document text")));
     assert!(harness.focus().is_some());
     harness.key_injected("Body");

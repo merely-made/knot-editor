@@ -1,15 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Read-only Rosette projection over a document interior.
-//!
-//! The adapter discloses line and stanza spans as scene items, then uses Mora
-//! to derive visible sound relations. It never writes those derived relations
-//! into document or graph truth.
-
 use mora::Phone;
 use mora::english::{SYLLABLE_RULE, WEIGHT_RULE};
 use mora::meter::{Beat, Foot, Mode, beats, scan_best};
@@ -25,10 +13,6 @@ const STANZA_REPRESENTATION: &str = "knot.rosette.stanza";
 const PERFECT_RHYME: &str = "mora.perfect-rhyme";
 const SLANT_RHYME: &str = "mora.slant-rhyme";
 
-/// Supplies every known pronunciation for one normalized token.
-///
-/// The trait lives at the consumer boundary so Mora remains a phone-level
-/// engine and writers may replace Knot's bundled English default.
 pub trait PronunciationLexicon {
     fn pronunciations(&self, token: &str) -> Option<&[Vec<Phone>]>;
 }
@@ -39,7 +23,6 @@ impl PronunciationLexicon for mora_cmudict::Cmudict {
     }
 }
 
-/// Knot's offline first-party English default.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct CmudictPronunciations;
 
@@ -49,24 +32,15 @@ impl PronunciationLexicon for CmudictPronunciations {
     }
 }
 
-/// User-configurable Rosette geometry. Values are scene units.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct RosetteConfig {
-    /// Radius of the line wheel.
     pub radius: f32,
-    /// Radius of the inner stanza wheel.
     pub stanza_radius: f32,
-    /// Disclosed footprint for a line item.
     pub line_footprint: Size2,
-    /// Disclosed footprint for a stanza item.
     pub stanza_footprint: Size2,
-    /// Angle of the first line item.
     pub start_angle_radians: f32,
-    /// Whether terminal perfect-rhyme chords are derived.
     pub perfect_rhyme: bool,
-    /// Whether terminal slant-rhyme chords are derived.
     pub slant_rhyme: bool,
-    /// Whether line-level accentual scansion is returned.
     pub meter: bool,
 }
 
@@ -85,72 +59,47 @@ impl Default for RosetteConfig {
     }
 }
 
-/// One token Mora could not analyze because the lexicon had no pronunciation.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UnresolvedToken {
-    /// Zero-based projected line ordinal.
     pub line: u32,
-    /// Inclusive byte offset in the authored source.
     pub byte_start: usize,
-    /// Exclusive byte offset in the authored source.
     pub byte_end: usize,
-    /// Authored token text.
     pub token: String,
 }
 
-/// Explicit coverage for the pronunciation-dependent projection.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct LexiconCoverage {
-    /// Number of word tokens offered to the pronunciation provider.
     pub total_tokens: usize,
-    /// Number of tokens with at least one pronunciation.
     pub resolved_tokens: usize,
-    /// Tokens left unresolved rather than guessed.
     pub unresolved: Vec<UnresolvedToken>,
 }
 
-/// The portable scene plus the analysis coverage needed to judge it honestly.
 #[derive(Debug, Clone, PartialEq)]
 pub struct RosetteProjection {
-    /// Portable scene containing the wheel and its sound-derived chords.
     pub scene: Scene,
-    /// Explicit pronunciation coverage for this source.
     pub coverage: LexiconCoverage,
-    /// Source ranges presented by the scene's items.
     pub interiors: Vec<RosetteInterior>,
-    /// Derived accentual meter for lines with at least one resolved token.
     pub meter: Vec<LineMeter>,
 }
 
-/// A line-level metrical reading derived from the selected pronunciations.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LineMeter {
-    /// Zero-based projected line ordinal.
     pub line: u32,
-    /// Stress pattern in source order.
     pub beats: Vec<MetricalBeat>,
-    /// Best common foot for the available pronunciation coverage.
     pub foot: MetricalFoot,
-    /// Number of repetitions of `foot` in the best scan.
     pub feet: usize,
-    /// Share of compared positions matching that meter.
     pub fit: f32,
-    /// Difference between observed syllables and expected positions.
     pub overrun: isize,
-    /// Whether every position matched with no overrun.
     pub regular: bool,
-    /// Tokens represented in this scan. Unresolved tokens remain in coverage.
     pub resolved_tokens: usize,
 }
 
-/// Portable stress strength used by [`LineMeter`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MetricalBeat {
     Weak,
     Strong,
 }
 
-/// Portable names for the common feet Mora scans.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MetricalFoot {
     Iamb,
@@ -159,36 +108,21 @@ pub enum MetricalFoot {
     Anapest,
 }
 
-/// Which document interior one Rosette item presents.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RosetteInteriorKind {
-    /// One non-empty authored line.
     Line,
-    /// One blank-line-delimited stanza.
     Stanza,
 }
 
-/// Stable source coordinates for one item in the projected scene.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RosetteInterior {
-    /// Dense scene instance assigned to this interior.
     pub instance: InstanceId,
-    /// Whether the item presents a line or a stanza.
     pub kind: RosetteInteriorKind,
-    /// Zero-based ordinal within its kind.
     pub ordinal: u32,
-    /// Inclusive byte offset in the authored source.
     pub byte_start: usize,
-    /// Exclusive byte offset in the authored source.
     pub byte_end: usize,
 }
 
-/// Project a document interior as a read-only Rosette.
-///
-/// Non-empty lines are placed around the wheel in source order. Stanzas occupy
-/// an inner ring. Perfect rhymes between terminal words become individual
-/// routed chords. Every item remains addressable as a byte span in the source
-/// document, and unresolved tokens are returned rather than guessed.
 pub fn project_rosette(
     document: SourceRef,
     text: &str,
@@ -334,7 +268,6 @@ pub fn project_rosette(
                     points: vec![positions[left], positions[right]],
                     kind: Some(kind.into()),
                     weight: Some(weight),
-                    // Rhyme lines are synthetic geometry, without a source assertion pair.
                     link_key: None,
                     marks: Default::default(),
                     strength: None,

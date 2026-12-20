@@ -1,26 +1,10 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Weight: the mora, and what a language counts as one.
-//!
-//! This is the layer the crate is named for. Stress-timed, syllable-timed, and
-//! mora-timed languages differ in what they *do* with weight, not in what
-//! weight is, so one counter parameterized by [`WeightRule`] serves all three.
-
 use crate::phone::Phone;
 use crate::syllable::Syllable;
 
-/// Traditional weight classes, derived from a mora count.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
 pub enum Weight {
-    /// One mora: an open syllable with a short nucleus.
     Light,
-    /// Two morae: a long nucleus, or a closed syllable where codas count.
     Heavy,
-    /// Three or more.
     Superheavy,
 }
 
@@ -34,30 +18,18 @@ impl Weight {
     }
 }
 
-/// What a language counts as a mora.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct WeightRule {
-    /// Morae contributed by a long or diphthongal nucleus.
     pub long_nucleus_morae: u8,
-    /// Whether a coda consonant contributes a mora. This single flag is most
-    /// of the difference between the prosodic types.
     pub coda_moraic: bool,
-    /// Cap on morae counted from the coda, so a heavy cluster does not run
-    /// away.
     pub max_coda_morae: u8,
 }
 
 impl WeightRule {
-    /// Weight-sensitive: long nuclei and closed syllables are both heavy.
-    /// The reading English stress and Latin quantity both want.
     pub const CLASSICAL: Self =
         Self { long_nucleus_morae: 2, coda_moraic: true, max_coda_morae: 1 };
-    /// Japanese: a coda consonant (moraic nasal, first half of a geminate) is
-    /// its own mora, which is why the language is called mora-timed.
     pub const MORAIC: Self =
         Self { long_nucleus_morae: 2, coda_moraic: true, max_coda_morae: 2 };
-    /// Weight-insensitive: every syllable counts one, the reading a
-    /// syllable-timed language wants.
     pub const SYLLABIC: Self =
         Self { long_nucleus_morae: 1, coda_moraic: false, max_coda_morae: 0 };
 }
@@ -68,7 +40,6 @@ impl Default for WeightRule {
     }
 }
 
-/// Count the morae in one syllable.
 pub fn morae(phones: &[Phone], syllable: &Syllable, rule: WeightRule) -> u8 {
     let nucleus = match phones.get(syllable.nucleus) {
         Some(p) => p,
@@ -85,28 +56,14 @@ pub fn morae(phones: &[Phone], syllable: &Syllable, rule: WeightRule) -> u8 {
     n
 }
 
-/// Weight of one syllable.
 pub fn weight(phones: &[Phone], syllable: &Syllable, rule: WeightRule) -> Weight {
     Weight::from_morae(morae(phones, syllable, rule))
 }
 
-/// Total morae across a pronunciation.
-///
-/// This is the count a haiku is written against: Japanese counts morae here,
-/// not syllables, which is why English haiku written on syllables come out
-/// short.
 pub fn total_morae(phones: &[Phone], syllables: &[Syllable], rule: WeightRule) -> u32 {
     syllables.iter().map(|s| morae(phones, s, rule) as u32).sum()
 }
 
-/// The Latin stress rule, as the proof that weight sits beneath stress.
-///
-/// Stress falls on the penult when the penult is heavy, otherwise on the
-/// antepenult; words of one or two syllables stress the first. Returns the
-/// index of the stressed syllable, or `None` for an empty word.
-///
-/// Nothing about English is involved: the rule reads weight alone, which is
-/// what makes weight the deeper layer.
 pub fn penultimate_stress(
     phones: &[Phone],
     syllables: &[Syllable],
@@ -171,7 +128,6 @@ mod tests {
 
     #[test]
     fn latin_rule_prefers_a_heavy_penult() {
-        // C V . C V C . C V  — penult closed, so heavy: stress the penult.
         let heavy_penult = [
             c(1, Class::Stop),
             v(2),
@@ -188,7 +144,6 @@ mod tests {
 
     #[test]
     fn latin_rule_retreats_to_the_antepenult_when_the_penult_is_light() {
-        // C V . C V . C V — every syllable open and short.
         let light_penult = [
             c(1, Class::Stop),
             v(2),

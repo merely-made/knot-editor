@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
 #[tokio::test]
@@ -107,9 +101,6 @@ async fn iroh_loopback_uses_the_real_noise_and_notochord_path() {
     let publication = fixture.publication;
     let certificate = grant(publication);
     let server_future = fixture.host.accept_and_serve(&server);
-    // Keep the client endpoint alive until both sides have completed. A
-    // successful reader can otherwise drop it while the holder is still
-    // flushing its response, making this real-transport test race shutdown.
     let client_future = async {
         let outer = client
             .connect_session(holder_peer, publish_alpn())

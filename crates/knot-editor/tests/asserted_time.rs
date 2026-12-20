@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Author-asserted wall clock: signed into the header, informative only.
-
 #[allow(unused_imports)]
 use knot_editor::{KnotFileStoreExt as _, KnotMemoryStoreExt as _};
 use knot_editor::{
@@ -111,8 +103,6 @@ async fn the_asserted_time_is_inside_the_operation_hash_and_absent_when_unassert
     let vault = KnotVault::open(temp.path().join("vault"), VAULT_KEY).unwrap();
     let document = document("essay", "# Essay\n");
 
-    // Two stores so both operations are the author's first: same seq_num,
-    // same backlink, same body, differing only in asserted time.
     let timed = KnotSyncFileStore::open(temp.path().join("timed.redb"), SPACE, writers).unwrap();
     let untimed =
         KnotSyncFileStore::open(temp.path().join("untimed.redb"), SPACE, writers).unwrap();
@@ -145,7 +135,6 @@ async fn the_asserted_time_is_inside_the_operation_hash_and_absent_when_unassert
         "an unasserted time is absent from the encoded header, not null"
     );
 
-    // `Now` reads this machine's clock; it never invents a time.
     let now = KnotSyncFileStore::open(temp.path().join("now.redb"), SPACE, writers).unwrap();
     let current = now
         .author(&seed, &vault, &KnotSyncEvent::Delete { id: "essay".into() })

@@ -1,15 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The records of Knot's retained composition material, moved from
-//! `knot-composition` so the sync grammar can validate and fold them without a
-//! scene or graph crate. The projection recipe is carried as opaque JSON text
-//! ([`RecipeJson`]); its meaning is checked by the [`RecipeValidator`] the
-//! store is built with.
-
 use std::fmt;
 use std::io;
 use std::ops::Range;
@@ -28,7 +16,6 @@ pub const MAX_TAGS: usize = 64;
 pub const MAX_TAG_BYTES: usize = 1024;
 pub const MAX_PACK_SOURCES: usize = 64;
 
-/// The author's classification of a copy; not an inferred linguistic meaning.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ItemKind {
@@ -41,7 +28,6 @@ pub enum ItemKind {
     MetreAlignment,
 }
 
-/// A precise reference to the pack edition from which material was collected.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PackSource {
@@ -64,7 +50,6 @@ impl PackSource {
     }
 }
 
-/// A half-open UTF-8 byte range, independent of display columns or characters.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ByteSpan {
@@ -72,20 +57,17 @@ pub struct ByteSpan {
     pub end: u64,
 }
 
-/// A copied quotation with its original document address and byte location.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DocumentAnchor {
     pub document_address: String,
     pub exact_quote: String,
     pub byte_span: ByteSpan,
-    /// Lowercase BLAKE3 hexadecimal digest of the complete captured UTF-8 source.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source_hash: Option<String>,
 }
 
 impl DocumentAnchor {
-    /// Capture exact bytes. Invalid or split-codepoint ranges are refused.
     pub fn capture(
         document_address: impl Into<String>,
         source: &str,
@@ -110,9 +92,6 @@ impl DocumentAnchor {
         })
     }
 
-    /// Validate against explicitly supplied current source. Never search for a
-    /// similar quote or retarget a stale anchor. Even an unchanged quotation is
-    /// stale when the captured whole-source hash differs.
     pub fn validate_source(&self, source: &str) -> Result<(), AnchorError> {
         self.validate_shape()?;
         if self
@@ -180,8 +159,6 @@ impl fmt::Display for AnchorError {
 
 impl std::error::Error for AnchorError {}
 
-/// An independent durable copy. Removing a pack or changing a document cannot
-/// change this material. `collection` groups it across all readings/documents.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CollectionItem {
@@ -190,10 +167,8 @@ pub struct CollectionItem {
     pub kind: ItemKind,
     pub label: String,
     pub text: String,
-    /// Typed recipe and retained disclosure; `text` remains a readable summary.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub projection_recipe: Option<RecipeJson>,
-    /// Copied, validated metrical alignment; never a handle into a document.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub metre_scene: Option<sceno_backdrops::SceneInput>,
     #[serde(default)]
@@ -204,7 +179,6 @@ pub struct CollectionItem {
     pub author_notes: String,
     #[serde(default)]
     pub tags: Vec<String>,
-    /// Author-chosen ordering key. Storage also preserves insertion order.
     #[serde(default)]
     pub order: i64,
 }
@@ -269,7 +243,6 @@ impl CollectionItem {
         self
     }
 
-    /// Check the item; `recipes` judges a carried projection recipe.
     pub fn validate_with(&self, recipes: &dyn RecipeValidator) -> Result<(), CollectionError> {
         match (&self.kind, &self.metre_scene) {
             (ItemKind::MetreAlignment, Some(scene)) => {
@@ -356,8 +329,6 @@ pub enum CollectionError {
     DuplicateId(String),
     TooLarge,
     ConcurrentChange,
-    /// Atomic replacement succeeded and in-memory state was updated, but the
-    /// directory could not be synchronized. Do not blindly retry `collect`.
     DurabilityUncertain(io::Error),
 }
 
@@ -443,8 +414,6 @@ impl CollectionOrganization {
 }
 
 
-/// Compare-and-set against a retained item's organization, scoped by the
-/// original writer and item identity rather than a transient row index.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OrganizeComposition {
     pub author: [u8; 32],

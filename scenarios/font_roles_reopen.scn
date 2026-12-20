@@ -1,5 +1,3 @@
-# Launch a fresh collection_acceptance process with the same disposable root
-# and preferences path after font_roles_apply.scn has completed.
 assert snap format == Djot
 assert snap dirty == false
 assert snap theme_id == user:role-fixture

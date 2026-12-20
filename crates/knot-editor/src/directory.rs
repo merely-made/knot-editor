@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Read-only files-in-place discovery.
-
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, Metadata};
 use std::io;
@@ -21,16 +13,11 @@ use crate::{
     NOTE_DOCUMENT_FACET,
 };
 
-/// A file disclosed by Knot. Its bytes remain on disk and are not carried here.
 #[derive(Clone, Debug, PartialEq)]
 pub struct DiskDocument {
-    /// Stable within a filesystem across ordinary renames.
     pub id: String,
-    /// Shared graph vocabulary. `body` and `content` remain absent.
     pub container: Container,
-    /// Native path used for reads and later write-through.
     pub path: PathBuf,
-    /// Observed byte size.
     pub byte_size: u64,
 }
 
@@ -86,14 +73,11 @@ fn windows_file_identity(path: &Path) -> io::Result<Option<(u32, u64)>> {
 
     let file = fs::File::open(path)?;
     let mut information = MaybeUninit::<BY_HANDLE_FILE_INFORMATION>::uninit();
-    // SAFETY: `file` owns a valid handle for the duration of the call, and
-    // Windows initializes the output structure when it succeeds.
     let succeeded =
         unsafe { GetFileInformationByHandle(file.as_raw_handle() as _, information.as_mut_ptr()) };
     if succeeded == 0 {
         return Ok(None);
     }
-    // SAFETY: the successful call initialized the structure.
     let information = unsafe { information.assume_init() };
     let index =
         (u64::from(information.nFileIndexHigh) << 32) | u64::from(information.nFileIndexLow);
@@ -108,7 +92,6 @@ struct Observation {
     modified_nanos: u128,
 }
 
-/// Configurable names a directory scan does not enter.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct IgnorePolicy {
     names: BTreeSet<String>,
@@ -116,7 +99,6 @@ pub struct IgnorePolicy {
 }
 
 impl IgnorePolicy {
-    /// Start with an empty policy.
     pub fn none() -> Self {
         Self {
             names: BTreeSet::new(),
@@ -124,13 +106,11 @@ impl IgnorePolicy {
         }
     }
 
-    /// Ignore a file or directory with this exact name.
     pub fn with_name(mut self, name: impl Into<String>) -> Self {
         self.names.insert(name.into());
         self
     }
 
-    /// Choose whether dot-prefixed names are ignored.
     pub fn with_hidden(mut self, ignore: bool) -> Self {
         self.ignore_hidden = ignore;
         self
@@ -154,8 +134,6 @@ impl Default for IgnorePolicy {
     }
 }
 
-/// A directory index whose graph state contains references and observations,
-/// never file bodies.
 pub struct DirectorySource {
     root: PathBuf,
     ignore: IgnorePolicy,
@@ -169,21 +147,14 @@ pub struct DirectorySource {
 }
 
 impl DirectorySource {
-    /// Open and scan a directory.
     pub fn open(root: impl AsRef<Path>) -> io::Result<Self> {
         Self::with_ignore(root, IgnorePolicy::default())
     }
 
-    /// Open with a caller-selected ignore policy.
     pub fn with_ignore(root: impl AsRef<Path>, ignore: IgnorePolicy) -> io::Result<Self> {
         Self::open_inner(root, ignore, None)
     }
 
-    /// Open with an explicit persistent document catalog.
-    ///
-    /// The catalog must belong to this exact canonical root. Default
-    /// discovery remains identity based; catalog ids are opt in so callers
-    /// choose when path bindings become durable application state.
     pub fn with_catalog(
         root: impl AsRef<Path>,
         ignore: IgnorePolicy,
@@ -227,11 +198,6 @@ impl DirectorySource {
         Ok(source)
     }
 
-    /// Explicitly bind an indexed document id to a new in-root path.
-    ///
-    /// This is the only source-level operation that changes a durable path
-    /// binding. The subsequent refresh is forced through the catalog state so
-    /// a caller cannot observe the old path after a successful rebind.
     pub fn rebind_catalog_document(
         &mut self,
         id: impl AsRef<str>,
@@ -256,22 +222,18 @@ impl DirectorySource {
         })
     }
 
-    /// Whether this source uses durable catalog ids.
     pub fn has_catalog(&self) -> bool {
         self.catalog.is_some()
     }
 
-    /// Canonical directory being observed.
     pub fn root(&self) -> &Path {
         &self.root
     }
 
-    /// Current revision, incremented only when observed disk state changes.
     pub fn revision(&self) -> u64 {
         self.revision
     }
 
-    /// Files ordered by stable id.
     pub fn documents(&self) -> impl Iterator<Item = &DiskDocument> {
         self.documents.values()
     }
@@ -280,8 +242,6 @@ impl DirectorySource {
         self.documents.get(id)
     }
 
-    /// Resolve one indexed document back under the configured authority root
-    /// and prove the current target is still a readable regular file.
     pub(crate) fn readable_document_path(&self, id: &str) -> io::Result<PathBuf> {
         let document = self
             .document(id)
@@ -304,30 +264,24 @@ impl DirectorySource {
         Ok(path)
     }
 
-    /// Resolve one indexed document back under the configured authority root
-    /// and prove the current target can be opened for writing.
     pub(crate) fn writable_document_path(&self, id: &str) -> io::Result<PathBuf> {
         let path = self.readable_document_path(id)?;
         fs::OpenOptions::new().write(true).open(&path)?;
         Ok(path)
     }
 
-    /// Runtime facets associated with the files.
     pub fn facets(&self) -> &FacetStore<String> {
         &self.facets
     }
 
-    /// Mutable facet access for host-owned metadata.
     pub fn facets_mut(&mut self) -> &mut FacetStore<String> {
         &mut self.facets
     }
 
-    /// Built-in classes and schemas.
     pub fn classes(&self) -> &KnotContentClasses {
         &self.classes
     }
 
-    /// Re-scan the directory. Returns whether source-visible state changed.
     pub fn refresh(&mut self) -> io::Result<bool> {
         let mut next = Vec::new();
         self.walk(&self.root, &mut next)?;

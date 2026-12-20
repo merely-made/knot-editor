@@ -1,11 +1,6 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
 impl<D> DocumentWorkspace<D> {
-    /// Open the metadata tile of `page` in `site`, or activate the open one.
-    /// It joins the focused document's stack, as a document would.
     pub fn open_metadata(&mut self, site: SiteKey, page: &str, title: impl Into<String>) -> TileId {
         if let Some(tile) = self.metadata_tile(site, page) {
             self.activate(tile);
@@ -22,14 +17,12 @@ impl<D> DocumentWorkspace<D> {
         id
     }
 
-    /// The open metadata tile of `page` in `site`, if any.
     pub fn metadata_tile(&self, site: SiteKey, page: &str) -> Option<TileId> {
         self.metadata_tiles(site).into_iter().find(|tile| {
             matches!(self.roles.get(tile), Some(TileRole::Metadata { page: open, .. }) if open == page)
         })
     }
 
-    /// Every open metadata tile of `site`, in tile order.
     pub fn metadata_tiles(&self, site: SiteKey) -> Vec<TileId> {
         let mut tiles: Vec<TileId> = self
             .roles
@@ -43,9 +36,6 @@ impl<D> DocumentWorkspace<D> {
         tiles
     }
 
-    /// Open a reading tile of `kind`, following the focused document or
-    /// pinned to one. It joins the stack of the reading activated last, else
-    /// takes a new stack right of the focused document's.
     pub fn open_reading(
         &mut self,
         kind: ReadingKind,
@@ -80,7 +70,6 @@ impl<D> DocumentWorkspace<D> {
         id
     }
 
-    /// The open Navigator tile, if any.
     pub fn navigator(&self) -> Option<TileId> {
         self.roles
             .iter()
@@ -88,9 +77,6 @@ impl<D> DocumentWorkspace<D> {
             .map(|(tile, _)| *tile)
     }
 
-    /// Open the Navigator, once, in a new stack left of the documents taking
-    /// [`NAVIGATOR_SHARE`] of the split; with no document open it joins the
-    /// frame's stack.
     pub fn open_navigator(&mut self, title: impl Into<String>) -> TileId {
         if let Some(tile) = self.navigator() {
             return tile;
@@ -105,7 +91,6 @@ impl<D> DocumentWorkspace<D> {
             .map(|(tile, _)| *tile)
     }
 
-    /// Open the singleton graph in the document stack.
     pub fn open_graph(&mut self, title: impl Into<String>) -> TileId {
         if let Some(tile) = self.graph() {
             self.activate(tile);
@@ -118,7 +103,6 @@ impl<D> DocumentWorkspace<D> {
         id
     }
 
-    /// The open site tile of `site`, if any.
     pub fn site_tile(&self, site: SiteKey) -> Option<TileId> {
         self.roles
             .iter()
@@ -126,9 +110,6 @@ impl<D> DocumentWorkspace<D> {
             .map(|(tile, _)| *tile)
     }
 
-    /// Open `site`'s tile, or activate the open one. It joins the Navigator's
-    /// stack or another site's, else takes a new stack left of the documents
-    /// at the Navigator's share.
     pub fn open_site_tile(&mut self, site: SiteKey, title: impl Into<String>) -> TileId {
         if let Some(tile) = self.site_tile(site) {
             self.activate(tile);
@@ -139,14 +120,12 @@ impl<D> DocumentWorkspace<D> {
         tile
     }
 
-    /// The open reading tile of `kind` that follows the focus, if any.
     pub fn following_reading(&self, kind: ReadingKind) -> Option<TileId> {
         self.readings()
             .find(|(_, open, pinned)| *open == kind && pinned.is_none())
             .map(|(tile, _, _)| tile)
     }
 
-    /// Every open reading tile: its id, kind and pin, in tile order.
     pub fn readings(&self) -> impl Iterator<Item = (TileId, ReadingKind, Option<DocKey>)> + '_ {
         let mut tiles: Vec<_> = self
             .roles

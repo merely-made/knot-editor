@@ -1,5 +1,3 @@
-// SPDX-License-Identifier: MPL-2.0
-
 use std::fs;
 use std::process::Command;
 
@@ -37,7 +35,7 @@ fn real_lmf_structure_preserves_sense_targets_concepts_license_and_exact_text() 
     let tide = &imported.pack.entries[0];
     assert_eq!(tide.id.entry, "oewn-tide-n");
     assert_eq!(tide.pronunciations[0].value, "taɪd");
-    assert_eq!(tide.pronunciations[0].notation, "unspecified"); // no silent IPA inference
+    assert_eq!(tide.pronunciations[0].notation, "unspecified");
     assert_eq!(tide.pronunciations[0].variant.as_deref(), Some("GB"));
     let sense = &tide.senses[0];
     assert_eq!(sense.id, "oewn-tide-water");
@@ -61,7 +59,7 @@ fn real_lmf_structure_preserves_sense_targets_concepts_license_and_exact_text() 
             .any(|relation| relation.kind == RelationKind::Synonym
                 && relation.target_sense.as_deref() == Some("oewn-current-water"))
     );
-    assert!(tide.senses[1].relations.is_empty()); // water relations never leak to trend sense
+    assert!(tide.senses[1].relations.is_empty());
     assert_eq!(
         imported.report.sense_synsets["oewn-tide-trend"],
         "oewn-trend"
@@ -326,7 +324,6 @@ fn cli_rejects_bad_input_without_creating_output() {
     assert!(!output.exists());
 }
 
-/// An explicit acceptance lane, not a test that quietly fetches or installs data.
 #[test]
 #[ignore = "requires KNOT_TEST_OEWN_PACK pointing to an explicitly converted local upstream OEWN2025 pack"]
 fn local_upstream_oewn_pack_installs_disabled_then_looks_up_after_enable() {

@@ -1,8 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-//! Real signed-history and redb receiving cases for local checkpoint custody.
-
 #[allow(unused_imports)]
 use knot_editor::{KnotFileStoreExt as _, KnotMemoryStoreExt as _};
 use std::collections::BTreeMap;
@@ -93,8 +88,6 @@ fn checkpoint_id(checkpoint: &KnotProjectionCheckpoint) -> [u8; 32] {
 
 fn keyring_value(keys: &DataKeyring) -> Value {
     let mut value = serde_json::to_value(keys).unwrap();
-    // The engine serializes its secret HashMap as a sequence. Its order can
-    // change on reopen, so compare all actual values after ordering that set.
     value["secrets"]
         .as_array_mut()
         .unwrap()
@@ -140,8 +133,6 @@ fn assert_private(bytes: &[u8]) {
             "cleartext field: {secret}"
         );
     }
-    // VaultDocument.body serializes as a JSON byte array. Searching only UTF-8
-    // would miss a plaintext checkpoint even when its entire body leaked.
     assert!(
         !contains(bytes, &serde_json::to_vec(BODY.as_bytes()).unwrap()),
         "cleartext JSON body byte array"

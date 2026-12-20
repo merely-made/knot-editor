@@ -1,6 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 use scenomise::projection::{ProjectionOccurrence, ProjectionValue};
 
@@ -45,9 +42,6 @@ fn real_sound_consumer_preserves_occurrences_and_disclosed_edges_change_motion()
     linked.start(&material, VALIDATION_CARD).unwrap();
     let initial = linked.positions().clone();
 
-    // The authored Knot recipe requires explained relationships. Remove
-    // only compiled edge input at the shared binding seam as the negative
-    // control, without weakening that source/recipe acceptance contract.
     let mut bare = validation_compiler()
         .compile_relationship_snapshot(&material.snapshot, &material.dataset)
         .unwrap();
@@ -183,8 +177,6 @@ fn a_failed_tick_preserves_the_last_valid_pose_and_play_rebinds_from_authored() 
     let initial = runtime.positions().clone();
     assert!(runtime.advance_frame(true));
     let last_valid = runtime.positions().clone();
-    // Lose a required host mapping after binding. The supplier may advance,
-    // but an unvalidated pose must never replace the displayed snapshot.
     runtime.plane = None;
     assert!(!runtime.advance_frame(true));
     assert_eq!(runtime.status_key(), "refused");
@@ -312,8 +304,6 @@ fn single_step_advances_exactly_once_and_never_starts_continuous_playback() {
     assert!(!runtime.advance_frame(true));
     assert_eq!(runtime.ticks(), 1);
 
-    // A stale callback while already running is harmless: it neither
-    // converts the playback to a one-step pause nor adds an extra tick.
     runtime.start(&material, VALIDATION_CARD).unwrap();
     assert!(runtime.running());
     runtime.step_once(&material, VALIDATION_CARD).unwrap();

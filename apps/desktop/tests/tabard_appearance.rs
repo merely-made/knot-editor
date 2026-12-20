@@ -1,6 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
 use cambium_genet_winit_host::{CloseRequest, Harness, Init, WindowCommands};
 use knot_desktop::{
     appearance::{Appearance, Measure, SourceFace},
@@ -118,8 +115,6 @@ fn appearance(host: &mut Host) {
     if host.resolve(&quick).is_some() {
         assert!(host.click_on(&quick));
     } else {
-        // The Windows client frame exposes this command in View rather than
-        // the plain row. Keep the actual platform projection under test.
         assert!(host.click_on(&Selector::role("menuitem").with_attr("data-key", "group.view")));
         host.after_dispatch();
         host.relayout();

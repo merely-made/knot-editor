@@ -1,6 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
 use cambium_genet_winit_host::WindowGeometry;
 use std::{fs, io, path::Path};
 

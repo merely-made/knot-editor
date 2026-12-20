@@ -1,16 +1,6 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
 impl KnotFileCatalog {
-    /// Open a catalog explicitly configured outside `root`.
-    ///
-    /// The catalog persists the canonical root and refuses a later open against
-    /// another root. Relocating a catalog is an explicit future operation.
     pub fn open(root: impl AsRef<Path>, catalog_path: impl AsRef<Path>) -> Result<Self, String> {
         let root = canonical_root(root.as_ref())?;
         let catalog_path = canonical_catalog_path(catalog_path.as_ref())?;
@@ -45,21 +35,14 @@ impl KnotFileCatalog {
         })
     }
 
-    /// Canonical root that bounds every catalog binding.
     pub fn root(&self) -> &Path {
         &self.root
     }
 
-    /// Bind one existing regular file, returning an exact-path idempotent ID.
-    ///
-    /// Canonical symlink aliases resolve to the same binding. A distinct hardlink
-    /// path intentionally receives a new caller-owned document ID.
     pub fn bind(&mut self, path: impl AsRef<Path>) -> Result<String, String> {
         self.bind_file(path.as_ref(), None)
     }
 
-    /// Bind a successfully written Save As destination, without reusing an
-    /// earlier destination identity or modifying the source binding.
     pub fn bind_saved_copy(
         &mut self,
         path: impl AsRef<Path>,
@@ -121,8 +104,6 @@ impl KnotFileCatalog {
         Ok(id)
     }
 
-    /// Follow a rename only while a handle proves that the destination is the
-    /// formerly bound filesystem object. Equal bytes do not imply continuity.
     pub fn follow_observed_move(
         &mut self,
         path: impl AsRef<Path>,
@@ -155,7 +136,6 @@ impl KnotFileCatalog {
         }
     }
 
-    /// Refresh continuity evidence after the editor's own guarded replacement.
     pub fn record_guarded_write(&mut self, path: impl AsRef<Path>) -> Result<(), String> {
         let path = path.as_ref();
         let relative = self.lookup_relative(path)?;
@@ -178,15 +158,10 @@ impl KnotFileCatalog {
         Ok(())
     }
 
-    /// Move one binding after an external file move has made its old path absent.
-    ///
-    /// This changes catalog metadata only. It never moves, deletes, or writes a
-    /// source file, and it refuses an already-bound target.
     pub fn rebind(&mut self, id: &str, new_path: impl AsRef<Path>) -> Result<(), String> {
         self.rebind_checked(id, new_path.as_ref(), None, false)
     }
 
-    /// Unverified candidates are clues to offer the owner, never a binding.
     pub fn relink_candidates(&self, path: &Path) -> Result<KnotFileRelinkPlan, String> {
         let relative = self.canonical_file_relative(path)?;
         let destination = self.root.join(&relative);
@@ -213,8 +188,6 @@ impl KnotFileCatalog {
         })
     }
 
-    /// Apply the owner's explicit choice, including a replacement at the same
-    /// location. The destination must have remained the one the owner saw.
     pub fn confirm_relink(&mut self, id: &str, plan: &KnotFileRelinkPlan) -> Result<(), String> {
         if !plan.candidates.iter().any(|candidate| candidate.id == id) {
             return Err("That binding was not offered for this relocation".into());
@@ -286,7 +259,6 @@ impl KnotFileCatalog {
         Ok(())
     }
 
-    /// Find a binding by path, including an unavailable historical path.
     pub fn lookup(&self, path: impl AsRef<Path>) -> Result<Option<KnotFileCatalogRecord>, String> {
         let relative_path = self.lookup_relative(path.as_ref())?;
         self.state
@@ -309,7 +281,6 @@ impl KnotFileCatalog {
         }
     }
 
-    /// Find one binding by its opaque durable ID, including unavailable history.
     pub fn record(&self, id: &str) -> Option<KnotFileCatalogRecord> {
         self.state
             .bindings
@@ -318,7 +289,6 @@ impl KnotFileCatalog {
             .map(|binding| self.record_for(binding))
     }
 
-    /// All catalog bindings, including unavailable historical paths, ordered by ID.
     pub fn records(&self) -> Vec<KnotFileCatalogRecord> {
         self.state
             .bindings
@@ -327,7 +297,6 @@ impl KnotFileCatalog {
             .collect()
     }
 
-    /// Copy the catalog authority needed for bounded background reads.
     pub fn snapshot(&self) -> KnotFileCatalogSnapshot {
         KnotFileCatalogSnapshot {
             root: self.root.clone(),
@@ -336,12 +305,6 @@ impl KnotFileCatalog {
         }
     }
 
-    /// Capture one available, exact canonical binding into a bounded revision.
-    ///
-    /// The binding must still resolve directly to its stored canonical path
-    /// below this catalog's root. Capture rechecks the identity on the actual
-    /// open file, so an unrelated same-path replacement is refused. The reader
-    /// consumes at most `max_bytes + 1` bytes, without preallocating that limit.
     pub fn capture_file_revision(
         &self,
         id: &str,

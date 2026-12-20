@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-//! Knot's one command catalog. Menus and the palette project this tree; every
-//! activation resolves the id against a fresh tree before it touches state.
-
 use super::{DesktopState, PathCommand, PendingAction};
 use crate::documents::ReadingKind;
 use cambium::{CommandItem, TextCommand};
@@ -305,8 +299,6 @@ pub(crate) fn groups(state: &DesktopState) -> Vec<CommandItem> {
     groups
 }
 
-/// Writer-invoked macros (macro packs MP2): omitted while no pack command
-/// targets Knot.
 fn pack_group(state: &DesktopState) -> Option<CommandItem> {
     let reason = state.pack_target_unavailable();
     let items: Vec<CommandItem> = state
@@ -385,8 +377,6 @@ pub(super) fn shortcut_id(press: &KeyPress) -> Option<&'static str> {
 }
 
 impl DesktopState {
-    /// A command's final authority check, shared by menu, palette, toolbar and
-    /// keyboard. A stale visual row cannot perform an action after focus moves.
     pub(crate) fn activate_command(&mut self, id: &str) {
         if id == PALETTE {
             self.open_command_palette();

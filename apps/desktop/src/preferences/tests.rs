@@ -1,15 +1,6 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 use tempfile::tempdir;
 
-/// The serde shape of `KnotEmbeddingPreference::bert_cpu` with pinned
-/// weights, as knot-editor writes it (kebab-case, `digest` omitted when
-/// unpinned).
 const EMBEDDING: &str = r#"{"provider":"bert-cpu","weights":{"path":"C:/models/x","digest":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"}}"#;
 
 fn changed() -> Appearance {
@@ -64,7 +55,6 @@ fn appearance_round_trips_through_the_file() {
     assert_eq!(reopened.preferences().version, PREFERENCES_VERSION);
     assert_eq!(reopened.written_by_newer(), None);
 
-    // A file missing fields still loads; the rest are defaults.
     std::fs::write(&path, r#"{"appearance":{"dark":true}}"#).unwrap();
     let partial = DesktopPreferences::load(&path).unwrap();
     assert_eq!(

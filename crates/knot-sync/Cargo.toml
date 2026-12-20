@@ -10,9 +10,7 @@ description = "Knot's sync grammar, fold and operation store over Stickleback, w
 
 [features]
 default = []
-# `KnotSyncStore::join`: the real LogSync lane over murm-sync.
 peers = ["dep:murm-sync"]
-# `open_through_reservoir`: open the notes mere through catchment's store.
 reservoir = ["dep:catchment", "dep:personae", "dep:pollster"]
 
 [dependencies]

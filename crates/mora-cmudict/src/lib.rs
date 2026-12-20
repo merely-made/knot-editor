@@ -1,15 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! A first-party offline CMUdict provider for [`mora`].
-//!
-//! Mora deliberately accepts phones rather than owning spelling or a lexicon.
-//! This companion keeps the separately licensed English data outside that core
-//! while giving consumers a useful local default.
-
 use std::collections::HashMap;
 use std::fmt;
 use std::sync::OnceLock;
@@ -19,14 +7,12 @@ use mora::english::{cmudict_entry, pronounce};
 
 const EMBEDDED_DICTIONARY: &str = include_str!("../data/cmudict.dict");
 
-/// A parsed pronunciation dictionary. Each word retains every listed variant.
 #[derive(Debug)]
 pub struct Cmudict {
     entries: HashMap<String, Vec<Vec<Phone>>>,
     pronunciation_count: usize,
 }
 
-/// A malformed dictionary line.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CmudictError {
     pub line: usize,
@@ -46,7 +32,6 @@ impl fmt::Display for CmudictError {
 impl std::error::Error for CmudictError {}
 
 impl Cmudict {
-    /// Parse CMUdict-shaped text, preserving alternate pronunciations.
     pub fn parse(source: &str) -> Result<Self, CmudictError> {
         let mut entries: HashMap<String, Vec<Vec<Phone>>> = HashMap::new();
         let mut pronunciation_count = 0;
@@ -83,7 +68,6 @@ impl Cmudict {
         })
     }
 
-    /// The bundled CMUSphinx dictionary, parsed once at first use.
     pub fn embedded() -> &'static Self {
         static DICTIONARY: OnceLock<Cmudict> = OnceLock::new();
         DICTIONARY.get_or_init(|| {
@@ -92,17 +76,14 @@ impl Cmudict {
         })
     }
 
-    /// Every pronunciation recorded for `word`, or `None` when it is unknown.
     pub fn pronunciations(&self, word: &str) -> Option<&[Vec<Phone>]> {
         self.entries.get(&normalize(word)).map(Vec::as_slice)
     }
 
-    /// Number of distinct normalized words.
     pub fn entry_count(&self) -> usize {
         self.entries.len()
     }
 
-    /// Number of distinct pronunciations, including alternate readings.
     pub fn pronunciation_count(&self) -> usize {
         self.pronunciation_count
     }

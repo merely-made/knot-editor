@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The admission policy handed to Stickleback.
-
 use std::collections::BTreeSet;
 use std::sync::{Arc, RwLock};
 
@@ -23,21 +15,18 @@ pub(crate) const CAUSAL_LIMITS: CausalLimits = CausalLimits {
     max_payload_bytes: 16 * 1024 * 1024,
 };
 
-/// Whether a writer is listed, read live at each operation.
 pub(crate) type Listed = Arc<dyn Fn(&[u8; 32]) -> bool + Send + Sync>;
 
 #[derive(Clone)]
 pub(crate) struct SyncPolicy {
     pub(crate) space_id: [u8; 32],
     pub(crate) writers: Arc<RwLock<BTreeSet<[u8; 32]>>>,
-    /// Writers admitted by documents rather than by name (D88).
     pub(crate) listed: Arc<RwLock<Option<Listed>>>,
     pub(crate) encryption: EncryptionProfile,
     pub(crate) words: &'static Vocabulary,
 }
 
 impl SyncPolicy {
-    /// Named, or listed by documents.
     pub(crate) fn admits(&self, writer: &[u8; 32]) -> bool {
         self.writers
             .read()

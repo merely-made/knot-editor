@@ -1,7 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-//! Authenticated opening before a file store is exposed to other handles.
 use super::*;
 use crate::generic::existing_store::{self, StoreForm, StoreScope};
 use crate::generic::{SyncError, storage};
@@ -13,8 +9,6 @@ fn checkpoint_digest(value: &KnotProjectionCheckpoint) -> Result<[u8; 32], KnotS
     Ok(*blake3::hash(&bytes).as_bytes())
 }
 
-/// Whether a protected record opens under local custody. Plaintext is the
-/// form written before sealed local custody.
 fn sealed(
     replica: &KnotSyncStore<MemoryBackend>,
     storage_vault: &dyn SyncSealer,
@@ -29,10 +23,6 @@ fn sealed(
 }
 
 impl KnotSyncStore<RedbBackend> {
-    /// Open local state under explicitly released custody. A missing store is
-    /// created with its first sealed checkpoint; an existing one must carry the
-    /// sealed marker, checkpoint and keyring, or it is refused by name and left
-    /// as it is. No store handle may already be alive.
     pub async fn open_with_checkpoint_repair_validated(
         path: impl AsRef<Path>,
         space_id: [u8; 32],

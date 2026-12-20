@@ -1,6 +1,3 @@
-# Fresh Knot process against the same fixture: the saved codicil is read back
-# from Djinn as an archive node in the overmap tier, opened as a session through
-# its popover's Open control, and the thaw is then forked from its card.
 log knot overmap reopen: launched
 wait
 click role:button Graph

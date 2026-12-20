@@ -1,14 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The status bar's chips. The focused document's format, save state and
-//! posture each open the facts behind them (slice 1 step 5c), so the document
-//! surface no longer draws its own row. The catalog, retention and serving
-//! chips took over the blocks above the frame (step 5d).
-
 use cambium::{DetailRow, DetailSection, StatusChip, StatusSeverity, TabMark};
 use knot_document::{
     KnotDocumentSaveOutcomeV1, KnotDocumentSnapshotV1, KnotDocumentWritePostureV1,
@@ -40,7 +29,6 @@ pub(crate) fn recovery_chip(copies: usize, issues: usize, error: bool) -> Status
     StatusChip::new(RECOVERY, label).with_severity(severity)
 }
 
-/// Where the focused document stands in the catalog (step 5d).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Catalog {
     Bound,
@@ -48,7 +36,6 @@ pub(crate) enum Catalog {
     Unsaved,
 }
 
-/// Where the reviewed revision's retention stands, most pressing first.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Retention {
     Busy,
@@ -81,8 +68,6 @@ pub(crate) fn serving_chip(label: impl Into<String>) -> StatusChip {
     StatusChip::new(SERVING, label)
 }
 
-/// One document's chips, in bar order. Quiet while inert; a refusal raises
-/// the save chip to refused, a failed save to warning.
 pub(crate) fn chips(snapshot: &KnotDocumentSnapshotV1) -> Vec<StatusChip> {
     let (save, severity) = if snapshot.refusal.is_some() {
         ("Save refused", StatusSeverity::Refused)
@@ -105,7 +90,6 @@ pub(crate) fn chips(snapshot: &KnotDocumentSnapshotV1) -> Vec<StatusChip> {
     ]
 }
 
-/// The facts behind one chip, for its popover; `None` for a key no chip has.
 pub(crate) fn sections(key: &str, snapshot: &KnotDocumentSnapshotV1) -> Option<Vec<DetailSection>> {
     let (title, rows) = match key {
         FORMAT => (
@@ -149,7 +133,6 @@ pub(crate) fn sections(key: &str, snapshot: &KnotDocumentSnapshotV1) -> Option<V
     Some(vec![DetailSection::new(title, rows)])
 }
 
-/// A document tab's mark: a refusal needs attention before unsaved changes.
 pub(crate) fn tab_mark(snapshot: &KnotDocumentSnapshotV1) -> Option<TabMark> {
     if snapshot.refusal.is_some() {
         Some(TabMark::Attention)
@@ -181,7 +164,6 @@ mod tests {
     use super::*;
     use knot_document::{KnotDocumentRefusalV1, KnotDocumentSaveFailureV1, KnotDocumentSession};
 
-    /// Every chip label and popover row a document's status shows.
     fn shown(snapshot: &KnotDocumentSnapshotV1) -> Vec<String> {
         let mut texts = Vec::new();
         for chip in chips(snapshot) {
@@ -195,8 +177,6 @@ mod tests {
         texts
     }
 
-    /// The surface's own row showed source, format, clean or dirty, posture,
-    /// and the last save with its refusal or failure: each is still shown.
     #[test]
     fn every_fact_the_surface_row_showed_is_in_a_chip_or_its_popover() {
         let base = KnotDocumentSession::scratch("scratch:untitled", "# Notes\n").snapshot();

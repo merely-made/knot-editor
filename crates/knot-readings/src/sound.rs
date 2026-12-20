@@ -1,13 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Bounded, read-only sound readings over a selected source range.
-//! Pronunciations are suggestions from the bundled English lexicon; alternatives
-//! and the default choice stay visible so the reading never claims source truth.
-
 use std::collections::BTreeMap;
 use std::ops::Range;
 
@@ -22,7 +12,6 @@ pub const MAX_SELECTION_BYTES: usize = 16 * 1024;
 pub const MAX_TOKENS: usize = 128;
 pub const MAX_PAIRS: usize = 4_096;
 
-/// Every comparison is opt-in. An empty layer set yields only pronunciation data.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct SoundLayers {
     pub perfect_rhyme: bool,
@@ -38,17 +27,13 @@ impl SoundLayers {
     }
 }
 
-/// A token's exact UTF-8 byte range in the input source.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SoundToken {
     pub word: String,
     pub start: usize,
     pub end: usize,
-    /// Every dictionary pronunciation, in its dictionary order, as ARPAbet.
     pub variants: Vec<String>,
-    /// Index into `variants`; `None` means the word is unresolved.
     pub selected: Option<usize>,
-    /// True when the caller did not choose and the first variant was used.
     pub defaulted: bool,
 }
 
@@ -71,7 +56,6 @@ impl SoundKind {
     }
 }
 
-/// Token indices refer to `SoundReading::tokens`, whose ranges identify source.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SoundRelation {
     pub left: usize,
@@ -79,7 +63,6 @@ pub struct SoundRelation {
     pub kind: SoundKind,
 }
 
-/// A whole-selection accentual reading, available only with complete coverage.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SoundMeter {
     pub label: String,
@@ -93,15 +76,9 @@ pub struct SoundReading {
     pub tokens: Vec<SoundToken>,
     pub relations: Vec<SoundRelation>,
     pub meter: Option<SoundMeter>,
-    /// Token indices with no dictionary pronunciation; no guess is substituted.
     pub unresolved: Vec<usize>,
 }
 
-/// Analyze at most 16 KiB and 128 tokens from the selected source text.
-///
-/// `choices` maps zero-based token indices to a dictionary variant index. The
-/// first variant is a disclosed default. No script, document, network or file
-/// authority is involved; the result owns all its labels and source ranges.
 pub fn analyze(
     text: &str,
     selection: Range<usize>,
@@ -204,8 +181,6 @@ pub fn analyze(
         }
     }
 
-    // A full meter over missing words or multiple lines would overstate the
-    // evidence. Leave it absent and report the unresolved token indices above.
     let meter = if layers.meter
         && unresolved.is_empty()
         && !selected_text.contains('\n')

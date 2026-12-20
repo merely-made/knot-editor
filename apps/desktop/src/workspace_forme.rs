@@ -1,8 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-//! Knot's adapter for Platen's scoped Forme session. Members name presentation
-//! tiles, never documents or resources. The host keeps all document payloads.
 use kernel::graph::{Graph, apply::add_node};
 use platen::{
     TileLayout,
@@ -27,7 +22,6 @@ pub(crate) struct WorkspaceForme {
     session: FormeSession,
     pub scope: Scope,
     pub preview: Workspace,
-    /// Includes the envelope: a changed slot for another tile set also refuses a save.
     baseline: Option<Value>,
 }
 
@@ -48,8 +42,6 @@ impl WorkspaceForme {
         }
         keep_tree(&mut workspace, tree, &scope);
         workspace.validate(OWNER)?;
-        // Restore a saved layout only for exactly the same host-owned bindings.
-        // Scratch bindings carry a process-local nonce supplied by DocumentWorkspace.
         let mut session = if let Some(value) = &baseline {
             let saved: StoredForme = serde_json::from_value(value.clone())
                 .map_err(|e| format!("Invalid saved workspace: {e}"))?;
@@ -61,7 +53,6 @@ impl WorkspaceForme {
         } else {
             FormeSession::new(workspace)
         };
-        // An external record may omit/rebind a tile despite matching its envelope.
         let mut actual = session.committed().members();
         let mut expected: Vec<_> = tiles.iter().map(|tile| member(tile.id, &scope)).collect();
         actual.sort();
@@ -135,8 +126,6 @@ fn member(tile: TileId, scope: &Scope) -> Uuid {
     let mut hash = blake3::Hasher::new();
     hash.update(b"knot.workspace-member/v1\0");
     hash.update(binding.as_bytes());
-    // Multiple identical reading surfaces have no stable independent binding.
-    // Keep them distinct in-process and refuse cross-allocation restoration.
     if scope.iter().filter(|(_, value)| value == binding).count() > 1 {
         hash.update(&tile.0.to_le_bytes());
     }

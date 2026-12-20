@@ -1,10 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-//! Explicit composition readings. Reference data, derived results and authored
-//! collections have separate owners; merely opening this panel never analyzes
-//! the document or enables a reference source.
-
 use crate::{
     documents::DocKey,
     workspace::{DesktopState, DesktopView},
@@ -139,7 +132,6 @@ struct CollectionUpdate {
 }
 
 impl CompositionState {
-    /// Merely configuring preferences must not create any files.
     pub fn configured(root: Option<PathBuf>) -> Self {
         Self {
             legacy_path: root.as_ref().map(|path| path.join("collection.json")),
@@ -212,8 +204,6 @@ impl CompositionState {
             self.notice = Some("A collection request is already in progress.".into());
             return;
         }
-        // The projection is only visible after this authority check succeeds;
-        // a locked or revoked destination must not leave old rows confirmed.
         self.retained.clear();
         let Some(port) = self
             .selected_target
@@ -253,7 +243,6 @@ impl CompositionState {
                 let items = if legacy {
                     let path = path.ok_or("No legacy collection path is configured.")?;
                     if !path.is_file() { return Err("No legacy collection file exists.".to_owned()); }
-                    // Graphshell long-runs D77, D81: the old file is named, never read.
                     return Err(format!("{} is in an old form this build does not read (a collection kept outside Knot's mere); it is left as it is", path.display()));
                 } else { items };
                 for item in items {
@@ -422,7 +411,6 @@ impl CompositionState {
         hash.finalize().to_hex().to_string()
     }
 
-    /// Runtime facts never include source text, labels, or mutable authority.
     pub(crate) fn motion_scenario_fields(&self) -> std::collections::BTreeMap<String, String> {
         let runtime = &self.recipe.dynamics;
         let material = self.recipe.material.as_ref();
@@ -928,8 +916,6 @@ fn analyze_sound(state: &mut DesktopState, key: DocKey, retain_choices: bool) {
 }
 
 fn sound_view(state: &DesktopState, key: DocKey) -> DesktopView {
-    // A captured alignment is the active Sound editor; the lexical control
-    // form remains in state and returns when this draft is closed/discarded.
     if state.composition.metre.draft.is_some() { return metre::view(state, key); }
     let active = state.composition.cmudict_enabled;
     let stale = state
@@ -961,7 +947,6 @@ fn sound_view(state: &DesktopState, key: DocKey) -> DesktopView {
                             3 => layers.alliteration = !enabled,
                             _ => layers.meter = !enabled,
                         }
-                        // A changed configuration invalidates the old result; it never silently reruns.
                         state.composition.sound = None;
                     },
                 )
@@ -1225,7 +1210,6 @@ fn save_organization_edit(state: &mut DesktopState) {
     change.organization.label = state.composition.organization_label.text().to_owned();
     change.organization.collection = state.composition.organization_collection.text().to_owned();
     change.organization.author_notes = state.composition.organization_notes.text().to_owned();
-    // Preserve legacy tags containing commas when this field was not edited.
     if state.composition.organization_tags.text() != change.organization.tags.join(", ") {
         change.organization.tags = state
             .composition
@@ -1453,8 +1437,6 @@ fn collection_view(state: &DesktopState) -> DesktopView {
 }
 
 fn return_to_source(state: &mut DesktopState, anchor: &DocumentAnchor) {
-    // Scratch addresses can name multiple occurrences or documents and are
-    // not an owner-issued durable source identity.
     if anchor.document_address.starts_with("scratch:") {
         state.composition.notice = Some("Scratch quotations have no durable source identity. The retained quotation remains available; save the source before collecting a navigable anchor.".into());
         return;
@@ -1633,7 +1615,7 @@ mod tests {
             },
         });
         state.composition.targets = vec![port.clone()];
-        state.composition.selected_target = Some(0); // Explicit test fixture admission, not production default.
+        state.composition.selected_target = Some(0);
         port
     }
 
@@ -1901,8 +1883,6 @@ mod tests {
         )
     }
 
-    /// The panel under the real desktop sheet and fonts, with the frame hook
-    /// that measures recipe cards.
     fn recipe_harness(state: DesktopState) -> RecipeHost {
         let mut hooks = cambium_genet_winit_host::inert_hooks();
         hooks.frame = Box::new(super::measure_recipe_cards);
@@ -1921,13 +1901,11 @@ mod tests {
         host
     }
 
-    /// One native frame: the frame hook, then the layout it feeds.
     fn frame(host: &mut RecipeHost) {
         host.prepare_frame();
         host.relayout();
     }
 
-    /// The occurrence cards and the measurement probes now in the DOM.
     fn cards_and_probes(host: &RecipeHost) -> (Vec<NodeId>, Vec<NodeId>) {
         host.with_dom(|dom| {
             fn walk(
@@ -2156,8 +2134,6 @@ mod tests {
                     && (rect.3 - painted.3).abs() < 1.0
             })
         };
-        // The desktop sheet contributes 12px on either side. At 256px the
-        // scene gets the compact drawer's 232px content width.
         for width in [256.0, 260.0, 380.0] {
             let mut state = recipe_state("night night light", 0, 17);
             let mut retained = state.composition.recipe.material.clone().unwrap();
@@ -2246,7 +2222,6 @@ mod tests {
         let mut host = recipe_harness(recipe_state("night night light", 0, 17));
         let measurements = |host: &RecipeHost| host.state().composition.recipe.measurements;
 
-        // The frame the labels first appear: probes only, no cards.
         let (cards, probes) = cards_and_probes(&host);
         assert!(cards.is_empty(), "the scene is hidden until measured");
         assert_eq!(probes.len(), 3, "one probe per drawn label");
@@ -2280,7 +2255,6 @@ mod tests {
         );
         assert_eq!(measurements(&host), 0);
 
-        // The next frame measures once and draws.
         frame(&mut host);
         assert_eq!(measurements(&host), 1);
         let (cards, probes) = cards_and_probes(&host);
@@ -2306,7 +2280,6 @@ mod tests {
                 "the card footprint is the drawn button"
             );
         }
-        // The scene is exactly as tall as its laid-out cards: no empty band.
         let scene = host.with_dom(|dom| dom.parent(cards[0]).unwrap());
         let (_, scene_top, _, scene_height) = host.painted_rect(scene).unwrap();
         let card_bottom = cards
@@ -2322,7 +2295,6 @@ mod tests {
             "the scene fits its cards"
         );
 
-        // Selection, spacing, zoom and theme keep the cards and the measurement.
         let unchanged = |host: &mut RecipeHost, what: &str| {
             for _ in 0..3 {
                 let (cards, probes) = cards_and_probes(host);
@@ -2356,7 +2328,6 @@ mod tests {
         host.update(|state| state.appearance.dark = !state.appearance.dark);
         unchanged(&mut host, "a theme change");
 
-        // A new label set hides the scene for exactly one frame, then measures once.
         host.update(|state| {
             let key = state.focused_key().unwrap();
             select(state, 6, 17);
@@ -2460,7 +2431,6 @@ mod tests {
                 .is_empty()
         );
 
-        // A color-only mode change keeps the realized geometry and controller.
         let typography = host.state().composition.recipe.typography.clone();
         let count = host.state().composition.recipe.measurements;
         let ticks = host.state().composition.recipe.dynamics.ticks();
@@ -2521,8 +2491,6 @@ mod tests {
         frame(&mut host);
         assert_eq!(host.state().composition.recipe.dynamics.ticks(), 1);
 
-        // Authored CSS uses the same label class as both hidden probes, and
-        // changes weight, size and leading in addition to the requested family.
         *authored_css.borrow_mut() = ".knot-workspace button.knot-recipe-occurrence-button {font-family:'IBM Plex Mono';font-size:24px;font-weight:700;line-height:1.8;}".into();
         host.after_dispatch();
         host.relayout();
@@ -2648,9 +2616,6 @@ mod tests {
 
     #[test]
     fn a_recipe_below_its_minimum_shows_its_refusal_and_no_scene() {
-        // A relationship recipe needs two occurrences (Scenograph refuses a
-        // lower minimum), so the compiler refuses anything smaller and no
-        // empty scene can be drawn.
         let mut state = recipe_state("night night light", 0, 17);
         if let Some(material) = state.composition.recipe.material.as_mut() {
             material.dataset.dataset.occurrences.truncate(1);
@@ -2664,10 +2629,6 @@ mod tests {
 
     #[test]
     fn a_probe_that_measures_nothing_keeps_the_scene_hidden() {
-        // Without the desktop sheet a probe has no generated label, so its rect
-        // is empty: nothing is stored and no card is compiled. After a few
-        // frames the hook stops asking for more (Mere burn plan 13.46); a new
-        // label set or window size measures again.
         let mut hooks = cambium_genet_winit_host::inert_hooks();
         hooks.frame = Box::new(super::measure_recipe_cards);
         let mut host = Harness::with_hooks(
@@ -2699,7 +2660,6 @@ mod tests {
                 "{what}: no card is compiled"
             );
         };
-        // Frames come for the attempts, then stop at the cap and stay stopped.
         let gives_up = |host: &mut RecipeHost, probes: usize, what: &str| {
             for attempt in 1..=recipe::MEASURE_ATTEMPTS {
                 let more = host.prepare_frame();
@@ -2726,18 +2686,15 @@ mod tests {
         };
         gives_up(&mut host, 3, "the first label set");
 
-        // A resize measures again, then gives up again.
         host.layout_at(900.0, 700.0);
         gives_up(&mut host, 3, "after a resize");
 
-        // A zoom alone is not a resize: it stays given up.
         host.set_ui_zoom(2.0);
         host.relayout();
         assert!(!host.prepare_frame(), "a zoom does not restart measuring");
         host.set_ui_zoom(1.0);
         host.relayout();
 
-        // A new label set measures again, then gives up again.
         host.update(|state| {
             let key = state.focused_key().unwrap();
             select(state, 6, 17);
@@ -3010,8 +2967,6 @@ mod tests {
         assert!(state.open_path(other));
         let second = state.focused_key().unwrap();
         assert_ne!(first, second);
-        // The original document is unchanged: cross-document staleness is a
-        // distinct condition from source-text or selection staleness.
         assert!(
             state
                 .composition

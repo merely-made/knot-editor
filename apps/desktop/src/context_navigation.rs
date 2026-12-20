@@ -1,22 +1,9 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-//! Application scope topology derived from the live source outline.
-//!
-//! Persisted places use source addresses and site roots. Runtime document and
-//! tile keys are deliberately not part of their identity: they are rebound
-//! only against sessions and sites the current launch actually opened.
-
 use cambium::{CaretAffinity, CaretPosition, CaretSelection};
 use knot_document::{KnotDocumentSnapshotV1, KnotOutlineItemV1};
 use serde::{Deserialize, Serialize};
 use crate::documents::{DocKey, SiteKey};
 use workbench::TileId;
 
-/// A runtime admission. It is deliberately omitted from disk: a durable
-/// address is rebound only during startup against documents/sites already
-/// admitted by the host. Closing and reopening within one window gets a new
-/// key, so old visits cannot silently retarget it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ContextBinding {
     Document(DocKey),
@@ -27,8 +14,6 @@ pub(crate) enum ContextBinding {
 pub(crate) enum ContextPlace {
     Document {
         address: String,
-        /// A persisted open-session identity, distinct from the source
-        /// address. Reopened copies in one window must not merge old routes.
         #[serde(default)]
         admission_id: String,
         #[serde(skip)]
@@ -133,9 +118,6 @@ impl From<CaretSelectionBookmark> for CaretSelection {
     }
 }
 
-/// A rendered-text byte carries its own preview-text digest and the enclosing
-/// context anchor also carries the source digest. Heading and block fallbacks
-/// are never interpreted against a different source revision.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) enum ContextScrollAnchor {
     SourceByte { byte: usize },
@@ -153,8 +135,6 @@ pub(crate) struct PendingContextScroll {
     pub(crate) attempts: u8,
 }
 
-/// A source-bound editor bookmark. Offsets are applied only while the exact
-/// address and source bytes remain live in the same open document session.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct ContextAnchor {
     pub(crate) document_address: String,
@@ -170,8 +150,6 @@ pub(crate) struct ContextAnchor {
     pub(crate) source_scroll: Option<ContextScrollAnchor>,
     #[serde(default)]
     pub(crate) preview_scroll: Option<ContextScrollAnchor>,
-    /// A same-process optimization only. Persistent history resolves its peer
-    /// view by kind and the live open document address.
     #[serde(skip)]
     pub(crate) active_tile: Option<TileId>,
 }
@@ -220,7 +198,6 @@ fn source_is_present() -> bool {
     true
 }
 
-/// Return each heading's nearest preceding shallower heading, if one exists.
 pub(crate) fn heading_parents(items: &[KnotOutlineItemV1]) -> Vec<Option<usize>> {
     let mut parents = Vec::with_capacity(items.len());
     let mut ancestors: Vec<usize> = Vec::new();

@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Citation context stays in Knot's evidence custody, outside native files.
-
 use std::fs;
 use std::io;
 use std::ops::Range;
@@ -29,7 +21,6 @@ pub struct KnotClipCitationRecordV1 {
 pub struct ResolvedClipCitation {
     pub record: KnotClipCitationRecordV1,
     pub citation: KnotClipCitation,
-    /// Empty when the passage disappeared or now occurs in multiple places.
     pub range: Option<Range<usize>>,
 }
 
@@ -81,8 +72,6 @@ impl KnotClipCitationIndex {
         }
     }
 
-    /// Resolve citation anchors in the supplied revision, with no origin read.
-    /// A changed document needs a unique occurrence of the exact authored text.
     pub fn citations(
         &self,
         address: &str,

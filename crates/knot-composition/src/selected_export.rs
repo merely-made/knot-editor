@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Explicit export of one copied text item. The caller selects the item;
-//! private author notes, surrounding documents and collections stay local.
-
 use crate::{CollectionError, CollectionItem, CollectionItemExt, ItemKind};
 
 pub const SCHEMA: &str = "knot.selected-content/v1";

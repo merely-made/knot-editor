@@ -1,7 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-//! Bounded redacted observations. Catalog and document authority stay in Knot.
 use apparatus_core::{
     Admission, Batch, Cursor, ObservationMetadata, ObservationStore, OperationId, RecordRef,
     RetentionLimits, SourceId, StoreStats,
@@ -41,7 +37,6 @@ pub(crate) enum ResultKind {
     Unconfirmed,
 }
 
-/// Fixed enums and scalars. Never retain paths, labels, hashes, source or errors.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub(crate) struct Observation {
     pub phase: Phase,
@@ -123,7 +118,6 @@ impl Diagnostics {
         operation: Option<OperationId>,
         cause: Option<RecordRef>,
     ) -> Option<RecordRef> {
-        // Fixed payload construction precedes admission; encoded length is truthful.
         let bytes = serde_json::to_vec(&payload).ok()?.len();
         let mut collector = self.collector.lock().ok()?;
         if collector.failure.is_some() {
@@ -171,7 +165,6 @@ impl Diagnostics {
         Ok(batch
             .map_payload(|payload| serde_json::to_value(payload).expect("fixed scalar payload")))
     }
-    /// Admission/loss context only, not a receipt reader or a frame cause.
     pub fn stats(&self) -> Result<StoreStats, String> {
         let collector = self
             .collector

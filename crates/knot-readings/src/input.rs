@@ -1,27 +1,12 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The typed snapshot a reading runs over. Everything a script can see is in
-//! here, filled by the host before the engine exists; the bindings read this
-//! and nothing else.
-
 use knot_document::{KnotDocumentSession, KnotFoldItemV1, KnotOutlineItemV1};
 
-/// Which source a reading ran against, and at what content.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReadingSourceIdV1 {
     pub address: String,
-    /// blake3 of the exact source text the reading saw.
     pub hash: [u8; 32],
-    /// The document head this source belongs to, when the host knows one.
     pub revision: Option<[u8; 32]>,
 }
 
-/// One inline link with the byte span of its source syntax, when the scan
-/// found it. `span` is never guessed.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReadingLinkV1 {
     pub target: String,
@@ -30,7 +15,6 @@ pub struct ReadingLinkV1 {
     pub span: Option<(usize, usize)>,
 }
 
-/// One visible assertion, as the host's relation store presents it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReadingRelationV1 {
     pub id: [u8; 32],
@@ -48,7 +32,6 @@ pub struct ReadingEndpointV1 {
     pub position: Option<(usize, usize)>,
 }
 
-/// The whole readable world of one reading run.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReadingInput {
     pub source: ReadingSourceIdV1,
@@ -62,8 +45,6 @@ pub struct ReadingInput {
 }
 
 impl ReadingInput {
-    /// Take one point-in-time reading input from a live session. This reads the
-    /// session's snapshots only; it changes nothing about the document.
     pub fn from_session(session: &KnotDocumentSession) -> Result<Self, String> {
         let snapshot = session.snapshot();
         let outline = session.outline_snapshot();
@@ -93,14 +74,11 @@ impl ReadingInput {
         })
     }
 
-    /// Attach the assertions the caller's relation authority admitted. Access
-    /// filtering happens before this call, never inside a binding.
     pub fn with_relations(mut self, relations: Vec<ReadingRelationV1>) -> Self {
         self.relations = relations;
         self
     }
 
-    /// A bare input over loose text, for hosts with no session (and for tests).
     pub fn from_text(
         address: impl Into<String>,
         format: impl Into<String>,

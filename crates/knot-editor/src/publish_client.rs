@@ -1,15 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Recipient-side client for one private Knot publication.
-//!
-//! The client consumes an out-of-band ticket and asks for exactly the named
-//! publication. It never uses the candidate catalog request, so a reader
-//! cannot turn a valid share into a catalog probe.
-
 use base64::Engine as _;
 use notochord::{
     FrameError, HandshakeError, IoHandshakeError, ProfileRef, RequestedAction, SessionHello,
@@ -26,14 +14,8 @@ use crate::{
     decode_response, encode_request, publication_path, publish_alpn,
 };
 
-/// The device-carrier label of the reader key advertised to a publisher
-/// (persona document D100). Each device has its own: a product takes this
-/// carrier from the device's keys, proves it in Noise and uses it for a
-/// carrier that authenticates its initiator. The publisher receives only the
-/// public half, which is neither the persona's key nor any listed one.
 pub const KNOT_READER_CARRIER_LABEL: &str = "knot-reader";
 
-/// Why a recipient could not import or read one private share.
 #[derive(Debug, thiserror::Error)]
 pub enum KnotPublishClientError {
     #[error("the handoff ticket is malformed: {0}")]
@@ -65,15 +47,11 @@ pub enum KnotPublishClientError {
 }
 
 impl KnotPublishClientError {
-    /// Whether trying the ticket's explicit endpoint is a sensible next hop.
-    /// Admission, commitment, and decoding failures are final: a fallback
-    /// address cannot make them legitimate.
     pub const fn allows_endpoint_fallback(&self) -> bool {
         matches!(self, Self::Transport(_))
     }
 }
 
-/// Decode a private handoff ticket without accepting a malformed shape.
 pub fn decode_share_ticket(encoded: &str) -> Result<KnotShareTicket, KnotPublishClientError> {
     let bytes = base64::engine::general_purpose::URL_SAFE_NO_PAD
         .decode(encoded.trim())
@@ -84,7 +62,6 @@ pub fn decode_share_ticket(encoded: &str) -> Result<KnotShareTicket, KnotPublish
     Ok(ticket)
 }
 
-/// Encode a previously validated ticket for a private handoff channel.
 pub fn encode_share_ticket(ticket: &KnotShareTicket) -> Result<String, KnotPublishClientError> {
     validate_ticket(ticket)?;
     let bytes = serde_json::to_vec(ticket)
@@ -92,13 +69,6 @@ pub fn encode_share_ticket(ticket: &KnotShareTicket) -> Result<String, KnotPubli
     Ok(base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bytes))
 }
 
-/// Read the single current document named by `ticket`.
-///
-/// `reader` must be this device's carrier under [`KNOT_READER_CARRIER_LABEL`],
-/// whose public half the publisher certified. An authenticating carrier must
-/// use that same key. A carrier without initiator authentication retains its
-/// absent carrier identity and binds its shared link, while Noise proves this
-/// key separately.
 pub async fn fetch_published_document<T: Transport>(
     carrier: &T,
     reader: &Ed25519Keypair,
@@ -145,9 +115,6 @@ pub async fn fetch_published_document<T: Transport>(
         .secure_channel_facts()
         .ok_or(SetupError::Security)?;
 
-    // SessionHello is signed by a derived session key beneath this reader
-    // protocol key. The temporary provider keeps that protocol key only for
-    // this request and zeroizes its copy on drop.
     let provider = InMemoryProvider::from_seed(reader.to_seed());
     let hello = SessionHello::issue_secure(
         &provider,

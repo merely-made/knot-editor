@@ -1,33 +1,11 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! English: the ARPAbet phone set, and parsing for CMUdict-shaped input.
-//!
-//! This is the only English-specific module in the crate, and it is a table.
-//! Everything above it (syllables, weight, meter, sonance) is language-neutral,
-//! so a second language costs another table and nothing more.
-//!
-//! No lexicon ships here. Pronunciations are data, often large and separately
-//! licensed; this module parses the format CMUdict publishes and leaves the
-//! storage to the consumer.
-
 use crate::phone::{Class, Phone, Stress};
 use crate::syllable::SyllableRule;
 use crate::weight::WeightRule;
 
-/// Syllabification parameters for English.
 pub const SYLLABLE_RULE: SyllableRule = SyllableRule::ENGLISH;
 
-/// English stress is weight-sensitive, so the classical reading applies.
 pub const WEIGHT_RULE: WeightRule = WeightRule::CLASSICAL;
 
-/// The ARPAbet phone set: symbol, class, and whether the phone is long or
-/// diphthongal (and so intrinsically bimoraic).
-///
-/// A phone's `id` is its index in this table.
 pub const ARPABET: [(&str, Class, bool); 39] = [
     ("AA", Class::Vowel, true),
     ("AE", Class::Vowel, false),
@@ -70,14 +48,10 @@ pub const ARPABET: [(&str, Class, bool); 39] = [
     ("ZH", Class::Fricative, false),
 ];
 
-/// The symbol for a phone id, if the id is in the table.
 pub fn symbol(id: u16) -> Option<&'static str> {
     ARPABET.get(id as usize).map(|e| e.0)
 }
 
-/// Parse one ARPAbet symbol, with or without a trailing stress digit.
-///
-/// `"AE1"` is a primary-stressed vowel, `"AE0"` unstressed, `"T"` a consonant.
 pub fn phone(symbol: &str) -> Option<Phone> {
     let (base, stress) = match symbol.as_bytes().last() {
         Some(b'0') => (&symbol[..symbol.len() - 1], Stress::Unstressed),
@@ -91,10 +65,6 @@ pub fn phone(symbol: &str) -> Option<Phone> {
     Some(Phone::new(id as u16, class).with_long(long).with_stress(stress))
 }
 
-/// Parse a whitespace-separated pronunciation into `out`.
-///
-/// Returns the number of phones written; `None` if a symbol is unrecognized or
-/// `out` is too short.
 pub fn pronounce_into(pronunciation: &str, out: &mut [Phone]) -> Option<usize> {
     let mut n = 0;
     for symbol in pronunciation.split_whitespace() {
@@ -107,16 +77,11 @@ pub fn pronounce_into(pronunciation: &str, out: &mut [Phone]) -> Option<usize> {
     Some(n)
 }
 
-/// Parse a whitespace-separated pronunciation, e.g. `"K AE1 T"`.
 #[cfg(feature = "alloc")]
 pub fn pronounce(pronunciation: &str) -> Option<alloc::vec::Vec<Phone>> {
     pronunciation.split_whitespace().map(phone).collect()
 }
 
-/// Split one CMUdict line into its word and its pronunciation.
-///
-/// Comment lines (`;;;`) and blanks yield `None`. A variant marker is stripped,
-/// so `"READ(2)  R EH1 D"` gives `("READ", "R EH1 D")`.
 pub fn cmudict_entry(line: &str) -> Option<(&str, &str)> {
     let line = line.trim_end();
     if line.is_empty() || line.starts_with(";;;") {
@@ -169,23 +134,19 @@ mod tests {
 
     #[test]
     fn syllabifies_a_real_word() {
-        // "poetry": P OW1 AH0 T R IY0
         let w = pronounce("P OW1 AH0 T R IY0").unwrap();
         let s = syllabify(&w, SYLLABLE_RULE);
         assert_eq!(s.len(), 3, "three vowels, three syllables");
-        // "tr" is a legal rising onset, so it opens the last syllable.
         assert_eq!(s[2].onset_len(), 2);
         assert_eq!(s[1].coda_len(), 0);
     }
 
     #[test]
     fn weight_reads_a_long_vowel_and_a_closed_syllable() {
-        // "beat": B IY1 T — long nucleus and a coda, so superheavy.
         let w = pronounce("B IY1 T").unwrap();
         let s = syllabify(&w, SYLLABLE_RULE);
         assert_eq!(weight(&w, &s[0], WEIGHT_RULE), Weight::Superheavy);
 
-        // "bit": B IH1 T — short nucleus, closed: heavy.
         let w2 = pronounce("B IH1 T").unwrap();
         let s2 = syllabify(&w2, SYLLABLE_RULE);
         assert_eq!(weight(&w2, &s2[0], WEIGHT_RULE), Weight::Heavy);
@@ -193,9 +154,6 @@ mod tests {
 
     #[test]
     fn haiku_counts_morae_not_syllables() {
-        // "Tokyo": T OW1 K IY0 OW0 — three syllables in English reading, but
-        // the long vowels carry more morae, which is the counting difference
-        // that makes English-syllable haiku come out short.
         let w = pronounce("T OW1 K IY0 OW0").unwrap();
         let s = syllabify(&w, SYLLABLE_RULE);
         assert_eq!(s.len(), 3);
@@ -218,7 +176,6 @@ mod tests {
 
     #[test]
     fn an_iambic_phrase_scans_as_iambic() {
-        // "the CAT is HERE": weak-strong, weak-strong.
         let phrase = pronounce("DH AH0 K AE1 T IH0 Z HH IY1 R").unwrap();
         let s = syllabify(&phrase, SYLLABLE_RULE);
         let b = beats(&phrase, &s, Mode::Accentual, WEIGHT_RULE);

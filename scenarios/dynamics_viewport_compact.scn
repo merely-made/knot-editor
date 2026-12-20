@@ -1,4 +1,3 @@
-# Substitute ORIGINAL_ITEM_ID from the marked fixture's read-only inspection.
 settle 120
 assert snap document == essay.djot
 assert snap dirty == false

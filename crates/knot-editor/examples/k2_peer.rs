@@ -1,48 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! k2_peer — the two-machine rehearsal for a place-held Knot document.
-//!
-//! K2 is proven against a paired in-process fixture, which exercises every
-//! layer except the physical one. This is the bin that puts it on two devices:
-//! a real `KnotEndpoint` over a real directory on the holder, reached by a
-//! visitor that never holds a replica and edits by sending intents.
-//!
-//! Modelled on `graphshell`'s `g5_peer`, down to the ticket exchange and the
-//! environment-named identity, because that shape is already proven on this
-//! LAN. What is new here is the product half: the holder registers Knot in a
-//! resident catalog, and the visitor saves and then watches the holder's own
-//! file become the truth both of them read.
-//!
-//! An example rather than a `[[bin]]` on purpose. Knot depends on graphshell
-//! only as a dev-dependency, and examples get dev-dependencies where bins do
-//! not, so this rehearsal costs the crate graph nothing.
-//!
-//! ```text
-//! cargo run -p knot-editor --example k2_peer -- hold  --root <vault-dir>
-//! cargo run -p knot-editor --example k2_peer -- visit --peer <ticket>
-//! cargo run -p knot-editor --example k2_peer -- visit --discover
-//!
-//! env:
-//!   K2_OWNER    shared secret naming the owner that grants projections;
-//!               both devices set the same value
-//!   K2_SEED     this device's identity seed; distinct per device
-//!   K2_NETWORK  shared name for the network the policy governs
-//!   K2_PEER     --discover only: the *other* device's K2_SEED, from which
-//!               its peer id is derived
-//! ```
-//!
-//! ## The rehearsal shortcut, stated plainly
-//!
-//! Both sides derive the owner keypair from `K2_OWNER`, so the visiting side
-//! mints its own grant. A real deployment issues that certificate out of band
-//! and the visitor never holds the owner key. What this proves is the
-//! transport, admission, projection, save, and revision-bell path across two
-//! machines; it proves nothing about how a grant is distributed.
-
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -71,9 +26,7 @@ use personae::{IdentityProvider, InMemoryProvider};
 use transport::{IrohTransport, PeerID, Transport};
 
 const ROOT_AUTHORITY: [u8; 32] = [7; 32];
-/// How long a dial waits for mDNS to name an address before giving up.
 const DIAL_DEADLINE: Duration = Duration::from_secs(20);
-/// The route the holder offers its vault on.
 const ROUTE: &str = "knot";
 
 fn env_hash(var: &str) -> Result<[u8; 32], String> {
@@ -99,13 +52,6 @@ fn hex8(bytes: &[u8; 32]) -> String {
     bytes.iter().take(4).map(|b| format!("{b:02x}")).collect()
 }
 
-/// The grant the owner issues for projections on `network`.
-///
-/// Back-dated a minute, with `not_before` matching `issued_at` because the rule
-/// is `issued_at <= not_before`. The minute absorbs clock skew: these are two
-/// machines and the responder judges validity by *its* clock, so a certificate
-/// stamped "valid from now" by a visitor running slightly ahead is not yet
-/// valid to the holder.
 fn grant(
     owner: &InMemoryProvider,
     subject: [u8; 32],
@@ -134,11 +80,6 @@ fn grant(
     .expect("issue certificate")
 }
 
-/// The carrier and the Personae identity must be the same key.
-///
-/// D6 requires the claimed subject to *be* the peer the carrier authenticated.
-/// If these diverge the failure surfaces far away as `SessionProofInvalid`
-/// during admission, so it is asserted where the cause is visible.
 fn assert_same_key(carrier: &IrohOverlay, me: &InMemoryProvider) -> Result<(), String> {
     let carried = carrier.local_peer_id().to_bytes();
     let claimed = me.master_public_key().to_bytes();
@@ -159,7 +100,6 @@ fn viewing_profile() -> CapabilityProfile {
     ])
 }
 
-/// Hold the vault: serve Knot projections to admitted visitors until stopped.
 async fn hold(
     owner: InMemoryProvider,
     me: InMemoryProvider,
@@ -200,16 +140,10 @@ async fn hold(
         None,
     );
 
-    // One route over one vault. Each admitted session opens its own endpoint,
-    // so two visitors hold live views of the same files and converge through
-    // the holder's own truth rather than through shared memory.
     let mut catalog = ResidentEndpointCatalog::new();
     let vault = root.clone();
     catalog
         .register_resumable_notifying(ROUTE, "Knot", move |_| {
-            // Resumable *and* notifying: a visitor recovering after a bell asks
-            // for a resume, and the typed silent registration would answer that
-            // refusal-shaped, which is what K2 found the hard way.
             knot_editor::KnotEndpoint::open_writable(
                 &vault,
                 knot_editor::KnotWriteGrant::new(64 * 1024),
@@ -238,23 +172,15 @@ async fn hold(
             ),
             Err(refusal) => println!("  visitor {visit}: refused: {refusal:?}"),
         }
-        // The served session runs in the background; the host goes straight
-        // back to accepting, which is what lets a second visitor in while the
-        // first still holds the document open.
     }
     Ok(())
 }
 
-/// How this run learned which peer to dial.
 enum PeerSource {
-    /// A ticket carried by hand: id and address together, and the only form
-    /// that works off this LAN.
     Ticket(String),
-    /// A peer id known in advance, with mDNS expected to resolve its address.
     Discovered(PeerID),
 }
 
-/// Visit the holder: mount its vault, read, save, and wait for the bell.
 async fn visit(
     owner: InMemoryProvider,
     me: InMemoryProvider,
@@ -286,8 +212,6 @@ async fn visit(
             peer
         }
         PeerSource::Discovered(peer) => {
-            // Nothing is added to the address book. The mDNS actor started
-            // when the overlay mounted.
             println!(
                 "  no ticket, no add_peer; waiting for mDNS to resolve {}",
                 hex8(&peer.to_bytes())
@@ -308,9 +232,6 @@ async fn visit(
     )
     .map_err(|e| format!("hello: {e}"))?;
 
-    // mDNS fills the address book asynchronously while p2panda reads it
-    // synchronously, so a ticketless dial races discovery. Retry rather than
-    // call a race an absent peer.
     let started = Instant::now();
     let limits = Default::default();
     let stream = loop {
@@ -327,9 +248,6 @@ async fn visit(
     };
     println!("  admitted");
 
-    // The carrier blocks, so the whole visit runs on a thread that is not a
-    // runtime worker. The session never leaves it, which is what `Box<dyn
-    // Carrier>` not being `Send` asks of every caller.
     let handle = tokio::runtime::Handle::current();
     let visit_result = tokio::task::spawn_blocking(move || drive_visit(stream, handle))
         .await
@@ -342,13 +260,6 @@ async fn visit(
     }
 }
 
-/// A fresh nonce per session.
-///
-/// The projection session id is a digest of the transcript and the transcript
-/// carries this, so two sessions from one subject reusing a nonce land on the
-/// same session id. Derived from the clock rather than an RNG because the
-/// requirement is distinctness across this peer's own sessions, not secrecy,
-/// and blake3 is already in this crate's graph.
 fn session_nonce(seed: [u8; 32]) -> [u8; 32] {
     let mut material = Vec::with_capacity(48);
     material.extend_from_slice(&seed);
@@ -357,7 +268,6 @@ fn session_nonce(seed: [u8; 32]) -> [u8; 32] {
     *blake3::hash(&material).as_bytes()
 }
 
-/// Mount, read, save, and wait for the holder to ring.
 fn drive_visit<S>(stream: S, handle: tokio::runtime::Handle) -> Result<(), String>
 where
     S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + 'static,
@@ -389,8 +299,6 @@ where
         other => return Err(format!("the holder refused the save: {other:?}")),
     }
 
-    // The holder wrote its own file; the bell says so and the ordinary resume
-    // path brings it back. This is the half a request/response loop cannot do.
     println!("  waiting for the holder's revision bell...");
     match retained.wait_for_change() {
         Ok(true) => println!("  bell heard, and it carried a revision we had not seen"),
@@ -428,8 +336,6 @@ type Document = (
     chirograph::AdvertisedAction,
 );
 
-/// The first editable document the holder discloses, with the token that makes
-/// a save revision-checked.
 fn read_document(
     retained: &mut RetainedEndpointSession,
     session: &ProjectionSession,
@@ -460,10 +366,6 @@ fn usage() -> String {
 #[tokio::main]
 async fn main() -> Result<(), String> {
     if std::env::var_os("RUST_LOG").is_some() {
-        // The discovery stack reports fatal conditions only through `tracing`:
-        // swarm-discovery tears its service down at `warn` with no error
-        // returned, which is how a peer sits there announcing nothing while
-        // still printing "waiting". `RUST_LOG=warn` makes that audible.
         tracing_subscriber::fmt()
             .with_writer(std::io::stderr)
             .with_env_filter(tracing_subscriber::EnvFilter::from_default_env())

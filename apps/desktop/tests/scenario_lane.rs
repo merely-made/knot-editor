@@ -1,10 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-//! Knot on Mesquite's scenario lane, headless: the lane clicks the desktop's
-//! Appearance control by role and label and asserts the snapshot moved. The
-//! headed form of the same run is `scenarios/lane_smoke.scn`.
-
 use cambium_genet_winit_host::{Harness, Init, WindowCommands};
 use knot_desktop::{
     desktop_sheet, host_hooks,
@@ -39,7 +32,6 @@ const STEP_9_SCENARIOS: &[&str] = &[
     "context_scroll_reopen.scn",
 ];
 
-/// Above `CollapsePreferences::menu_below` (1150): the full toolbar, not the Menu.
 const WIDE_TOOLBAR_WIDTH: f32 = 1200.0;
 
 fn scenario_path(name: &str) -> std::path::PathBuf {
@@ -87,9 +79,6 @@ fn relationship_recipe_lane_edits_explains_and_refuses_unauthorized_retention() 
         Some(fixture.clone()),
     );
     state.set_preferences_path(Some(root.path().join("preferences.json")));
-    // Wider than the default `menu_below` (1150), so the full toolbar, which
-    // carries the "Show Preview" button this scenario clicks, is not collapsed
-    // into the Menu.
     let receipt = run_without_native_capture_at_size(
         state,
         "relationship_recipe.scn",
@@ -304,7 +293,6 @@ fn run_without_native_capture_at_size_with_chrome_and_sheet(
     let mut toolbar_before = None;
     for _ in 0..1_000 {
         h.layout_at(width, height);
-        // Recipe cards are measured in the frame hook, as in the native loop.
         if name.starts_with("relationship_") || name == "font_roles_compact.scn" {
             h.prepare_frame();
             h.relayout();
@@ -492,8 +480,6 @@ fn the_lane_drives_the_desktop_by_role_and_label() {
     );
 }
 
-/// Macro packs MP3, windowless: the receipt's scenario runs against scratch
-/// copies of the fixture document and packs, with no captures.
 #[test]
 fn macro_pack_scenario_edits_undoes_refuses_and_reloads() {
     let root = tempdir().unwrap();
@@ -531,7 +517,6 @@ fn macro_pack_scenario_edits_undoes_refuses_and_reloads() {
         Some(document.clone()),
     );
     state.set_command_packs_root(Some(root.path().join("data")));
-    // macOS's client title bar, wide enough that View and Packs are top-level menus.
     state.set_command_chrome(knot_desktop::workspace::CommandChrome::ClientTitlebar);
     let mut h = Harness::with_hooks(
         Init {

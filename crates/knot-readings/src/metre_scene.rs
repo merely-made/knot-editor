@@ -1,8 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-//! Read-only export of an existing, complete lexical sound reading. The
-//! template is supplied by the caller; dictionary stress is a candidate,
-//! never an assertion about a writer's intended performance.
 use crate::sound::{self, SoundLayers, SoundReading};
 use mora::{
     english::{SYLLABLE_RULE, WEIGHT_RULE},
@@ -20,7 +15,6 @@ use std::collections::BTreeMap;
 pub struct MetreTemplate {
     pub feet: u16,
     pub positions_per_foot: u16,
-    /// One expected rhyme group per nonempty source line, or empty for none.
     pub rhyme_groups: Vec<Option<String>>,
 }
 
@@ -81,7 +75,6 @@ pub fn metre_scene(
                             format!("·{}", index + 1)
                         },
                         stressed: beat == Beat::Strong,
-                        // The CMUdict pronunciation supplies the stress judgment.
                         stress_known: true,
                     });
                 }

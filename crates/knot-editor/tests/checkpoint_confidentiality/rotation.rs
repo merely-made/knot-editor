@@ -1,6 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
 #[allow(unused_imports)]
 use knot_editor::{KnotFileStoreExt as _, KnotMemoryStoreExt as _};
 use super::*;
@@ -28,14 +25,11 @@ async fn communal_keyring_and_checkpoint_use_local_custody_across_rotation_and_p
     );
     assert_ne!(raw_checkpoint(&store).await, first);
     assert_eq!(store.tail_receipt(&vault).await.unwrap(), tail);
-    // Rotating the replicated group key neither changes nor unlocks the local record.
     keys.rotate_random().unwrap();
     assert_eq!(
         store.load_checkpoint(&vault).await.unwrap(),
         Some(checkpoint.clone())
     );
-    // Membership handoff is explicit. An ordinary checkpoint/pruning call
-    // cannot infer that caller-supplied extra epochs supersede persisted custody.
     store.persist_communal_keyring(&keys, &vault).await.unwrap();
     let revision = Digest::blake3(b"checkpoint confidentiality test authority");
     let proposal = store

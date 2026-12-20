@@ -1,10 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-//! Headless macro-pack tests (macro packs MP2): packs written to a scratch
-//! folder, installed into a desktop state over a real file, run from the
-//! catalog.
-
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -22,7 +15,6 @@ fn fixtures() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/command-packs")
 }
 
-/// Copy fixture pack `name` under `to`.
 fn copy_fixture(name: &str, to: &Path) -> PathBuf {
     let root = to.join(name);
     fs::create_dir_all(&root).unwrap();
@@ -32,7 +24,6 @@ fn copy_fixture(name: &str, to: &Path) -> PathBuf {
     root
 }
 
-/// Write pack `id` with one command `id:run` targeting Knot.
 fn write_pack(to: &Path, id: &str, grants: &str, lua: &str) -> PathBuf {
     let root = to.join(id);
     fs::create_dir_all(&root).unwrap();
@@ -106,7 +97,6 @@ fn a_granted_pack_edits_three_ranges_as_one_undo_step() {
         f.message(),
         "Typographer · Typographer: curly quotes: 6 edits. Undo reverts them."
     );
-    // Nothing reaches the disk until the writer saves.
     assert_eq!(fs::read_to_string(&f.path).unwrap(), SOURCE);
 
     f.state.activate_command("edit.undo");
@@ -195,7 +185,6 @@ fn malformed_arguments_refuse_the_whole_run() {
     let empty_replacement = decode(&[edit(b"7 11\n")], source).unwrap();
     assert_eq!(empty_replacement[0].text, "");
 
-    // Through a run, the document is untouched.
     let mut f = fixture();
     let root = write_pack(
         f.dir.path(),
@@ -326,7 +315,6 @@ fn the_list_survives_a_restart_and_a_missing_data_folder_only_disables_packs() {
 }
 
 impl DesktopState {
-    /// A scratch document still edits with packs unavailable.
     fn session_edit_noop(&mut self) {
         self.document_mut()
             .apply(KnotDocumentIntentV1::Edit(TextCommand::Insert("!".into())))
@@ -335,8 +323,6 @@ impl DesktopState {
 }
 
 mod sha2_digest {
-    /// Lowercase hex SHA-256, through the host's own helper path: hash the
-    /// bytes with the same algorithm the pack host reports.
     pub(super) fn hex(bytes: &[u8]) -> String {
         use sha2::{Digest, Sha256};
         Sha256::digest(bytes)

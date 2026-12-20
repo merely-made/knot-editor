@@ -1,5 +1,3 @@
-# Run collection_acceptance --reopen-opened-link-fixture against a marked,
-# checkpointed fixture seeded with real signed Knot assertion/retraction ops.
 click role:button Readings
 settle 1
 assert snap readings_open == true

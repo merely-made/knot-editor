@@ -1,22 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Knot's three-way merge: source-preserving merge at Djot block boundaries,
-//! the line merge it falls back to, and the entry point the sync projection
-//! calls to settle a two-writer document without asking a person.
-//!
-//! Jotdown supplies byte spans for the authored source. We use those spans to
-//! divide a document into stable, section-local blocks and splice exact source
-//! slices from each branch. Unchanged Djot spelling and whitespace are never
-//! rendered back from an AST.
-//!
-//! Only [`automatic_text_merge`] reads operation history. Everything below it
-//! merges plain text and stays clear of p2panda and stickleback, so the merge
-//! rules can be exercised without a store.
-
 use std::collections::BTreeMap;
 
 use jotdown::{AttributeKind, Attributes, Container, Event, Parser};
@@ -46,13 +27,6 @@ struct PendingBlock {
     end: usize,
 }
 
-/// Merge two Djot branches while preserving the exact source spelling chosen
-/// for every structural block.
-///
-/// The first cut deliberately requires the same block identities and order in
-/// all three versions. Insertions, deletions, moves, and edited headings fall
-/// back to Knot's existing line merge or an explicit conflict. That is safer
-/// than guessing identity when Djot has not supplied one.
 pub(crate) fn merge_djot_sources(base: &str, left: &str, right: &str) -> Option<String> {
     if left == right {
         return Some(left.to_owned());
@@ -163,8 +137,6 @@ fn blocks(source: &str) -> Option<Vec<Block<'_>>> {
         return None;
     }
 
-    // Make the block spans a complete partition. Whitespace and unattached
-    // attributes between parser events stay attached to the preceding block.
     raw[0].start = 0;
     for index in 0..raw.len().saturating_sub(1) {
         raw[index].end = raw[index + 1].start;
@@ -211,13 +183,6 @@ fn container_kind(container: &Container<'_>) -> String {
         .to_owned()
 }
 
-/// Settle a two-writer document from its own causal history, or decline.
-///
-/// This is the only place in the merge subsystem that reads operation history:
-/// the common ancestor has to be an operation for this document that both
-/// current versions descend from, and `causal` answers that reachability
-/// question. The caller owns the index so the walk below is not paying to
-/// rebuild it per history entry.
 pub(crate) fn automatic_text_merge(
     causal: &CausalIndex<'_, u64>,
     history: &[([u8; 32], String, Option<VaultDocument>)],

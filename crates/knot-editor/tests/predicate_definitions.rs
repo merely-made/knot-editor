@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Writer-defined predicates: one minted identity, a mutable label, a
-//! retirement that refuses new assertions and keeps the old ones readable.
-
 #[allow(unused_imports)]
 use knot_editor::{KnotFileStoreExt as _, KnotMemoryStoreExt as _};
 use knot_editor::{
@@ -105,20 +96,17 @@ async fn a_predicate_is_minted_renamed_and_retired_under_one_iri() {
     let root = *minted.hash.as_bytes();
     let minted_ref = KnotPredicateRefV1::Defined(root);
 
-    // An assertion signed under the original label.
     let early = store
         .author(&alice_seed, &vault, &assert_with(minted_ref.clone(), head))
         .await
         .unwrap();
 
-    // Only the minting author renames the predicate.
     assert!(matches!(
         store
             .author(&bob_seed, &vault, &define("hijacked", Some(root)))
             .await,
         Err(KnotSyncError::InvalidPredicate(_))
     ));
-    // The slug is immutable across a chain; the label is the mutable face.
     assert!(matches!(
         store
             .author(
@@ -137,7 +125,6 @@ async fn a_predicate_is_minted_renamed_and_retired_under_one_iri() {
             .await,
         Err(KnotSyncError::InvalidPredicate(_))
     ));
-    // A core slug cannot be redefined.
     assert!(matches!(
         store
             .author(
@@ -180,7 +167,6 @@ async fn a_predicate_is_minted_renamed_and_retired_under_one_iri() {
         .iter()
         .find(|relation| relation.id == *early.hash.as_bytes())
         .unwrap();
-    // The display shows the current label on an assertion signed under the old one.
     assert_eq!(
         projection.predicate_label(early_relation),
         Some("corroborates strongly")
@@ -193,13 +179,11 @@ async fn a_predicate_is_minted_renamed_and_retired_under_one_iri() {
         projection.predicates.lowers_to(&early_relation.predicate),
         Some("supports")
     );
-    // A later id in the chain resolves to the same identity.
     assert_eq!(
         projection.predicates.root_of(*renamed.hash.as_bytes()),
         Some(root)
     );
 
-    // Retirement: a superseding definition carrying a replacement.
     store
         .author(
             &alice_seed,
@@ -219,7 +203,6 @@ async fn a_predicate_is_minted_renamed_and_retired_under_one_iri() {
         .await
         .unwrap();
 
-    // A retired predicate refuses a new assertion and keeps the earlier one.
     assert!(matches!(
         store
             .author(&alice_seed, &vault, &assert_with(minted_ref.clone(), head))
@@ -231,7 +214,6 @@ async fn a_predicate_is_minted_renamed_and_retired_under_one_iri() {
     assert_eq!(retired.relations.len(), 1);
     assert_eq!(retired.relations[0].id, *early.hash.as_bytes());
 
-    // The definition and its assertions survive a checkpoint and a reopen.
     let checkpoint = store.save_checkpoint(&vault).await.unwrap();
     let snapshot = &checkpoint.snapshot;
     assert_eq!(snapshot.predicates.len(), 3);

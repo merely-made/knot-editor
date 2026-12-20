@@ -1,11 +1,4 @@
 #!/usr/bin/env python3
-# Copyright 2026 Mark Alan Boykin
-# This Source Code Form is subject to the terms of the Mozilla Public
-# License, v. 2.0. If a copy of the MPL was not distributed with this
-# file, You can obtain one at https://mozilla.org/MPL/2.0/.
-# SPDX-License-Identifier: MPL-2.0
-"""Headless check of stock NomadNet Browser/MicronParser over loopback RNS."""
-
 import argparse
 import pathlib
 import subprocess
@@ -14,6 +7,8 @@ import tempfile
 import time
 
 from loopback_smoke import free_udp_port, run_server, stop_server
+
+CLI_DESCRIPTION = """Headless check of stock NomadNet Browser/MicronParser over loopback RNS."""
 
 
 def wait_for_page(browser, expected, timeout):
@@ -60,7 +55,6 @@ def navigate_browser(browser, target_path, visible_label):
     visit(browser.attr_maps)
     for widget, spec in found:
         if spec.link_target == ":" + target_path:
-            # Use the actual Micron link object and target parsed from the page.
             widget.handle_link(spec.link_target, spec.link_fields)
             return
     raise RuntimeError(f"NomadNet MicronParser did not expose link target {':' + target_path!r}")
@@ -144,13 +138,8 @@ def browser_client(args):
         raise RuntimeError("NomadNet's rendered Notes widget did not contain its heading")
     print("NomadNet Browser followed the rendered Notes link")
 
-    # This upstream CLI registers only known paths; an unknown path has no
-    # handler and may leave the stock Browser request pending. Do not claim a
-    # Not Found document or include this non-deterministic case in the smoke.
-
-
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=CLI_DESCRIPTION)
     parser.add_argument("--launcher")
     parser.add_argument("--reticulum-go")
     parser.add_argument("--snapshot")

@@ -1,17 +1,9 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use std::fs;
 
 use tempfile::tempdir;
 
 use super::*;
 
-/// A model directory with the right shape and canned bytes. Enough to
-/// exercise custody — presence, digest, refusal — with no real weights.
 pub(crate) fn canned_model_directory(root: &Path, marker: &str) -> PathBuf {
     let directory = root.join("all-MiniLM-L6-v2");
     fs::create_dir_all(&directory).unwrap();
@@ -135,9 +127,6 @@ fn a_verified_directory_reaches_the_model_and_never_the_lexical_provider() {
         512,
     )
     .unwrap_err();
-    // Custody passed, so the next gate is the model itself: either this
-    // build never compiled the provider, or esp rejected canned bytes.
-    // Neither may quietly become a lexical index.
     assert!(
         matches!(
             error,
@@ -207,7 +196,6 @@ fn identical_weights_are_the_same_model_under_any_directory_name() {
     );
     assert!(!sealed.answers(&reweighted), "same name, other weights");
 
-    // Every field but the label is still identity.
     for differs in [
         KnotIndexIdentity {
             provider: KnotEmbeddingProvider::BertWgpu,
@@ -235,7 +223,6 @@ fn identical_weights_are_the_same_model_under_any_directory_name() {
         assert!(!sealed.answers(&differs), "{differs}");
     }
 
-    // No digest, no stand-in for the name: lexical compares it as before.
     let lexical = KnotIndexIdentity::lexical(384, SimilarityMetric::Cosine);
     let relabelled = KnotIndexIdentity {
         model: "another-hashing".into(),

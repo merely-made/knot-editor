@@ -1,16 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Hand a completed Knot site to the resident, which keeps serving it after
-//! Knot exits.
-//!
-//! It reads a completed site once, turns it into a process-neutral snapshot,
-//! and uploads bounded chunks on the resident's published-site route, as
-//! Knot and under Knot's declaration. The listener is the resident's.
-
 use std::path::Path;
 
 use chirograph::{
@@ -31,7 +18,6 @@ use scenotime::{Revision, SceneEpoch};
 const USAGE: &str = "usage: knot_site publish SITE_DIR [PORT] [--resume] | status | stop | remove";
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    // Before the runtime's threads start.
     knot_editor::declaration::claim_launch();
     tokio::runtime::Builder::new_multi_thread()
         .enable_all()

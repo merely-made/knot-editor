@@ -1,24 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! App preferences the standalone desktop keeps across launches, in one local
-//! file it owns. The file is never synced, and it is not `KnotSettings`: that
-//! is the sync file, and it excludes surface preferences.
-//!
-//! The embedding section is a knot-editor `KnotEmbeddingPreference`. This app
-//! does not link knot-editor, so the section is carried as opaque JSON and
-//! written back as loaded; the host that builds search reads it. Keys written
-//! by a newer Knot, at the top level or inside the appearance section, survive
-//! a save by this one. A file whose version is newer than this build writes
-//! loads what this build knows, says so, and keeps saving.
-//!
-//! A missing file is unconfigured: defaults, and nothing is written until a
-//! preference changes. An unreadable or malformed file is an error, and saves
-//! refuse until the writer resets it, so a typo is never replaced by defaults.
-
 use crate::appearance::Appearance;
 use crate::collapse::CollapsePreferences;
 use serde::{Deserialize, Serialize};
@@ -32,35 +11,24 @@ pub const PREFERENCES_VERSION: u32 = 1;
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct DesktopPreferences {
-    /// Kept as loaded, so a file a newer Knot wrote is not relabelled older.
     pub version: u32,
     pub appearance: StoredAppearance,
     pub collapse: CollapsePreferences,
-    /// Cartography strategy used by the shared mere view.
     pub graph_layout: String,
-    /// View-local folds keyed by the canonical catalog root, never document truth.
     pub graph_folds: std::collections::BTreeMap<String, Vec<incipit::curation::FoldRecord>>,
-    /// Maximum age of private local recovery copies in this standalone app.
     pub recovery_days: u16,
-    /// A knot-editor `KnotEmbeddingPreference`, uninterpreted here.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub embedding: Option<Value>,
-    /// Local contextual navigation state. Its payload is versioned by the
-    /// shared scope history model and remains separate from document content.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub context_navigation: Option<Value>,
-    /// Top-level keys this build does not know.
     #[serde(flatten)]
     pub other: Map<String, Value>,
 }
 
-/// The appearance section as stored: the settings this build knows, plus any
-/// keys a newer Knot wrote there, kept so a save does not drop them.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StoredAppearance {
     #[serde(flatten)]
     pub known: Appearance,
-    /// Appearance keys this build does not know.
     #[serde(flatten)]
     pub other: Map<String, Value>,
 }
@@ -82,7 +50,6 @@ impl Default for DesktopPreferences {
 }
 
 impl DesktopPreferences {
-    /// Missing file: defaults. Anything else that fails names the path and why.
     pub fn load(path: &Path) -> Result<Self, String> {
         let text = match std::fs::read_to_string(path) {
             Ok(text) => text,
@@ -109,8 +76,6 @@ impl DesktopPreferences {
         Ok(preferences)
     }
 
-    /// Write a sibling temp file, then rename it over the target, so a crash
-    /// mid-write leaves the previous file rather than a truncated one.
     pub fn save(&self, path: &Path) -> Result<(), String> {
         let fail = |error: &dyn std::fmt::Display| format!("{}: {error}", path.display());
         if let Some(parent) = path
@@ -140,13 +105,10 @@ fn temporary_path(path: &Path) -> PathBuf {
     path.with_file_name(name)
 }
 
-/// The preferences file as this window holds it.
 #[derive(Debug)]
 pub struct PreferencesStore {
     path: PathBuf,
-    /// What the file holds: as loaded, or as last written.
     saved: DesktopPreferences,
-    /// Why the file could not be read. Saves refuse while this is set.
     unreadable: Option<String>,
 }
 
@@ -206,7 +168,6 @@ impl PreferencesStore {
         Ok(true)
     }
 
-    /// The workspace layout is host-local presentation, separate from source.
     pub fn workspace_forme(&self) -> Option<Value> {
         self.saved.other.get("workspace_forme").cloned()
     }
@@ -219,8 +180,6 @@ impl PreferencesStore {
         if let Some(why) = &self.unreadable {
             return Err(format!("Preferences could not be read: {why}"));
         }
-        // Preserve unrelated changes made since this store was opened, and
-        // refuse an overwritten layout instead of acknowledging a stale draft.
         let mut next = DesktopPreferences::load(&self.path)?;
         if next.other.get("workspace_forme") != baseline {
             self.saved = next;
@@ -238,9 +197,6 @@ impl PreferencesStore {
         self.unreadable.as_deref()
     }
 
-    /// One line for the writer when the file was written by a newer Knot,
-    /// naming both versions. Nothing is refused: known settings loaded, the
-    /// rest are carried, and saves go ahead with the file's version kept.
     pub fn written_by_newer(&self) -> Option<String> {
         let found = self.saved.version;
         (found > PREFERENCES_VERSION).then(|| {
@@ -251,9 +207,6 @@ impl PreferencesStore {
         })
     }
 
-    /// Write `appearance` when it differs from the file, keeping every other
-    /// section, and appearance keys this build does not know, as loaded.
-    /// `Ok(false)` means there was nothing to write.
     pub fn save_appearance(&mut self, appearance: &Appearance) -> Result<bool, String> {
         if self.saved.appearance.known == *appearance {
             return Ok(false);
@@ -344,9 +297,6 @@ impl PreferencesStore {
         Ok(true)
     }
 
-    /// The writer's explicit reset: replace the file with `appearance` and
-    /// defaults for everything else. The only path that overwrites a file
-    /// that could not be read.
     pub fn reset(&mut self, appearance: &Appearance) -> Result<(), String> {
         let mut next = DesktopPreferences::default();
         next.appearance.known = appearance.clone();

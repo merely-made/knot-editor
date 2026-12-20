@@ -1,14 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Adapter from a host-issued resident capture capability to desktop retention.
-//!
-//! The host supplies the Persona display binding.  Knot deliberately does not
-//! derive it from a filesystem location or reopen a persona vault here.
-
 use knot_capture::{
     KnotPersonaDisplayV1, KnotRetainEncryptionV1, KnotRetainError, KnotRetainPort,
     KnotRetainReceiptV1, KnotRetainTargetV1,
@@ -16,21 +5,12 @@ use knot_capture::{
 
 use crate::{KnotEncryptionProfile, KnotFileCapturePort, KnotFileRevisionV1};
 
-/// A host-bound view of one existing resident capture authority.
-///
-/// Construct this only from a display identity selected by the host and a port
-/// issued by that resident. It never opens a vault or accepts raw keys.
 pub struct KnotResidentRetainPort {
     target: KnotRetainTargetV1,
     port: KnotFileCapturePort,
 }
 
 impl KnotResidentRetainPort {
-    /// Bind a host-issued persona display identity to one live capture port.
-    ///
-    /// The initial destination snapshot prevents the UI from presenting a
-    /// target that the port did not authorize. `retain_reviewed` verifies the
-    /// live destination again before it signs anything.
     pub fn new(
         persona: KnotPersonaDisplayV1,
         port: KnotFileCapturePort,

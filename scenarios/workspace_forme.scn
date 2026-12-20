@@ -1,4 +1,3 @@
-# Actual host commands; no synthetic pointer or document mutation.
 assert snap dirty == false
 click role:menuitem @data-key=menu
 click role:menuitem @data-key=group.view

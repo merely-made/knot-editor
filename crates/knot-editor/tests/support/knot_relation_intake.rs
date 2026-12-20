@@ -1,16 +1,4 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
 #![allow(dead_code)]
-
-//! Explicit, revision-bound intake of Knot's verified relation projection.
-//!
-//! Knot remains the authority for signed operations and their full causal
-//! history. This adapter records those operation identities in a Mere session
-//! only when the caller has admitted both exact document heads to existing
-//! surface/resource pairs.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex};
@@ -25,14 +13,12 @@ use crate::GraphSession;
 use pandect::Author;
 use uuid::Uuid;
 
-/// A caller-admitted existing surface and the resource it is expected to show.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct KnotEndpointBinding {
     pub surface_id: Uuid,
     pub shown_resource_id: Uuid,
 }
 
-/// Intake outcomes. Omitted counts relation records, not endpoints.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct KnotRelationIntakeReport {
     pub imported: usize,
@@ -40,7 +26,6 @@ pub struct KnotRelationIntakeReport {
     pub omitted_hidden_or_unmapped: usize,
 }
 
-/// A refused projection intake. No session state is changed on this error.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct KnotRelationIntakeError(String);
 
@@ -56,19 +41,12 @@ fn refuse(message: impl Into<String>) -> KnotRelationIntakeError {
     KnotRelationIntakeError(message.into())
 }
 
-/// A Knot-authenticated relation projection.
-///
-/// The field is private and this type has no raw-projection constructor. It
-/// can only be created by folding Knot's verified store through
-/// [`KnotRelationProjection::from_store`].
 #[derive(Clone, Debug)]
 pub struct KnotRelationProjection {
     projection: KnotDocumentProjection,
 }
 
 impl KnotRelationProjection {
-    /// Fold the store with Knot's normal signature, causal, and capture
-    /// validation before exposing its read-only projection.
     pub async fn from_store(
         store: &KnotSyncFileStore,
         vault: &KnotVault,
@@ -80,7 +58,6 @@ impl KnotRelationProjection {
         Ok(Self { projection })
     }
 
-    /// Read the authenticated projection without granting mutation access.
     pub fn as_projection(&self) -> &KnotDocumentProjection {
         &self.projection
     }
@@ -125,15 +102,6 @@ fn same_immutable_source(left: &SemanticStatement, right: &SemanticStatement) ->
             || left.withdrawn == right.withdrawn)
 }
 
-/// Import the verified relations in a trusted Knot projection.
-///
-/// Bindings are keyed by the exact source `(document_id, document_head)` pair.
-/// A missing binding omits that relation; a stale binding (missing surface,
-/// missing resource, or changed shown resource) refuses the whole batch.
-/// This function does not infer an endpoint, create graph nodes, or interpret
-/// rejected/unverified Knot records. A missing binding omits that relation.
-/// For a withdrawn assertion, only its first effective withdrawal is carried
-/// into Mere; the later retraction operation IDs and clocks remain Knot-owned.
 pub async fn import_knot_relations<B>(
     session: &mut GraphSession<B>,
     projection: &KnotRelationProjection,
@@ -149,8 +117,6 @@ where
     let graph = session.graph();
     let mut unique = BTreeMap::<[u8; 32], KnotRelationAssertionV1>::new();
 
-    // Validate source identity and scope before filtering endpoints. A valid
-    // projection must never smuggle another space through an omitted binding.
     for relation in &projection.relations {
         if relation.scope != expected_space {
             return Err(refuse(format!(
@@ -285,8 +251,6 @@ where
         });
     }
 
-    // Preflight into a detached graph with an isolated recorder. Any conflict
-    // or unsupported capture is discarded before the durable session writes.
     let captured = Arc::new(Mutex::new(Vec::<CapturedDelta>::new()));
     let sink = captured.clone();
     let mut candidate = graph.clone();

@@ -1,16 +1,7 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-//! Session-only undo for authored relationship recipes and scene presentation.
-//! The retained copied dataset and its source anchors stay with the current
-//! material, rather than being duplicated into each history entry.
-
 use backstep::History;
 use knot_composition::retention::{ProjectionRecipeMaterial, RecipeScenePresentation};
 use scenograph::relationship::RelationshipSnapshot;
 
-/// A bounded authoring history. The 64-entry cap keeps session memory
-/// predictable while allowing a useful sequence of recipe and scene edits.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct RecipeHistory {
     history: History<RecipeAuthored>,
@@ -18,8 +9,6 @@ pub(crate) struct RecipeHistory {
     anchors: Option<Vec<knot_composition::retention::RecipeSourceAnchor>>,
 }
 
-/// The fields that an undo step can restore. Copied input data and source
-/// anchors are intentionally not part of an entry.
 #[derive(Clone, Debug, PartialEq)]
 struct RecipeAuthored {
     snapshot: RelationshipSnapshot,
@@ -39,11 +28,6 @@ impl RecipeAuthored {
     }
 
     fn restore_into(self, mut current: ProjectionRecipeMaterial) -> ProjectionRecipeMaterial {
-        // Occurrence and relationship selection are live scene state. Restore
-        // only the recipe definition from the stored snapshot. A selected
-        // relationship must still be disclosed by the restored category, as
-        // in `relationship_category`; an occurrence selection remains valid
-        // across category changes.
         current.snapshot.recipe = self.snapshot.recipe;
         if current
             .snapshot
@@ -79,8 +63,6 @@ impl Default for RecipeHistory {
 }
 
 impl RecipeHistory {
-    /// Start a fresh document history. Retained material is initially clean;
-    /// unretained session material has no saved position and reads dirty.
     pub(crate) fn reset(&mut self, material: &ProjectionRecipeMaterial, retained: bool) {
         self.history.clear();
         if retained {
@@ -92,9 +74,6 @@ impl RecipeHistory {
         self.anchors = Some(material.anchors.clone());
     }
 
-    /// Record the pre-edit authored state as one discrete step. Selection-only
-    /// changes are not authoring edits. A source rebind must reset the history
-    /// first; mismatched source material is ignored defensively.
     pub(crate) fn record(
         &mut self,
         before: &ProjectionRecipeMaterial,
@@ -112,14 +91,10 @@ impl RecipeHistory {
         let previous = RecipeAuthored::from_material(before);
         let next = RecipeAuthored::from_material(after);
         if previous.differs_authored(&next) {
-            // No coalescing key is used. The supplied zero is not a clock; the
-            // history has no time window and every call is a distinct step.
             self.history.record(previous, None, 0);
         }
     }
 
-    /// Undo into the current source material, validating before consuming a
-    /// history step. On refusal, both the current material and stacks survive.
     pub(crate) fn undo(
         &mut self,
         current: &ProjectionRecipeMaterial,
@@ -127,8 +102,6 @@ impl RecipeHistory {
         self.step(current, Step::Undo)
     }
 
-    /// Redo into the current source material, validating before consuming a
-    /// history step. On refusal, both the current material and stacks survive.
     pub(crate) fn redo(
         &mut self,
         current: &ProjectionRecipeMaterial,
@@ -165,8 +138,6 @@ impl RecipeHistory {
         Ok(())
     }
 
-    /// Mark a save receipt only when it describes the exact current material.
-    /// This prevents a delayed receipt for an older state from clearing dirt.
     pub(crate) fn mark_retained(
         &mut self,
         current: &ProjectionRecipeMaterial,
@@ -336,8 +307,6 @@ mod tests {
         history.reset(&before, true);
         history.record(&before, &after);
 
-        // Keep the same input identity but make the current data invalid, so
-        // the restored candidate fails validation as well.
         let mut invalid = after;
         invalid.dataset.dataset.occurrences.clear();
         history.reset(&invalid, true);

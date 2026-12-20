@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
 #[test]
@@ -65,7 +59,6 @@ fn provider_factory_opens_a_real_read_only_directory_endpoint() {
     std::fs::write(root.path().join("field.djot"), "# Field\n").unwrap();
     let mut first = open_directory_projection(root.path()).unwrap();
 
-    // The directory canonicalizes its root (`/tmp` is `/private/tmp` on macOS).
     assert_eq!(
         first.directory().unwrap().root(),
         root.path().canonicalize().unwrap()

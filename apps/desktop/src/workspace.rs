@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use crate::appearance::{Appearance, Measure, SourceFace};
 use crate::collapse::CollapsePreferences;
 use crate::documents::{DocIdentity, DocKey, DocumentWorkspace, ReadingKind, SiteKey, TileRole};
@@ -160,8 +154,6 @@ fn read_recovery_original(path: &Path) -> Result<String, String> {
         .map_err(|error| format!("original {} is not UTF-8: {error}", path.display()))
 }
 pub const DEFAULT_CAPTURE_MAX_BYTES: usize = 1_048_576;
-/// Ceilings on the readings folder listing: enough for a working set, small
-/// enough that a stuffed directory cannot become a startup cost.
 const MAX_READING_SCRIPTS: usize = 64;
 const MAX_READING_SOURCE_BYTES: usize = 64 * 1024;
 
@@ -187,7 +179,6 @@ struct ContextScrollObservation {
     preview: ContextPaneObservation,
 }
 
-/// The platform command chrome, overridable by a headless receipt.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CommandChrome {
     PlainRow,
@@ -203,7 +194,6 @@ impl Default for CommandChrome {
     }
 }
 
-/// The commands that take a path, each from its own popover field.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum PathCommand {
     Open,
@@ -212,28 +202,16 @@ pub(crate) enum PathCommand {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum PendingAction {
-    /// Closing the window while documents have unsaved changes: one prompt
-    /// for all of them.
     Quit,
-    /// Closing one document's tab over its unsaved changes.
     CloseDocument(DocKey),
-    /// Closing a metadata tile over its unsaved edits.
     CloseMetadata(workbench::TileId),
-    /// Closing a site over its unsaved pages and metadata: one prompt for
-    /// all of them.
     CloseSite(SiteKey),
-    /// Reloading the focused document over its unsaved changes.
     Reload,
 }
 
-/// What the desktop keeps per open document: its surface and every reading
-/// and binding derived from it. The window's own state stays on
-/// [`DesktopState`].
 pub struct DocumentEntry {
     pub document: KnotDocumentSurfaceState,
     recovery_id: Option<RecoveryId>,
-    /// Restored copies have no original write authority, even if their text
-    /// happens to match the recovered source exactly.
     pub(crate) recovery_candidate: bool,
     recovery_origin: Option<PathBuf>,
     recovery_origin_address: Option<String>,
@@ -254,15 +232,9 @@ pub struct DocumentEntry {
     outline_error: Option<String>,
     pub(crate) reading_result: Option<ReadingResult>,
     pub(crate) reading_error: Option<ReadingError>,
-    /// The exact text the retained reading ran against. A reading is host-side
-    /// derived state with no snapshot type of its own, so the text it was bound
-    /// to is kept here and handed back to the document when a row is selected.
     reading_source: Option<String>,
     pub(crate) focus_source_requested: bool,
-    /// Reader fold state of the Micron preview, reconciled after each dispatch.
     pub(crate) micron_folds: crate::scroll_site::MicronPreviewFolds,
-    /// The site page this document is, with its metadata draft, and its Micron
-    /// form and Titan or Spartan composer.
     pub(crate) site: crate::scroll_site::DocumentSite,
 }
 
@@ -298,7 +270,6 @@ impl DocumentEntry {
         }
     }
 
-    /// The tab title and duplicate-open identity of this entry's source.
     fn tab(&self) -> (String, DocIdentity) {
         let session = self.document.session();
         let title = self.document.snapshot().display_label;
@@ -313,8 +284,6 @@ impl DocumentEntry {
         }
     }
 
-    /// Take a fresh fold snapshot of the source, keeping collapsed the folds
-    /// that still exist by kind and opening line.
     fn refresh_folds(&mut self) {
         let current = self.document.session().fold_snapshot();
         self.collapsed_folds = match &self.fold_snapshot {
@@ -326,8 +295,6 @@ impl DocumentEntry {
         self.fold_snapshot = Some(current);
     }
 
-    /// Drop the derived reading. The script list and the tiles showing it
-    /// belong to the window, not to the document, so they stay.
     fn clear_reading(&mut self) {
         self.reading_result = None;
         self.reading_error = None;
@@ -335,33 +302,21 @@ impl DocumentEntry {
     }
 }
 
-/// State owned by the standalone application around the reusable document surface.
-///
-/// The path field is an explicit capability supplied by this desktop host. It is
-/// intentionally not part of `knot.document.v1`, whose source admission remains
-/// the embedding host's responsibility.
 pub struct DesktopState {
-    /// The open documents and the tiles that show them.
     pub docs: DocumentWorkspace<DocumentEntry>,
     pub(crate) link_form: Option<crate::link_workflow::LinkForm>,
     pub(crate) link_form_focus_requested: bool,
     pub command_chrome: CommandChrome,
-    /// What readers see while no document is open: an empty read-only source,
-    /// never a save target.
     placeholder: DocumentEntry,
     pub appearance: Appearance,
     pub theme_session: crate::theme_session::ThemeSession,
-    /// Local surface thresholds; never part of a document or sync settings.
     pub collapse: CollapsePreferences,
     pub presentation: workbench::WorkbenchPresentation,
     viewport: (f32, f32),
     source_system_ch: Option<(u8, f32)>,
     collapse_reveal: Option<workbench::TileId>,
     pub scroll: crate::scroll_site::ScrollWorkspace,
-    /// The Open popover's path field.
     pub path: TextInput,
-    /// The Save As popover's path field, filled from the focused document
-    /// when the popover opens.
     pub save_as_path: TextInput,
     pub(crate) command_palette: CommandState,
     pub(crate) command_menu_bar: CommandMenuBarState,
@@ -375,19 +330,15 @@ pub struct DesktopState {
     menu_return_focus: Option<NodeId>,
     menu_restore_focus: bool,
     last_content_focus: Option<NodeId>,
-    /// Which status chip's popover is open.
     pub(crate) status_bar: cambium::StatusBarState,
     pub(crate) open_popover: PopoverState,
     pub(crate) save_as_popover: PopoverState,
-    /// One-shot: the path popover whose field takes focus after this
-    /// dispatch, set when it opens.
     focus_path_field: Option<PathCommand>,
     pub message: Option<String>,
     pub(crate) catalog: Option<KnotFileCatalog>,
     pub(crate) capture_limit: usize,
     pub(crate) graph: GraphState,
     appearance_open: bool,
-    /// Installed Lua command packs and their panel (macro packs MP2).
     pub(crate) packs: crate::command_packs::PackState,
     font_licenses_open: bool,
     preferences: Option<PreferencesStore>,
@@ -398,14 +349,8 @@ pub struct DesktopState {
     pub(crate) readings: Vec<ReadingScript>,
     pub(crate) readings_load_notes: Vec<String>,
     pub(crate) composition: crate::composition::CompositionState,
-    /// Authenticated personal Knot relation history, adapted for the shared
-    /// opened-link view. Layout/history selection is transient window state.
     pub(crate) knot_relations: Option<crate::knot_relations::KnotRelationView>,
-    /// The script each Readings tile has chosen, by name, so a refresh that
-    /// adds or drops a file cannot silently arm a different reading.
     pub(crate) reading_scripts: HashMap<workbench::TileId, String>,
-    /// Transient app scope and temporal history. Source anchors are bookmarks,
-    /// never saved copies of document contents.
     pub(crate) context_navigation:
         ScopeNavigation<context_navigation::ContextPlace, context_navigation::ContextAnchor>,
     pub(crate) context_navigation_hint: Option<ScopeDirection>,
@@ -562,8 +507,6 @@ impl DesktopState {
         state
     }
 
-    /// Attach one read-only, already authenticated relation projection to this
-    /// desktop session. The projection confers no mutation capability.
     pub fn set_knot_relation_view(
         &mut self,
         view: Option<crate::knot_relations::KnotRelationView>,
@@ -580,8 +523,6 @@ impl DesktopState {
         }
     }
 
-    /// Hold the site at `folder` in the site panel, returning its index
-    /// page's path. Opening that page is the caller's business.
     pub fn attach_site(&mut self, folder: &Path) -> Option<PathBuf> {
         match site_host::Site::open(folder) {
             Ok(site) => {
@@ -604,8 +545,6 @@ impl DesktopState {
         }
     }
 
-    /// Open the launcher's further documents as tabs behind the focused one,
-    /// which stays in front, and say which paths would not open.
     pub fn open_behind(&mut self, sessions: Vec<KnotDocumentSession>, failures: &[String]) {
         let front = self.focused_key();
         let restoring_context = self.context_navigation_restoring;
@@ -627,13 +566,10 @@ impl DesktopState {
         }
     }
 
-    /// The focused document's key, if a document is open.
     pub fn focused_key(&self) -> Option<DocKey> {
         self.docs.focused()
     }
 
-    /// The focused document's entry, or the empty read-only placeholder while
-    /// no document is open.
     pub(crate) fn entry(&self) -> &DocumentEntry {
         self.docs
             .focused()
@@ -650,8 +586,6 @@ impl DesktopState {
         }
     }
 
-    /// Route window commands to `window`, as the harness's own, so a test
-    /// sees the closes this state asks for.
     #[cfg(test)]
     pub(crate) fn set_window(&mut self, window: WindowCommands) {
         self.window = window;
@@ -661,13 +595,10 @@ impl DesktopState {
         self.window.clone()
     }
 
-    /// Force a platform command layout in a headless acceptance test.
     pub fn set_command_chrome(&mut self, chrome: CommandChrome) {
         self.command_chrome = chrome;
     }
 
-    /// A document's entry by key, or the placeholder's once it has closed: a
-    /// tile pinned to a document reads that document, focused or not.
     pub(crate) fn entry_for(&self, key: DocKey) -> &DocumentEntry {
         self.docs.doc(key).unwrap_or(&self.placeholder)
     }
@@ -680,7 +611,6 @@ impl DesktopState {
         }
     }
 
-    /// The focused document's surface.
     pub fn document(&self) -> &KnotDocumentSurfaceState {
         &self.entry().document
     }
@@ -689,11 +619,8 @@ impl DesktopState {
         &mut self.entry_mut().document
     }
 
-    /// Open `entry` in a new tab, or focus the tab already showing the same
-    /// source. Returns the entry's key.
     fn open_entry(&mut self, entry: DocumentEntry) -> DocKey {
         let (title, fallback_identity) = entry.tab();
-        // Opening observes a binding without enrolling an ordinary file.
         let identity = entry
             .document
             .session()
@@ -712,7 +639,6 @@ impl DesktopState {
         key
     }
 
-    /// Whether a document send or saved-site checkpoint is in flight.
     pub(crate) fn submissions_busy(&self) -> bool {
         self.scroll.history.busy()
             || self.scroll.generation.busy()
@@ -720,8 +646,6 @@ impl DesktopState {
             || self.docs.docs().any(|(_, entry)| entry.site.busy())
     }
 
-    /// Whether a scenario must keep pumping frames before it can truthfully
-    /// inspect derived or externally confirmed state.
     pub(crate) fn background_busy(&self) -> bool {
         self.graph.busy()
             || self.submissions_busy()
@@ -730,7 +654,6 @@ impl DesktopState {
             || self.composition.busy()
     }
 
-    /// Observe checkpoint status and take finished sends into their documents.
     pub(crate) fn drain_submissions(&mut self) {
         self.drain_site_generation();
         if let Some(message) = self.scroll.history.drain() {
@@ -744,8 +667,6 @@ impl DesktopState {
         }
     }
 
-    /// A document's surface by key, or the placeholder's once that document
-    /// has closed: a tile's editor edits its own document, focused or not.
     pub(crate) fn surface_for(&self, key: DocKey) -> &KnotDocumentSurfaceState {
         self.docs
             .doc(key)
@@ -880,8 +801,6 @@ impl DesktopState {
             mere_view::MereViewRequest::Host(action) => {
                 self.graph.notice = Some(format!("Knot does not offer the graph action {action}."));
             },
-            // `MereViewRequest` is becoming `#[non_exhaustive]`: a request a
-            // later mere-view adds is declined with a notice until Knot routes it.
             #[allow(unreachable_patterns)]
             _ => {
                 self.graph.notice = Some("Knot does not handle that view request yet.".to_owned());
@@ -930,8 +849,6 @@ impl DesktopState {
             .spawn(move || {
                 let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                     let retained = port.retain_reviewed(&target, revision);
-                    // Completion permits close/reopen. Release the worker's
-                    // owner capability before notifying the host.
                     drop(port);
                     retained
                 }))
@@ -1002,7 +919,6 @@ impl DesktopState {
         self.document().snapshot().dirty || self.entry().recovery_candidate
     }
 
-    /// The facts a scenario asserts on. Grows as scenarios need more.
     pub(crate) fn scenario_snapshot(&self) -> taproot::ProbeSnapshot {
         let snapshot = self.document().snapshot();
         let has_reading = |kind| self.docs.readings().any(|(_, open, _)| open == kind);
@@ -1274,8 +1190,6 @@ impl DesktopState {
             .with_field("message", self.message.clone().unwrap_or_default())
     }
 
-    /// Set the maximum source bytes used by saved-revision review and each
-    /// catalog document in the asynchronous graph reading.
     pub fn set_capture_limit(&mut self, max_bytes: usize) {
         self.capture_limit = max_bytes;
         self.graph.invalidate_catalog();
@@ -1288,8 +1202,6 @@ impl DesktopState {
         self.entry_mut().prepared_capture_error = None;
     }
 
-    /// Read `key`'s saved revision through the catalog for review. Unsaved
-    /// edits are never part of it.
     pub(crate) fn prepare_capture_for(&mut self, key: DocKey) {
         let capture_limit = self.capture_limit;
         let (Some(entry), Some(catalog)) = (self.docs.doc_mut(key), self.catalog.as_ref()) else {
@@ -1366,8 +1278,6 @@ impl DesktopState {
         field_path(&self.path)
     }
 
-    /// Show `command`'s popover, and only it. Save As starts from the focused
-    /// document's own path.
     pub(crate) fn show_path_popover(&mut self, command: PathCommand) {
         let shown = PopoverState {
             open: true,
@@ -1485,8 +1395,6 @@ impl DesktopState {
         }
     }
 
-    /// Run `command` on its popover's path, closing the popover once it
-    /// succeeds.
     pub(crate) fn confirm_path(&mut self, command: PathCommand) {
         match command {
             PathCommand::Open => {
@@ -1652,7 +1560,6 @@ impl DesktopState {
         self.entry_mut().outline_error = None;
     }
 
-    /// Whether `key`'s fold snapshot no longer matches its source.
     fn fold_stale(&self, key: DocKey) -> bool {
         self.docs.doc(key).is_some_and(|entry| {
             entry.fold_snapshot.as_ref().is_none_or(|snapshot| {
@@ -1661,8 +1568,6 @@ impl DesktopState {
         })
     }
 
-    /// Bring the fold snapshot of every document a Folded tile shows up to
-    /// its source. Folds that still exist stay collapsed.
     fn sync_fold_snapshots(&mut self) {
         for key in self.reading_documents(ReadingKind::Folded) {
             if self.fold_stale(key)
@@ -1674,7 +1579,6 @@ impl DesktopState {
         }
     }
 
-    /// Focus `key`'s document for editing; the Folded tile stays open.
     pub(crate) fn edit_source(&mut self, key: DocKey) {
         self.focus_document(key);
         self.entry_mut().focus_source_requested = true;
@@ -1915,12 +1819,9 @@ impl DesktopState {
         }
     }
 
-    /// Rebind durable routes only against the documents and sites admitted by
-    /// this launch. Later opens do not revive an unavailable visit.
     pub(crate) fn restore_persisted_context_navigation(&mut self) {
         let rebound = self.context_navigation.try_map(|visit| {
             let mut anchor = visit.anchor.clone();
-            // A restored visit's source view counts as present, as it always has.
             if let Some(anchor) = anchor.as_mut() {
                 anchor.source_present = true;
             }
@@ -2349,10 +2250,6 @@ impl DesktopState {
         }
     }
 
-    /// Restore a source anchor without treating navigation as a text edit.
-    /// Writable sessions retain direction and affinity; the document API's
-    /// read-only range selector can restore the selected bytes but normalizes
-    /// direction and affinity to its forward range convention.
     fn restore_context_selection(
         entry: &mut DocumentEntry,
         document: DocKey,
@@ -2444,9 +2341,6 @@ impl DesktopState {
         });
     }
 
-    /// Pane presence describes the window, so a Preview pin/close must refresh
-    /// it across saved route bookmarks. Scroll positions stay with each
-    /// document; an inactive pane is never recreated from its stale bookmark.
     fn refresh_context_preview_presence(&mut self) {
         let refreshed = self.context_navigation.try_map_bookmarks(|visit| {
             let mut anchor = visit.anchor.clone();
@@ -2696,8 +2590,6 @@ impl DesktopState {
         }
     }
 
-    /// `key`'s entry while `action_snapshot` is still its fold snapshot. A
-    /// stale one brings the snapshot up to date and says so instead.
     fn fold_target(
         &mut self,
         key: DocKey,
@@ -2759,7 +2651,6 @@ impl DesktopState {
         }
     }
 
-    /// The documents the open reading tiles of `kind` show.
     pub(crate) fn reading_documents(&self, kind: ReadingKind) -> Vec<DocKey> {
         let mut keys: Vec<DocKey> = self
             .docs
@@ -2772,7 +2663,6 @@ impl DesktopState {
         keys
     }
 
-    /// Whether `key`'s outline snapshot no longer matches its source.
     fn outline_stale(&self, key: DocKey) -> bool {
         let Some(entry) = self.docs.doc(key) else {
             return false;
@@ -2793,7 +2683,6 @@ impl DesktopState {
         }
     }
 
-    /// Show or hide the reading of `kind` that follows the focused document.
     pub(crate) fn toggle_reading(&mut self, kind: ReadingKind) {
         if let Some(tile) = self.docs.following_reading(kind) {
             self.context_active_tile = Some(tile);
@@ -2833,9 +2722,6 @@ impl DesktopState {
                                 })
                         })
                         .map(|mut anchor| {
-                            // A new pane already starts at its origin. Avoid
-                            // queuing zero-offset no-op restores that delay the
-                            // first live focus/scroll observation.
                             if anchor.source_scroll.as_ref().is_some_and(|scroll| {
                                 matches!(scroll, context_navigation::ContextScrollAnchor::SourceByte { byte: 0 })
                             }) {
@@ -2849,11 +2735,6 @@ impl DesktopState {
                             }) {
                                 anchor.preview_scroll = None;
                             }
-                            // An explicit Show action may recreate a closed
-                            // Preview. Queue its old semantic position and the
-                            // Source position after the split has laid out.
-                            // Existing document-bound Preview tiles keep their
-                            // own presentation and are not retargeted here.
                             anchor.preview_present = Some(true);
                             (document, anchor)
                         })
@@ -2888,7 +2769,6 @@ impl DesktopState {
         }
     }
 
-    /// Show the Navigator, left of the documents, or close it.
     pub(crate) fn toggle_navigator(&mut self) {
         match self.docs.navigator() {
             Some(tile) => {
@@ -2911,8 +2791,6 @@ impl DesktopState {
         }
     }
 
-    /// Pin a reading tile to the document it shows, or let it follow the
-    /// focus again.
     pub(crate) fn toggle_pin(&mut self, tile: workbench::TileId) {
         let pinned = match self.docs.role(tile) {
             Some(TileRole::Reading { pinned, .. }) => *pinned,
@@ -2929,7 +2807,6 @@ impl DesktopState {
         self.refresh_context_preview_presence();
     }
 
-    /// Make `key` the focused document, as activating its tab does.
     pub(crate) fn focus_document(&mut self, key: DocKey) {
         if self.docs.focused() != Some(key) {
             let already_restoring = self.context_navigation_restoring;
@@ -2968,16 +2845,11 @@ impl DesktopState {
         }
     }
 
-    /// The readings directory this host offers. The panel never picks a path of
-    /// its own; the launcher supplies one or the lane stays empty.
     pub fn set_readings_root(&mut self, root: Option<PathBuf>) {
         self.readings_root = root;
         self.refresh_readings();
     }
 
-    /// The preferences file this host owns. Loading applies its appearance; a
-    /// file that cannot be read leaves defaults and says why, and a file a
-    /// newer Knot wrote loads what this one knows and says that.
     pub fn set_preferences_path(&mut self, path: Option<PathBuf>) {
         self.context_navigation_write_blocked = false;
         self.composition = crate::composition::CompositionState::configured(
@@ -3024,11 +2896,6 @@ impl DesktopState {
         }
     }
 
-    /// Opt in a standalone host to local document recovery. Embeddings that
-    /// never call this make no plaintext recovery writes.
-    /// Read Djinn's `mere/<domain>` route as the overmap layer above the
-    /// catalog graph. Builds without `mere-retention` have no layer and
-    /// decline session and archive requests.
     pub fn attach_mere_overlay(&mut self, domain: String, wake: HostWake) {
         #[cfg(feature = "mere-retention")]
         self.graph
@@ -3378,7 +3245,6 @@ impl DesktopState {
         self.preferences.as_ref()
     }
 
-    /// Change only local collapse thresholds, retaining unknown preference keys.
     pub fn set_collapse_preferences(&mut self, mut collapse: CollapsePreferences) {
         collapse.normalize();
         self.collapse = collapse;
@@ -3414,15 +3280,12 @@ impl DesktopState {
             }
         }
         self.presentation.apply(event);
-        // The application can restore the actual editor, including its retained
-        // selection, rather than the generic Workbench source container.
         self.presentation.focus_return_requested = false;
         if closing {
             self.entry_mut().focus_source_requested = true;
         }
     }
 
-    /// Every appearance control goes through here, so each change is saved.
     pub(crate) fn update_appearance(&mut self, change: impl FnOnce(&mut Appearance)) {
         let previous = self.appearance.clone();
         change(&mut self.appearance);
@@ -3450,7 +3313,6 @@ impl DesktopState {
         }
     }
 
-    /// Persist an explicit saved Tabard choice before changing visible appearance.
     pub fn select_theme_choice(
         &mut self,
         choice: Result<tabard::theme::choice::ThemeChoice, String>,
@@ -3479,8 +3341,6 @@ impl DesktopState {
         });
     }
 
-    /// Font roles retain the requested theme/mode even if it is unavailable.
-    /// Persist the full candidate before changing presentation or editor baseline.
     pub fn apply_font_preferences(&mut self, fonts: tabard::typography::FontPreferences) {
         let presentation = self.theme_session.resolve(&self.appearance);
         let mut candidate = self.appearance.clone();
@@ -3491,9 +3351,6 @@ impl DesktopState {
         match result {
             Ok(()) => {
                 self.appearance = candidate;
-                // Explicit application can also come from a host command.
-                // Keep unchanged controlled fields/carets, but reflect newly
-                // applied intent so the next Apply preserves ordered stacks.
                 for role in tabard::typography::FontRole::ALL {
                     let family = fonts.0.get(&role).and_then(|stack| stack.first())
                         .map_or("", tabard::typography::FontFamily::name);
@@ -3515,7 +3372,6 @@ impl DesktopState {
         let resolved = self.theme_session.resolve(&self.appearance);
         match resolved.presentation {
             tabard::ThemePresentation::Derived(mode) => mode.palette,
-            // Graph paint is typed data. Arbitrary CSS has no claimed palette.
             tabard::ThemePresentation::AuthoredStylesheet(_) => tinct::derive_palette_with(
                 &crate::appearance::seeds(resolved.mode.dark()),
                 tinct::ModeProfile {
@@ -3577,7 +3433,6 @@ impl DesktopState {
         self.readings_load_notes = notes;
     }
 
-    /// The script `tile` has chosen, while it is still in the folder.
     pub(crate) fn reading_script(&self, tile: workbench::TileId) -> Option<&ReadingScript> {
         let name = self.reading_scripts.get(&tile)?;
         self.readings.iter().find(|script| &script.name == name)
@@ -3597,8 +3452,6 @@ impl DesktopState {
         }
     }
 
-    /// Run `tile`'s chosen reading over its document's source, synchronously.
-    /// The budget is the lane's own; a runaway returns a receipt, not a hang.
     pub(crate) fn run_reading(&mut self, tile: workbench::TileId) {
         let Some(script) = self.reading_script(tile).cloned() else {
             self.message = Some("Choose a reading before running one.".to_owned());
@@ -3635,8 +3488,6 @@ impl DesktopState {
         }
     }
 
-    /// A reading is derived state: it is stale the moment its source moves.
-    /// The tile says so and keeps showing it rather than closing itself.
     pub(crate) fn reading_is_stale(&self, key: DocKey) -> bool {
         let Some(entry) = self.docs.doc(key) else {
             return false;
@@ -3649,8 +3500,6 @@ impl DesktopState {
             || entry.reading_source.as_deref() != Some(current.text.as_str())
     }
 
-    /// Select a reading row's source range in `key`'s document, focusing
-    /// that document first.
     pub(crate) fn select_reading_row_in(&mut self, key: DocKey, index: usize) {
         self.focus_document(key);
         self.select_reading_row(index);
@@ -3695,14 +3544,12 @@ impl DesktopState {
         self.entry_mut().clear_reading();
     }
 
-    /// Whether a tile that has closed still keeps state here.
     fn closed_tiles_hold_state(&self) -> bool {
         self.reading_scripts
             .keys()
             .any(|tile| self.docs.role(*tile).is_none())
     }
 
-    /// Drop the state closed tiles kept.
     fn prune_tile_state(&mut self) {
         let docs = &self.docs;
         self.reading_scripts
@@ -3717,8 +3564,6 @@ impl DesktopState {
         self.packs.panel_open = !self.packs.panel_open;
     }
 
-    /// Open Knot's command packs under `data_root/command-packs` (macro packs
-    /// D5); `None` leaves them unavailable with a reason.
     pub fn set_command_packs_root(&mut self, data_root: Option<PathBuf>) {
         self.packs = match data_root {
             Some(root) => crate::command_packs::PackState::open(&root),
@@ -3726,8 +3571,6 @@ impl DesktopState {
         };
     }
 
-    /// Select a preview heading's source range in `document` (the focused
-    /// one when `None`), focusing that document first.
     pub(crate) fn select_preview_heading(
         &mut self,
         document: Option<DocKey>,
@@ -3763,8 +3606,6 @@ impl DesktopState {
         }
     }
 
-    /// Select an outline row's source range in `key`'s document, focusing
-    /// that document first.
     fn select_outline_item_in(
         &mut self,
         key: DocKey,
@@ -3832,8 +3673,6 @@ impl DesktopState {
         self.persist_context_navigation();
     }
 
-    /// Compare the focused document with disk, and show the result in a
-    /// Changes tile.
     fn compare_disk(&mut self) {
         let Some(key) = self.focused_key() else {
             return;
@@ -3842,7 +3681,6 @@ impl DesktopState {
         self.show_changes_for(key);
     }
 
-    /// Compare `key`'s buffer with its file as it is on disk now.
     pub(crate) fn compare_disk_for(&mut self, key: DocKey) {
         let Some(entry) = self.docs.doc_mut(key) else {
             return;
@@ -3855,8 +3693,6 @@ impl DesktopState {
                         address: snapshot.source.address,
                         buffer_text: snapshot.text,
                         disk_text,
-                        // A restored candidate has no saved baseline with
-                        // authority over the original; the UI labels this.
                         disk_changed_since_baseline: false,
                     }
                 }),
@@ -3884,8 +3720,6 @@ impl DesktopState {
         }
     }
 
-    /// Bring forward a Changes tile showing `key`, opening one that follows
-    /// the focus when none does.
     fn show_changes_for(&mut self, key: DocKey) {
         let showing = self
             .docs
@@ -3982,8 +3816,6 @@ impl DesktopState {
         }
     }
 
-    /// Readings and bindings follow the focused document: bring them up to
-    /// date after the focus moves. Each document holds its own site page.
     fn after_focus_change(&mut self) {
         if !self.context_navigation_restoring
             && let Some(key) = self.focused_key()
@@ -4029,8 +3861,6 @@ impl DesktopState {
         }
     }
 
-    /// Open `path` in a new tab, or switch to the tab already showing it.
-    /// `false` when it could not.
     pub(crate) fn open_path(&mut self, path: PathBuf) -> bool {
         if knot_document::is_retired_knot_path(&path) {
             self.message = Some(knot_document::RETIRED_KNOT_FORMAT.into());
@@ -4178,8 +4008,6 @@ impl DesktopState {
         self.request(PendingAction::Reload);
     }
 
-    /// Save the focused document for a pending action: Save As from the path
-    /// field for scratch, an ordinary save otherwise.
     fn save_for_pending(&mut self) -> bool {
         self.admit_edited_documents();
         let Some(key) = self.focused_key() else {
@@ -4209,7 +4037,6 @@ impl DesktopState {
         }
     }
 
-    /// Documents with unsaved changes, in the order they were opened.
     pub(crate) fn dirty_documents(&self) -> Vec<DocKey> {
         self.docs
             .docs()
@@ -4225,8 +4052,6 @@ impl DesktopState {
         };
         match action {
             PendingAction::Quit => {
-                // Save every file-backed document. A scratch document or a
-                // refused save stays listed, and the window stays open.
                 let focused = self.focused_key();
                 let mut failures = Vec::new();
                 for key in self.dirty_documents() {
@@ -4272,8 +4097,6 @@ impl DesktopState {
                 }
             },
             PendingAction::CloseSite(site) => {
-                // Save every unsaved page and metadata draft of the site; the
-                // site closes once none is left.
                 let focused = self.focused_key();
                 let mut failures = Vec::new();
                 for key in self.site_dirty_pages(site) {
@@ -4385,7 +4208,6 @@ impl DesktopState {
         }
     }
 
-    /// Leave a summary prompt and show the first tab it listed.
     fn review_pending(&mut self) {
         let Some(action) = self.pending.take() else {
             return;
@@ -4399,8 +4221,6 @@ impl DesktopState {
         }
     }
 
-    /// What a summary prompt lists: the unsaved documents and metadata tiles
-    /// of the window when quitting, of one site when closing it.
     fn pending_lists(&self, action: &PendingAction) -> (Vec<DocKey>, Vec<workbench::TileId>) {
         match action {
             PendingAction::CloseSite(site) => {
@@ -4414,9 +4234,6 @@ impl DesktopState {
         self.pending = None;
     }
 
-    /// Apply a gesture from the frame: activation moves the focus, a close
-    /// preflights its document, a divider move applies. Drags between stacks
-    /// are declined until the workspace adopts them.
     fn on_workspace_event(&mut self, event: WorkspaceEvent) {
         match &event {
             WorkspaceEvent::Tile(TileEvent::Activated(tile)) => {
@@ -4510,7 +4327,6 @@ impl DesktopState {
         }
     }
 
-    /// Close a document's tab without asking; its entry goes with it.
     pub(crate) fn close_document(&mut self, key: DocKey) {
         let retaining = self
             .retention_busy
@@ -4526,8 +4342,6 @@ impl DesktopState {
                 Some("Wait for retention to finish before closing this document.".to_owned());
             return;
         }
-        // Direct clean-tab close has no unsaved bytes; only explicit Discard
-        // or a successful Save may clear an existing recovery copy.
         let label = self
             .docs
             .doc(key)
@@ -4576,9 +4390,6 @@ impl DesktopState {
     }
 }
 
-/// The sentence a refused or failed `action` posts to the message line: the
-/// refusal in knot-document's words, which the save chip shows too, then
-/// what to do about it.
 fn intent_error_label(action: &str, error: KnotDocumentIntentErrorV1) -> String {
     match error {
         KnotDocumentIntentErrorV1::Refused(refusal) => {
@@ -4600,8 +4411,6 @@ fn intent_error_label(action: &str, error: KnotDocumentIntentErrorV1) -> String 
     }
 }
 
-/// The retention chip's popover: everything the retention block held, its
-/// actions included (slice 1 step 5d).
 fn retention_detail(state: &DesktopState) -> DesktopView {
     {
         let destinations = if state.retention_targets.is_empty() {
@@ -4733,8 +4542,6 @@ fn retention_detail(state: &DesktopState) -> DesktopView {
     }
 }
 
-/// The catalog chip's popover: the document's ID, or why it has none, with
-/// Retry catalog after a failure (slice 1 step 5d).
 fn catalog_detail(state: &DesktopState) -> DesktopView {
     let status: DesktopView = if let Some(id) = &state.entry().catalog_id {
         Box::new(
@@ -4783,7 +4590,6 @@ fn catalog_detail(state: &DesktopState) -> DesktopView {
     Box::new(el("div", (status, candidates)).attr("class", "knot-status-detail"))
 }
 
-/// Where the focused document stands in the catalog; `None` without one.
 fn catalog_state(state: &DesktopState) -> Option<crate::status::Catalog> {
     use crate::status::Catalog;
     state.catalog.as_ref()?;
@@ -4797,7 +4603,6 @@ fn catalog_state(state: &DesktopState) -> Option<crate::status::Catalog> {
     })
 }
 
-/// Whether the retention chip shows: where the retention block did.
 fn retention_shown(state: &DesktopState) -> bool {
     !(state.document().snapshot().format.native_source() && state.retention_targets.is_empty())
 }
@@ -4815,8 +4620,6 @@ fn retention_state(state: &DesktopState) -> crate::status::Retention {
     }
 }
 
-/// The serving chip's popover: the served site's address with Stop serving,
-/// or why nothing is served with Publish locally (slice 1 step 5d).
 fn serving_detail(state: &DesktopState) -> DesktopView {
     let focused = state
         .site_page()
@@ -4961,8 +4764,6 @@ pub fn desktop_view(state: &DesktopState) -> DesktopView {
         } else {
             Box::new(el("div", ()))
         };
-        // Saves refuse while the file is unreadable; say so where the controls
-        // are, and offer the one action that may overwrite it.
         let preferences_note: DesktopView = match state
             .preferences
             .as_ref()
@@ -5502,7 +5303,6 @@ pub fn desktop_view(state: &DesktopState) -> DesktopView {
     )
 }
 
-/// A toolbar control projected from the catalog's current availability.
 fn command_button(state: &DesktopState, id: &'static str, label: &'static str) -> DesktopView {
     let reason = commands::disabled_reason(state, id);
     let mark = match id {
@@ -5523,8 +5323,6 @@ fn command_button(state: &DesktopState, id: &'static str, label: &'static str) -
     Box::new(control)
 }
 
-/// The contextual route controls sit beside the command chrome. Their routes
-/// follow live document ancestry; Source, Preview and Outline remain peer views.
 fn scope_context_view(state: &DesktopState) -> DesktopView {
     use context_navigation::ContextPlace;
     let Some(current) = state.current_context_place() else {
@@ -5594,8 +5392,6 @@ fn scope_context_view(state: &DesktopState) -> DesktopView {
     )
 }
 
-/// A command-row button that shows or hides the reading of `kind` following
-/// the focused document, naming that tile's region while it is open.
 fn reading_toggle(
     state: &DesktopState,
     kind: ReadingKind,
@@ -5631,8 +5427,6 @@ fn reading_toggle(
     }
 }
 
-/// The command row's Navigator toggle, naming the Navigator's region while
-/// it is open.
 fn navigator_toggle(state: &DesktopState) -> DesktopView {
     let open = state.docs.navigator();
     let toggle = cambium::icon_button(
@@ -5669,13 +5463,10 @@ fn graph_toggle(state: &DesktopState) -> DesktopView {
     }
 }
 
-/// The id of a reading tile's region.
 fn reading_region_id(tile: workbench::TileId) -> String {
     format!("knot-reading-{}", tile.0)
 }
 
-/// A command that takes a path: its button opens a popover holding a
-/// single-line path field and the command's own button; Enter runs it too.
 fn path_popover(state: &DesktopState, command: PathCommand, hidden_trigger: bool) -> DesktopView {
     let (label, shown, field_id, trigger_id, confirm_id) = match command {
         PathCommand::Open => (
@@ -5960,7 +5751,6 @@ fn client_command_popovers(state: &DesktopState) -> DesktopView {
     )
 }
 
-/// A typed path, or the sentence that asks for one.
 fn field_path(field: &TextInput) -> Result<PathBuf, String> {
     let value = field.text().trim();
     if value.is_empty() {
@@ -5970,8 +5760,6 @@ fn field_path(field: &TextInput) -> Result<PathBuf, String> {
     }
 }
 
-/// A path as a person reads it: without the Windows verbatim prefix a
-/// canonical path carries (D5).
 pub fn display_path(path: &Path) -> String {
     let text = path.display().to_string();
     if let Some(rest) = text.strip_prefix(r"\\?\UNC\") {
@@ -5983,9 +5771,6 @@ pub fn display_path(path: &Path) -> String {
     }
 }
 
-/// One document tile: its editor and the panels read from it, the writing
-/// area the window had before tabs. The panels read the focused entry, which
-/// is the document a single stack shows.
 fn document_tile(state: &DesktopState, key: DocKey) -> DesktopView {
     let highlight = state.appearance.highlight;
     let document: DesktopView = Box::new(lens(
@@ -6034,7 +5819,6 @@ fn graph_view(state: &DesktopState) -> DesktopView {
             mere_view::mere_view(
                 view,
                 |state: &mut DesktopState, event| {
-                    // An opened or closed tier card changes the catalog's area.
                     let open = state.graph_open_nodes();
                     let model = state.graph.model(&open);
                     let (width, height) = state.graph.size;
@@ -6048,10 +5832,6 @@ fn graph_view(state: &DesktopState) -> DesktopView {
     )
 }
 
-/// The Workbench frame: every open document as a tab, its tile rendered on
-/// demand through an identity lens so the tile can read the whole window's
-/// state. A document's tab carries its mark: needs attention after a
-/// refusal, else unsaved changes.
 fn document_frame(state: &DesktopState) -> DesktopView {
     let current = state.docs.focused().and_then(|key| state.docs.tile_of(key));
     let model = WorkspaceModel {
@@ -6109,7 +5889,6 @@ fn tile_view(state: &DesktopState, tile: workbench::TileId) -> DesktopView {
     }
 }
 
-/// A reading's tab title.
 pub(crate) fn reading_title(kind: ReadingKind) -> &'static str {
     match kind {
         ReadingKind::Outline => "Outline",
@@ -6122,8 +5901,6 @@ pub(crate) fn reading_title(kind: ReadingKind) -> &'static str {
     }
 }
 
-/// A reading tile: a header naming the reading and the document it reads,
-/// with a Pin that keeps it on that document, above the reading itself.
 fn reading_tile(
     state: &DesktopState,
     tile: workbench::TileId,
@@ -6183,8 +5960,6 @@ fn reading_tile(
     ))
 }
 
-/// The outline of `key`'s document: a row per heading that selects its
-/// source range in that document.
 fn outline_body(state: &DesktopState, key: DocKey) -> DesktopView {
     let Some(entry) = state.docs.doc(key) else {
         return Box::new(el("div", ()));
@@ -6246,9 +6021,6 @@ fn ancestor_has_id<D: LayoutDom>(dom: &D, focused: D::NodeId, id: &str) -> bool 
     false
 }
 
-/// The document whose tile holds `node`, read off the tile's
-/// `data-knot-document`.
-/// The nearest value of attribute `name` on `node` or an ancestor.
 fn ancestor_attribute<D: LayoutDom>(dom: &D, node: D::NodeId, name: &str) -> Option<String> {
     let namespace = Namespace::from("");
     let local = LocalName::from(name);
@@ -6275,10 +6047,6 @@ fn document_key_of<D: LayoutDom>(dom: &D, node: D::NodeId) -> Option<DocKey> {
     None
 }
 
-/// Cambium's editable application fields are focusable divs, not native
-/// textarea elements. Their committed buffer is exposed on this marker; the
-/// role alone also appears on host wrappers and is not enough to identify the
-/// focused editing node.
 fn is_cambium_textbox<D: LayoutDom>(dom: &D, node: D::NodeId) -> bool {
     let namespace = Namespace::from("");
     dom.attribute(node, &namespace, &LocalName::from("role"))
@@ -6298,8 +6066,6 @@ fn is_text_control<D: LayoutDom>(dom: &D, node: D::NodeId) -> bool {
         || is_cambium_textbox(dom, node)
 }
 
-/// Whether `node` is the active document's editable Cambium text field (or a
-/// legacy textarea while a surface is transitioning between host versions).
 fn is_source_text_field<D: LayoutDom>(dom: &D, node: D::NodeId) -> bool {
     let is_legacy_textarea =
         LayoutDom::element_name(dom, node).is_some_and(|name| std::convert::AsRef::<str>::as_ref(&name.local) == "textarea");
@@ -6453,8 +6219,6 @@ pub fn focused_text(runner: &DesktopRunner) -> Option<FocusedTextSlot<DesktopSta
     None
 }
 
-/// Whether keyboard focus is in an open document's source editor. Scenario
-/// receipts use this host fact instead of inferring focus from visible text.
 pub(crate) fn source_is_focused(runner: &DesktopRunner) -> bool {
     let Some(focused) = runner.focus() else {
         return false;
@@ -6578,9 +6342,6 @@ pub fn close_request(runner: &mut DesktopRunner, request: CloseRequest) -> Close
     disposition
 }
 
-/// Complete an outline activation after the click has rebuilt the retained
-/// tree. The click target itself is a button, so focus must be returned to the
-/// existing document text field before the next key or IME event is routed.
 pub fn after_dispatch(
     ctx: &mut AppCtx<'_, DesktopState, fn(&DesktopState) -> DesktopView, DesktopView>,
 ) {
@@ -6595,8 +6356,6 @@ pub fn after_dispatch(
     if ctx.runner.state().submissions_busy() {
         ctx.runner.update(DesktopState::drain_submissions);
     }
-    // An edit or page change since the last dispatch: drop the fold state of
-    // headings the source no longer has before the next toggle can see it.
     if ctx.runner.state().micron_folds_need_sync() {
         ctx.runner.update(DesktopState::sync_micron_folds);
     }
@@ -6627,8 +6386,6 @@ pub fn after_dispatch(
         .reading_documents(ReadingKind::Outline)
         .into_iter()
         .any(|key| state.outline_stale(key));
-    // A Folded tile follows its source: an edit re-derives the folds rather
-    // than closing the tile, and the folds that still exist stay collapsed.
     let folds_need_sync = state
         .reading_documents(ReadingKind::Folded)
         .into_iter()
@@ -6650,10 +6407,6 @@ pub fn after_dispatch(
     focus_pending_source(ctx);
 }
 
-/// Complete an application focus intent after the destination subtree exists.
-/// Host dispatch normally does this immediately; frame preparation also drains
-/// intents raised by retained runner dispatch (including scenario key input).
-/// Keep the request if its editor has not mounted yet, so a layout cannot lose it.
 fn focus_pending_source(
     ctx: &mut AppCtx<'_, DesktopState, fn(&DesktopState) -> DesktopView, DesktopView>,
 ) -> bool {
@@ -6689,9 +6442,6 @@ fn focus_pending_source(
         ctx.runner
             .update(|state| state.entry_mut().focus_source_requested = false);
         ctx.runner.set_focus(Some(target));
-        // The source keeps its own caret/selection scroll, but returning to it
-        // must not scroll the fixed application chrome out of the window.
-        // Requests resolve after caret-follow in the host's next layout.
         if let Some(workspace) = workspace {
             ctx.scroll_into_view(workspace, ScrollAlign::Start);
         }
@@ -6700,7 +6450,6 @@ fn focus_pending_source(
     false
 }
 
-/// Put focus in the field of a path popover that has just opened.
 fn focus_path_field(
     ctx: &mut AppCtx<'_, DesktopState, fn(&DesktopState) -> DesktopView, DesktopView>,
 ) {
@@ -6753,9 +6502,6 @@ fn sync_command_query(
     }
 }
 
-/// Arrow keys can change the palette's active descendant while focus stays in
-/// its query field. Keep that row inside the list's bounded scrollport, rather
-/// than relying on focus-follow (the option itself never receives focus).
 fn reveal_palette_selection(
     ctx: &mut AppCtx<'_, DesktopState, fn(&DesktopState) -> DesktopView, DesktopView>,
 ) {
@@ -6893,7 +6639,6 @@ fn track_content_focus(
     }
 }
 
-/// Drain worker completions after a host wake and rebuild the retained view.
 pub fn after_wake(
     ctx: &mut AppCtx<'_, DesktopState, fn(&DesktopState) -> DesktopView, DesktopView>,
 ) {
@@ -6932,8 +6677,6 @@ pub fn after_wake(
     }
 }
 
-/// Capture semantic reading positions after layout, and apply queued restores
-/// only after the destination tile has a live rendered target.
 pub fn context_navigation_after_frame(
     ctx: &mut AppCtx<'_, DesktopState, fn(&DesktopState) -> DesktopView, DesktopView>,
 ) {
@@ -7210,8 +6953,6 @@ fn context_scroll_target(
                 }
         }).collect::<Vec<_>>()
     };
-    // Restoration targets may be completely offscreen. Paint geometry proves
-    // the live semantic node exists; visible geometry is used for capture.
     nodes.into_iter().find(|node| ctx.painted_rect(*node).is_some())
 }
 
@@ -7228,8 +6969,6 @@ fn capture_context_scroll(
                 })
             {
                 state.context_active_tile = Some(tile);
-                // Ordinary focus in another peer view is a view change, not a
-                // new route. The visit keeps its current contextual place.
                 state.capture_context_visit();
                 state.persist_context_navigation();
             }
@@ -7437,8 +7176,6 @@ fn capture_context_scroll(
     });
 }
 
-/// The desktop's frame hook: measure any recipe cards waiting on the previous
-/// layout, then the graph tile.
 pub fn graph_frame(
     ctx: &mut AppCtx<'_, DesktopState, fn(&DesktopState) -> DesktopView, DesktopView>,
 ) -> bool {
@@ -7446,8 +7183,6 @@ pub fn graph_frame(
     graph_tile_frame(ctx) || measuring
 }
 
-/// Measure the graph's actual tile and register the shared component's paint
-/// leaf from the same model and layout used by its native targets.
 fn graph_tile_frame(
     ctx: &mut AppCtx<'_, DesktopState, fn(&DesktopState) -> DesktopView, DesktopView>,
 ) -> bool {
@@ -7503,8 +7238,6 @@ fn graph_tile_frame(
     chrome_changed || focus_changed || current != size
 }
 
-/// Run after real host layout, including resize and UI zoom. Harness drives
-/// this same hook, so no test-only window-size state can mask a native failure.
 fn update_collapse_layout(
     ctx: &mut AppCtx<'_, DesktopState, fn(&DesktopState) -> DesktopView, DesktopView>,
 ) -> bool {
@@ -7560,9 +7293,6 @@ fn update_collapse_layout(
             _ => 0.0,
         },
     );
-    // Anchor each drawer to its own measured rail. Coordinates are translated
-    // from the host viewport into the positioned workspace, then clamped by
-    // overlay_surface; a right reading therefore opens against the right edge.
     for stack in &mut presentation.stacks {
         if let Some(drawer) = stack
             .collapsed
@@ -7631,7 +7361,6 @@ fn update_collapse_layout(
 }
 
 pub const DESKTOP_CSS: &str = concat!(
-    // Empty app-owned buffers need a block height to remain visible/clickable.
     ".knot-workspace [role=\"textbox\"][data-cambium-text-value] { min-height:1.2em; }",
     ".knot-workspace [role=\"textbox\"][data-cambium-text-value]:not([aria-multiline=\"true\"]) { padding:4px 6px; border:1px solid; border-radius:4px; box-sizing:border-box; background:transparent; color:inherit; }",
     ".knot-workspace { display:flex; flex-direction:column; gap:12px; padding:20px 20px 0; height:100vh; box-sizing:border-box; }",
@@ -7730,16 +7459,9 @@ pub const DESKTOP_CSS: &str = concat!(
     ".knot-link-actions { min-width:0; display:flex; flex-wrap:wrap; gap:6px; }",
     ".knot-frame { position:relative; min-width:0; flex:1 1 0px; min-height:0; }",
     ".knot-graph { width:100%; height:100%; min-width:0; min-height:0; }",
-    // Keep these exemptions inside the Graph tile. Extra overflow clips around
-    // the positioned notice and self-clipping graph blank netrender's whole
-    // native frame; ordinary Workbench content slots remain scrollable.
     ".knot-graph > .mere-view { max-width:100%; max-height:100%; overflow:visible; }",
-    // Knot's workspace-wide button treatment must not turn Mere's transparent
-    // graph hit targets into visible boxes over their node labels.
     ".knot-graph button.graph-canvas-swatch-node { padding:0; border:0; border-radius:0; background:transparent; color:inherit; }",
     ".knot-graph button.graph-canvas-swatch-node:hover { background:transparent; }",
-    // The same for the relation cells: each spans its whole segment, so the
-    // workspace treatment would draw every catalog link as a grey bar.
     ".knot-graph button.graph-canvas-swatch-relation { padding:0; border:0; border-radius:0; background:transparent; color:inherit; }",
     ".knot-graph button.graph-canvas-swatch-relation:hover { background:transparent; }",
     ".knot-frame .frisket-tabbar { flex:0 0 30px; height:30px; align-items:flex-end; gap:2px; padding:0 6px; border-bottom:1px solid; overflow:hidden; }",
@@ -7969,8 +7691,6 @@ mod tests {
     fn drawer_escape_from_retained_scenario_dispatch_restores_source_during_frame() {
         let mut hooks = crate::host_hooks();
         hooks.after_frame = Box::new(|ctx| {
-            // Mesquite's key verb dispatches to the retained runner after a
-            // frame; unlike physical host input it does not run after_dispatch.
             ctx.runner
                 .dispatch_key(cambium::KeyEvent::new(cambium::Key::Named(
                     cambium::NamedKey::Escape,
@@ -8198,7 +7918,6 @@ mod tests {
         catalog: Option<KnotFileCatalog>,
     ) -> Harness<DesktopState, fn(&DesktopState) -> DesktopView, DesktopView> {
         let mut state = DesktopState::with_catalog(session, WindowCommands::new(), None, catalog);
-        // These legacy toolbar fixtures exercise the supported plain command row.
         state.set_command_chrome(CommandChrome::PlainRow);
         let mut host = Harness::with_hooks(
             Init {
@@ -8330,8 +8049,6 @@ mod tests {
             assert!(state.docs.workspace().tiled().find(tile).is_some());
         }
 
-        // Explicitly closing the centre placeholder must not make New join
-        // either surviving side stack.
         state.docs.close(graph);
         assert!(state.docs.graph().is_none());
         for tile in [navigator, reading, site_tile] {
@@ -8521,7 +8238,6 @@ mod tests {
                 .unwrap()
                 .insert_str("changed");
         });
-        // A real filesystem refusal, after the document was opened successfully.
         std::fs::remove_file(&path).unwrap();
         std::fs::create_dir(&path).unwrap();
         host.layout_at(1100.0, 700.0);
@@ -8846,8 +8562,6 @@ mod tests {
             .find_map(|child| named_node(dom, child, name))
     }
 
-    /// Find the actual Cambium editing node, not the role-bearing document
-    /// wrapper around it.
     fn cambium_text_field(
         dom: &genet_scripted_dom::ScriptedDom,
         node: genet_scripted_dom::NodeId,
@@ -8889,8 +8603,6 @@ mod tests {
             .find_map(|child| class_node(dom, child, class))
     }
 
-    /// D1: the editor paints the width of the column its tile gives it, not
-    /// the window's.
     #[test]
     fn the_editor_fills_its_column_and_no_more() {
         for width in [1100.0, 640.0] {
@@ -8912,8 +8624,6 @@ mod tests {
         }
     }
 
-    /// A short reading beside a long document still fills its stack, so the
-    /// tile's surface does not stop where its content does.
     #[test]
     fn a_short_reading_tile_fills_its_stack() {
         let mut host = harness(KnotDocumentSession::scratch(
@@ -8949,8 +8659,6 @@ mod tests {
         }
     }
 
-    /// Step 5: a tile taller than its stack scrolls inside it, and the tile
-    /// beside it and the window stay put.
     #[test]
     fn a_tall_tile_scrolls_inside_its_stack_and_the_tile_beside_it_stays() {
         let source = format!("# Notes\n\n{}", "A line of field notes.\n".repeat(120));
@@ -8989,8 +8697,6 @@ mod tests {
         assert_eq!(host.viewport_scroll(), (0.0, 0.0), "the window stayed");
     }
 
-    /// Open a status chip's popover by clicking the chip itself, and check
-    /// that it opened, so what a test then reads or misses is really there.
     fn open_chip(host: &mut DesktopHarness, key: &str) {
         if host.state().status_bar.open.as_deref() == Some(key) {
             return;
@@ -9012,8 +8718,6 @@ mod tests {
         );
     }
 
-    /// Step 5c: one click on another chip opens its popover, and a click in
-    /// the document, outside the popover, closes it.
     #[test]
     fn a_chip_click_switches_popovers_and_a_click_outside_closes_them() {
         let mut host = harness(KnotDocumentSession::scratch(SCRATCH_ADDRESS, "# Notes\n"));
@@ -9037,8 +8741,6 @@ mod tests {
         );
     }
 
-    /// Step 5c: a refused save raises the save chip, posts its sentence to the
-    /// message line, marks its tab, and shows the refusal in the chip's popover.
     #[test]
     fn a_refused_save_raises_its_chip_posts_its_sentence_and_marks_its_tab() {
         let temp = tempdir().unwrap();
@@ -9105,7 +8807,6 @@ mod tests {
         );
     }
 
-    /// The document the active reading tile's header names.
     fn active_reading_document(host: &DesktopHarness) -> Option<String> {
         let dom = host.runner().dom();
         let dom = dom.borrow();
@@ -9278,12 +8979,9 @@ mod tests {
         assert!(selected.contains("Second"), "selected {selected:?}");
     }
 
-    /// A reading script that lists every heading as a row over its span.
     const HEADING_ROWS: &str = "local out = {}\nfor _, h in ipairs(outline()) do\n  \
                                 out[#out + 1] = row(h.label, h.span)\nend\nreturn out\n";
 
-    /// A document `a.djot` with two headings and a readings folder holding
-    /// `scripts`, open in a laid-out harness.
     fn readings_host(scripts: &[&str]) -> (tempfile::TempDir, DesktopHarness) {
         let temp = tempdir().unwrap();
         let path = temp.path().join("a.djot");
@@ -9371,7 +9069,6 @@ mod tests {
         );
     }
 
-    /// D2: a long document name gives way before the Pin button.
     #[test]
     fn a_long_document_name_stops_short_of_the_pin_button() {
         let temp = tempdir().unwrap();
@@ -9622,8 +9319,6 @@ mod tests {
         assert!(class_node(&dom, dom.document(), "knot-folding").is_some());
     }
 
-    /// The visible rows of the folded source: each row's source line and
-    /// its text, gutter and line together.
     fn folded_rows(host: &DesktopHarness) -> Vec<(String, String)> {
         let dom = host.runner().dom();
         let dom = dom.borrow();
@@ -9643,8 +9338,6 @@ mod tests {
 
     const TWO_SECTIONS: &str = "# First\n\n- one\n- two\n\n# Second\n\nbody\n";
 
-    /// D4: a fold's control sits in the gutter of the line it starts on,
-    /// and collapsing it ends that line with the marker.
     #[test]
     fn a_gutter_toggle_folds_its_section_beside_its_heading() {
         let mut host = harness(KnotDocumentSession::scratch(SCRATCH_ADDRESS, TWO_SECTIONS));
@@ -10034,8 +9727,6 @@ mod tests {
         host: &mut Harness<DesktopState, fn(&DesktopState) -> DesktopView, DesktopView>,
     ) {
         host.request_close(CloseRequest::Native);
-        // KeepVisible requests a native redraw. Supply that frame explicitly
-        // before resolving newly created prompt controls in the windowless host.
         host.layout_at(900.0, 640.0);
     }
 
@@ -10235,8 +9926,6 @@ mod tests {
         });
     }
 
-    /// Run Open on what the Open popover's field holds, opening the popover
-    /// unless a failed open left it open.
     fn confirm_open(host: &mut DesktopHarness) -> bool {
         (host.state().open_popover.open
             || host.click_on(&Selector::role("button").with_attr("id", "knot-open")))
@@ -10248,7 +9937,6 @@ mod tests {
         assert!(confirm_open(host));
     }
 
-    /// Save the focused document as `path` through the Save As popover.
     fn save_as_through(host: &mut DesktopHarness, path: &Path) -> bool {
         if !host.state().save_as_popover.open
             && !host.click_on(&Selector::role("button").with_attr("id", "knot-save-as"))
@@ -10259,7 +9947,6 @@ mod tests {
         host.click_on(&Selector::role("button").with_attr("id", "knot-save-as-confirm"))
     }
 
-    /// Whether keyboard focus sits inside the element with `id`.
     fn focus_inside(host: &DesktopHarness, id: &str) -> bool {
         let Some(focused) = host.focus() else {
             return false;
@@ -10306,8 +9993,6 @@ mod tests {
             let dom = host.runner().dom();
             let dom = dom.borrow();
             assert_eq!(count_class(&dom, dom.document(), "frisket-tab"), 3);
-            // The edited file and the draft carry the unsaved mark; the
-            // untouched file does not.
             assert_eq!(count_class(&dom, dom.document(), "tab-mark"), 2);
             let marked = attr_node(&dom, dom.document(), "data-mark", "modified");
             assert!(marked.is_some());
@@ -10425,7 +10110,6 @@ mod tests {
         assert_eq!(host.state().docs.len(), 1);
         assert!(host.state().document().snapshot().dirty);
 
-        // A refused save keeps both the prompt and the tab.
         std::fs::write(&first, "external\n").unwrap();
         assert!(close_tab(&mut host, "first.djot"));
         assert!(host.click_on(&Selector::role("button").with_attr("id", "knot-confirm-save")));
@@ -10506,12 +10190,10 @@ mod tests {
             assert!(prompt.contains(label), "{label} is listed");
         }
 
-        // Cancel changes nothing.
         assert!(host.click_on(&Selector::role("button").containing("Cancel")));
         assert!(host.state().pending.is_none());
         assert_eq!(host.state().dirty_documents().len(), 3);
 
-        // Save all writes the files; the scratch stays listed and the window stays.
         request_native_close(&mut host);
         assert!(host.click_on(&Selector::role("button").with_attr("id", "knot-confirm-save")));
         assert!(!host.close_requested());
@@ -10521,13 +10203,11 @@ mod tests {
         assert_eq!(host.state().pending, Some(PendingAction::Quit));
         assert!(confirm_text(&host).contains(&format!("{SCRATCH_ADDRESS} has unsaved changes.")));
 
-        // Review shows the first listed document and dismisses the prompt.
         assert!(host.click_on(&Selector::role("tab").containing("first.djot")));
         assert!(host.click_on(&Selector::role("button").with_attr("id", "knot-confirm-review")));
         assert!(host.state().pending.is_none());
         assert_eq!(host.state().focused_key(), Some(scratch));
 
-        // Discard all closes the window over the remaining scratch.
         request_native_close(&mut host);
         assert!(host.click_on(&Selector::role("button").containing("Discard all")));
         assert!(host.close_requested());
@@ -10574,9 +10254,6 @@ mod tests {
         let (x, y, width, height) = host.painted_rect(folder_input).expect("folder layout");
         host.click_at(x + width / 2.0, y + height / 2.0);
         assert_eq!(host.focus(), Some(folder_input));
-        // The folder field sits in the Site popover: a click outside closes it
-        // first, and the next reaches the outline. The outside click lands on
-        // the dismiss layer, so it goes by point: click_on refuses a covered row.
         let row = Selector::class("knot-outline-row").containing("Second heading");
         let (x, y) = host.resolve(&row).expect("outline row");
         host.click_at(x, y);
@@ -10645,8 +10322,6 @@ mod tests {
                 .insert_str("changed");
         });
         let before = host.state().document().snapshot();
-        // This targets the retained outline row, not the contextual Down
-        // control whose accessible label also contains the heading name.
         assert!(host.click_on(
             &Selector::class("knot-outline-row").with_attr("aria-label", "Heading level 1: First")
         ));
@@ -10897,9 +10572,6 @@ mod tests {
         let visit_count = first.state().context_navigation.visits().count();
         drop(first);
 
-        // A scratch is present first, so the reopened file receives a new
-        // runtime key. It is bound from its durable source address only after
-        // the launch explicitly opens it.
         let mut next = DesktopState::new(
             KnotDocumentSession::scratch("scratch:startup", "local scratch"),
             WindowCommands::new(),
@@ -10943,13 +10615,10 @@ mod tests {
         assert_eq!(next.focused_key(), Some(reopened));
     }
 
-    /// Save one route to `path`'s Child heading, change every saved anchor with
-    /// `edit`, and reopen it as a fresh launch does.
     fn reopen_edited_route(edit: fn(&mut serde_json::Map<String, serde_json::Value>)) -> (DesktopState, tempfile::TempDir) {
         fn anchors(value: &mut serde_json::Value, edit: fn(&mut serde_json::Map<String, serde_json::Value>)) {
             match value {
                 serde_json::Value::Object(fields) => {
-                    // A visit's anchor, not a selection's.
                     if let Some(serde_json::Value::Object(anchor)) = fields.get_mut("anchor")
                         && anchor.contains_key("document_address")
                     {
@@ -11255,9 +10924,6 @@ mod tests {
         let (sx, sy, sw, sh) = host.visible_rect(source_field).expect("source remains visible");
         host.move_to(sx + sw / 2.0, sy + sh / 2.0);
         host.wheel(0.0, 1_400.0);
-        // Exercise the runtime observation path independently of the explicit
-        // wheel-dirty signal. Scrollbar drags and caret-follow scrolling have
-        // no wheel callback to mark the pane dirty.
         host.update(|state| state.context_scroll_sample_pending = false);
         host.after_frame();
         assert_eq!(host.focus(), Some(focused));
@@ -11357,7 +11023,7 @@ mod tests {
                     && anchor.document_address == first_address
                 {
                     anchor.view = context_navigation::ContextView::Preview;
-                    anchor.preview_present = Some(true); // model a pre-migration saved visit
+                    anchor.preview_present = Some(true);
                     anchor.preview_scroll = Some(preview_scroll.clone());
                 }
                 Ok(ScopeVisit {
@@ -12223,8 +11889,6 @@ mod tests {
         assert!(rendered.contains("Buffer snapshot matches current source"));
     }
 
-    /// Compare shows its result in a Changes tile beside the documents,
-    /// never inside the document's own tile.
     #[test]
     fn compare_shows_its_result_in_a_changes_tile() {
         let temp = tempdir().unwrap();
@@ -12365,7 +12029,6 @@ mod tests {
         let workspace = class_node(&dom, dom.document(), "knot-workspace").expect("workspace");
         assert!(text_content(&dom, workspace).contains(&format!("Document ID: {saved_id}")));
         drop(dom);
-        // Close the popover first: a click outside it only dismisses it.
         host.press_key(&KeyPress::named(NamedKey::Escape));
         assert_eq!(host.state().status_bar.open, None);
         assert!(host.click_on(&Selector::role("button").containing("New")));
@@ -12526,8 +12189,6 @@ mod tests {
         assert!(!rendered.contains("UNSAVED"));
         assert!(rendered.contains("Unsaved changes are excluded"));
         assert!(rendered.contains("Reviewing does not store or share bytes."));
-        // Desktop owns Save. Its guarded write records the replacement in
-        // the catalog, while the open review keeps its historical bytes.
         let id = host.state().entry().catalog_id.clone().unwrap();
         assert!(host.click_on(&Selector::role("button").with_attr("data-command-id", commands::SAVE)));
         assert!(!host.state().document().snapshot().dirty);
@@ -12757,7 +12418,6 @@ mod tests {
         host
     }
 
-    /// The text of the open chip's popover.
     fn popover_text(host: &DesktopHarness) -> String {
         let dom = host.runner().dom();
         let dom = dom.borrow();
@@ -12765,8 +12425,6 @@ mod tests {
         text_content(&dom, detail)
     }
 
-    /// Step 5d: everything the retention and catalog blocks showed is in the
-    /// retention and catalog chips' popovers.
     #[test]
     fn every_fact_the_retention_and_catalog_blocks_showed_is_in_a_popover() {
         let chosen = target("Facts persona", 1);
@@ -12815,7 +12473,6 @@ mod tests {
             );
         }
 
-        // The empty states: no destinations, none chosen.
         let mut empty = harness(KnotDocumentSession::scratch(SCRATCH_ADDRESS, ""));
         let wake = empty.wake();
         empty.update(|state| state.set_retention_targets(vec![], wake));
@@ -12828,7 +12485,6 @@ mod tests {
         );
         assert!(text.contains("No destination selected."), "{text}");
 
-        // A catalog with a document it cannot bind yet.
         let temp = tempdir().unwrap();
         let root = temp.path().join("documents");
         std::fs::create_dir(&root).unwrap();
@@ -13097,7 +12753,6 @@ mod tests {
             state.entry_mut().prepared_capture = Some(revision("file:manual", b"saved"));
         });
         host.layout_at(900.0, 640.0);
-        // With the popover open, a missing action is really missing.
         open_chip(&mut host, crate::status::RETENTION);
         assert!(!host.click_on(&Selector::role("button").containing("Retain reviewed revision")));
         assert!(host.state().retention_busy.is_none());

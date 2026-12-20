@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-//! Compare admitted assertions by the selected term they directly name, match,
-//! or specialize. Group on the IRI so equal display labels stay distinct.
-
 use std::collections::BTreeMap;
 
 use cambium::{Keyed, button, el, span};
@@ -47,8 +41,6 @@ fn facets<'a>(profile: &'a Profile, reading: &'a LinkPairReading) -> BTreeMap<&'
     facets
 }
 
-/// A vocabulary choice narrows the personal relation reading to attributable
-/// passages. The original opened links remain the initial view.
 pub(super) fn view(
     profile: &Profile,
     view: &KnotRelationView,

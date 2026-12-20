@@ -1,4 +1,3 @@
-# Step 9: the quiet, source-first arrangement.
 log knot focused-writing: launched
 assert snap format == Djot
 assert snap document_count == 1

@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Debounced OS watching under a revocable Servitor grant.
-
 use std::path::Path;
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 
@@ -27,8 +19,6 @@ impl AuthorityProvider for RevocableAuthority {
     }
 }
 
-/// An OS watcher whose event batches are journalled through Servitor before
-/// the endpoint refreshes directory state.
 pub struct DirectoryWatcher {
     _watcher: RecommendedWatcher,
     events: Receiver<notify::Result<Event>>,
@@ -41,7 +31,6 @@ pub struct DirectoryWatcher {
 }
 
 impl DirectoryWatcher {
-    /// Watch `root` recursively under a key derived from the host identity.
     pub fn new(root: &Path, identity: &impl IdentityProvider) -> Result<Self, String> {
         let salt = format!("knot/directory-watcher/{}", root.to_string_lossy());
         let key = identity
@@ -81,36 +70,26 @@ impl DirectoryWatcher {
         })
     }
 
-    /// The keyholder identity attributed to watcher journal transitions.
     pub fn subject(&self) -> Subject {
         self.subject
     }
 
-    /// Whether the watcher currently holds its observation grant.
     pub fn is_enabled(&self) -> bool {
         self.authority.enabled
     }
 
-    /// Revoke observation without stopping the endpoint or OS watcher.
     pub fn revoke(&mut self) {
         self.authority.enabled = false;
     }
 
-    /// Restore the watcher grant.
     pub fn grant(&mut self) {
         self.authority.enabled = true;
     }
 
-    /// Attributed watcher transitions, including the gate-authored grant
-    /// projection at revision one.
     pub fn audit(&self) -> &GraphLog<Container, Relation> {
         &self.audit
     }
 
-    /// Drain every queued OS event into at most one attributed journal batch.
-    ///
-    /// The returned count is the number of raw events collapsed. Errors from
-    /// the watcher are surfaced before any transition is committed.
     pub fn drain(&mut self) -> Result<usize, String> {
         let mut count = 0usize;
         loop {

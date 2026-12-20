@@ -1,6 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
 use std::io;
 
 use serde::{Deserialize, Serialize};
@@ -12,9 +9,6 @@ pub(super) struct FileProof {
     birth: u128,
 }
 
-/// A file index can be recycled. A persisted witness requires its filesystem,
-/// creation time, and an unambiguous link. A retained handle can also establish
-/// a live move on a filesystem where creation time isn't available.
 pub(super) fn observe(handle: &same_file::Handle) -> io::Result<(Option<FileProof>, bool)> {
     #[cfg(windows)]
     {

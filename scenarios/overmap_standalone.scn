@@ -1,4 +1,3 @@
-# Knot standalone (no --mere-domain, no Djinn): the catalog graph with no overmap layer.
 log knot overmap standalone: launched
 wait
 assert snap document_count == 2

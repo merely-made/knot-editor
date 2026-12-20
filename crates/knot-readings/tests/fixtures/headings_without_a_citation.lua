@@ -1,4 +1,3 @@
--- Sections whose body contains no `rel=cites` link.
 local cited = {}
 for _, link in ipairs(links()) do
   if link.rel == "cites" and link.span then

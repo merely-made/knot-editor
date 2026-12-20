@@ -1,24 +1,8 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! `did:key` naming for ed25519 verifying keys.
-//!
-//! A `did:key` IRI is self-certifying: it carries the public key itself, so an
-//! author or a minted predicate namespace resolves with no network and no Knot
-//! registry. Hand-rolled because the dependency graph carries no base58 or
-//! multibase crate and this is a fifty-line encoding.
-
-/// Multicodec prefix for an ed25519 public key, varint-encoded.
 const ED25519_PUB_MULTICODEC: [u8; 2] = [0xed, 0x01];
 const BASE58_ALPHABET: &[u8; 58] = b"123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
 
-/// Bitcoin-alphabet base58, one leading `1` per leading zero byte.
 fn base58btc(bytes: &[u8]) -> String {
     let leading_zeros = bytes.iter().take_while(|byte| **byte == 0).count();
-    // Big-endian base-256 to base-58, one digit at a time.
     let mut digits: Vec<u8> = Vec::with_capacity(bytes.len() * 138 / 100 + 1);
     for &byte in &bytes[leading_zeros..] {
         let mut carry = u32::from(byte);
@@ -40,7 +24,6 @@ fn base58btc(bytes: &[u8]) -> String {
     encoded
 }
 
-/// Inverse of [`base58btc`]. `None` on any character outside the alphabet.
 fn base58btc_decode(encoded: &str) -> Option<Vec<u8>> {
     let leading_ones = encoded
         .chars()
@@ -67,7 +50,6 @@ fn base58btc_decode(encoded: &str) -> Option<Vec<u8>> {
     Some(decoded)
 }
 
-/// Name one ed25519 verifying key as a `did:key` IRI.
 pub fn did_key(verifying_key: &[u8; 32]) -> String {
     let mut multicodec = Vec::with_capacity(34);
     multicodec.extend_from_slice(&ED25519_PUB_MULTICODEC);
@@ -75,9 +57,6 @@ pub fn did_key(verifying_key: &[u8; 32]) -> String {
     format!("did:key:z{}", base58btc(&multicodec))
 }
 
-/// Recover the ed25519 verifying key named by a `did:key` IRI.
-///
-/// Any other multibase or multicodec prefix is refused rather than reinterpreted.
 pub fn did_key_verifying_key(did: &str) -> Option<[u8; 32]> {
     let multibase = did.strip_prefix("did:key:")?;
     let base58 = multibase.strip_prefix('z')?;
@@ -126,8 +105,6 @@ mod tests {
 
     #[test]
     fn did_key_carries_the_ed25519_multicodec_and_round_trips() {
-        // The 0xed 0x01 multicodec plus base58btc fixes the visible prefix of
-        // every ed25519 did:key, and the whole string is 48 characters.
         for seed in [[0u8; 32], [0xff; 32], [0x5a; 32]] {
             let did = did_key(&seed);
             assert!(did.starts_with("did:key:z6Mk"), "{did}");
@@ -136,10 +113,6 @@ mod tests {
         }
     }
 
-    /// The two Ed25519 examples from the W3C CCG did:key specification,
-    /// decoded independently (an unrelated base58 decoder) to their raw keys
-    /// on 2026-09-15 so that both the encoder and the decoder are pinned
-    /// against text neither of them produced.
     #[test]
     fn did_key_matches_the_w3c_ed25519_examples() {
         for (did, key_hex) in [
@@ -163,7 +136,6 @@ mod tests {
 
     #[test]
     fn foreign_prefixes_are_refused_rather_than_reinterpreted() {
-        // secp256k1 (0xe7 0x01) carries a valid multibase and a wrong multicodec.
         let mut secp = vec![0xe7, 0x01];
         secp.extend_from_slice(&[0x11; 32]);
         let foreign = format!("did:key:z{}", base58btc(&secp));

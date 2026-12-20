@@ -1,8 +1,5 @@
 #![cfg(feature = "resident-retention-tests")]
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
 
-//! Windowless receipt for the real desktop review and resident-retain route.
 
 #[allow(unused_imports)]
 use knot_editor::{KnotFileStoreExt as _, KnotMemoryStoreExt as _};
@@ -69,8 +66,6 @@ fn class_text(
     text_content(&dom, node)
 }
 
-/// Open the retention chip's popover, where retention's destinations and
-/// actions live (slice 1 step 5d), by clicking the chip, and check it opened.
 fn open_retention(
     harness: &mut Harness<DesktopState, fn(&DesktopState) -> DesktopView, DesktopView>,
 ) {
@@ -221,7 +216,6 @@ fn desktop_retention_tracks_owner_grant_revocation_and_explicit_regrant() {
     );
     let wake = harness.wake();
     harness.update(|state| state.set_retention_targets(vec![renewed], wake));
-    // The popover is still open, so a missing Retain is really missing.
     assert!(!class_text(&harness, "knot-retention").is_empty());
     assert!(
         !harness.click_on(&Selector::role("button").containing("Retain reviewed revision")),

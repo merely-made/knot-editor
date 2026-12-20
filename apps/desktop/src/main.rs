@@ -1,10 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Thin standalone host for the reusable Knot document surface.
 use knot_desktop::{DesktopLaunch, run_desktop_with_targets_and_relations, workspace};
 
 use knot_document::KnotDocumentSession;
@@ -20,14 +13,10 @@ struct CatalogOptions {
 }
 #[derive(Debug, PartialEq, Eq)]
 struct LaunchOptions {
-    /// Document paths in the order named; none opens a scratch document.
     documents: Vec<PathBuf>,
     catalog: Option<CatalogOptions>,
     capture_max_bytes: usize,
     mere: Option<MereOptions>,
-    /// The resident mere's domain whose `mere/<domain>` route shows as the
-    /// overmap layer above the catalog graph. Needs `--mere-root` and
-    /// `--mere-persona`.
     mere_domain: Option<String>,
     site_history: Option<PathBuf>,
     site_history_revisions: Option<usize>,
@@ -204,9 +193,6 @@ fn select_document<I: IntoIterator<Item = OsString>>(args: I) -> Result<LaunchOp
         site_history_journal_bytes,
     })
 }
-/// Open the named documents in order, the first in front. Every site folder
-/// opens its own site tile and index page. A path that fails is reported
-/// unless none opens.
 fn open_documents(paths: Vec<PathBuf>) -> Result<DesktopLaunch, String> {
     let mut opened = Vec::new();
     let mut failures = Vec::new();
@@ -214,7 +200,6 @@ fn open_documents(paths: Vec<PathBuf>) -> Result<DesktopLaunch, String> {
         match open_path(&path) {
             Ok(session) => opened.push((session, path)),
             Err(error) => {
-                // Name the path unless the error already does.
                 let shown = workspace::display_path(&path);
                 failures.push(if error.contains(&shown) {
                     error
@@ -258,7 +243,6 @@ fn open_path(path: &Path) -> Result<KnotDocumentSession, String> {
     }
 }
 fn main() {
-    // Only this feature talks to Djinn's door.
     #[cfg(feature = "mere-retention")]
     knot_editor::declaration::claim_launch();
     let options = select_document(std::env::args_os()).unwrap_or_else(|error| {
@@ -346,8 +330,6 @@ fn attach_mere(options: Option<MereOptions>) -> Result<MereAttachment, String> {
         });
     };
     let persona = personae::PersonaId::from_uuid(options.persona);
-    // Keys come from djinn; with djinn absent or Locked the mere is pending
-    // and nothing attaches (dramatis D12). No device identity is minted here.
     let authority =
         knot_editor::StartupUnlockedPersonalVault::open_existing(&options.root, persona, || {
             knot_editor::PersonalVaultKeys::from_djinn(persona, None)

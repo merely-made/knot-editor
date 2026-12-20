@@ -1,6 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
 impl GraphState {
@@ -237,15 +234,12 @@ impl GraphState {
         self.drain_overlay() || catalog
     }
 
-    /// Read the resident mere on `mere/<domain>` as the overmap layer.
     #[cfg(feature = "mere-retention")]
     pub(crate) fn attach_overlay(&mut self, link: crate::mere_overlay::OverlayLink) {
         self.overlay = Some(link);
         self.overlay_reading = None;
     }
 
-    /// Send a session or archive request to the overmap layer, or decline it
-    /// with the view's notice when no resident mere is attached.
     pub fn overlay_request(&mut self, request: mere_view::MereViewRequest) {
         #[cfg(feature = "mere-retention")]
         if let Some(link) = self.overlay.as_mut() {
@@ -400,7 +394,6 @@ impl GraphState {
         }
     }
 
-    /// Constant-size owner facts; does not clone the graph, labels or read errors.
     pub(crate) fn capture_facts(&self) -> Result<diagnostics::CaptureFacts<'_>, String> {
         Ok(diagnostics::CaptureFacts {
             configured: self.configured,
@@ -532,16 +525,10 @@ impl GraphState {
             can_mint: false,
             hide_graph: false,
             archive: None,
-            // A pending merge is the resident mere's; the overlay sets it.
             merge: None,
-            // A resident mere's sessions show as the overmap tier on the
-            // catalog's own canvas, one level up from its documents, never as
-            // the catalog's own sessions (Mark, 2026-10-15).
             placement: SessionPlacement::Tier,
-            // Mere's default: three codicils on a session before "+N".
             max_archive_nodes: None,
             graph,
-            // The catalog hands no graph of its own; physics stays paused.
             source: None,
             physics: false,
             layout: self.layout.clone(),

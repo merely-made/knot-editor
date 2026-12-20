@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 #[allow(unused_imports)]
 use knot_editor::{KnotFileStoreExt as _, KnotMemoryStoreExt as _};
 use std::ffi::OsStr;
@@ -474,9 +468,6 @@ fn open_directory_projection(root: &Path) -> Result<knot_editor::KnotEndpoint, S
 #[path = "knot_endpoint/provider_cli_tests.rs"]
 mod provider_cli_tests;
 
-/// Process-only received-content fixture. Its keys are minted inside the
-/// endpoint process and the root is caller-owned scratch storage, so this mode
-/// does not turn group keys into CLI or environment authority.
 fn communal_fixture_endpoint(
     root: PathBuf,
     max_source_bytes: u64,
@@ -539,8 +530,6 @@ return 40 + 2
     endpoint
 }
 
-/// The persona's keys, released by djinn. A pending persona (djinn absent or
-/// Locked) ends the endpoint before anything opens (D12).
 fn persona_keys(persona: personae::PersonaId) -> knot_editor::PersonalVaultKeys {
     knot_editor::PersonalVaultKeys::from_djinn(persona, Some("knot"))
         .expect("Knot could not obtain the persona's keys from djinn")

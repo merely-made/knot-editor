@@ -1,25 +1,3 @@
-//! A resident mere's sessions and archive as an overmap layer above Knot's
-//! own graph.
-//!
-//! Knot's graph is its file catalog, and it stays the graph. When Djinn holds
-//! a mere, Knot reads that mere's route through the first-party door as
-//! `knot-editor` and shows the route's sessions and archive above the
-//! catalog: sessions as containers, archives on them, and a pending merge as
-//! its card. Session, archive and merge requests go to the route; graph and
-//! node requests stay Knot's. Mark's ruling, 2026-10-15: "catalog, route as
-//! overmap".
-//!
-//! The mapping is `mere-overmap`'s, not a copy: [`route::fill`] and
-//! [`route::fill_archive`] and [`route::fill_merge`] read the projections,
-//! [`route::intent`], [`route::archive_intent`] and [`route::merge_intent`]
-//! write against exactly what the owner advertised. A merge's choices stay
-//! here until Apply sends them all, as they do in `MereRouteSession`.
-//! The route's own graph projection is read only so `fill` can mark the
-//! attached session; it is never shown, so the catalog wins for display.
-//! Without a resident mere, [`overlay`] leaves no sessions and no archive,
-//! and [`declined_without_resident`] is the view's notice for a request that
-//! needs one.
-
 use std::collections::BTreeMap;
 
 use chirograph::{CarrierRequestBody, CarrierResponseBody, IntentResult, ProjectionSnapshot};
@@ -33,28 +11,18 @@ use mere_view::{
 };
 use ostiary::app_admission::{AppId, AppRouteId, configured_app_endpoint};
 
-/// The application id Knot is admitted under on the mere route.
 pub const MERE_OVERLAY_APP: &str = "knot-editor";
 
-/// What the overmap layer shows: the route's sessions and archive, without
-/// its graph.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct MereOverlayReading {
     pub mere_id: Option<uuid::Uuid>,
-    /// The mere's name, from its card.
     pub title: String,
     pub sessions: Vec<SessionEntry>,
     pub can_mint: bool,
-    /// `None` when the route advertises no archive projection.
     pub archive: Option<ArchiveModel>,
-    /// The pending merge, with the choices made so far; `None` when none
-    /// waits.
     pub merge: Option<MergeModel>,
 }
 
-/// Whether a view request belongs to the overmap layer rather than to Knot's
-/// graph: a session step, minting, an archive operation, or a step on the
-/// pending merge.
 pub fn is_overlay_request(request: &MereViewRequest) -> bool {
     matches!(
         request,
@@ -65,7 +33,6 @@ pub fn is_overlay_request(request: &MereViewRequest) -> bool {
     )
 }
 
-/// The view's notice for an overmap request with no resident mere attached.
 pub fn declined_without_resident(request: &MereViewRequest) -> String {
     match request {
         MereViewRequest::Archive(_) => {
@@ -79,9 +46,6 @@ pub fn declined_without_resident(request: &MereViewRequest) -> String {
     .to_owned()
 }
 
-/// Lay the overmap layer over a model whose graph is Knot's own. `None` is
-/// Knot without a resident mere: no sessions, no mint, no archive. The graph,
-/// its layout, actions and notice are left as the host set them.
 pub fn overlay(model: &mut MereViewModel, reading: Option<&MereOverlayReading>) {
     model.hide_graph = false;
     match reading {
@@ -100,7 +64,6 @@ pub fn overlay(model: &mut MereViewModel, reading: Option<&MereOverlayReading>) 
     }
 }
 
-/// One admitted connection to a resident mere's route.
 pub struct MereOverlay {
     client: AppBrokerClient,
     sessions: Option<ProjectionSnapshot>,
@@ -110,13 +73,10 @@ pub struct MereOverlay {
 }
 
 impl MereOverlay {
-    /// Open `mere/<domain>` at the configured first-party endpoint.
     pub async fn open(domain: &str) -> Result<Self, String> {
         Self::open_at(&configured_app_endpoint(), domain).await
     }
 
-    /// Open `mere/<domain>` at an explicit endpoint. Tests and receipts use
-    /// this.
     pub async fn open_at(endpoint: &str, domain: &str) -> Result<Self, String> {
         let route = AppRouteId::new(format!("mere/{domain}")).map_err(|e| e.to_string())?;
         let mut client = AppBrokerClient::open_declared_route_at(
@@ -143,7 +103,6 @@ impl MereOverlay {
         })
     }
 
-    /// Read the route's sessions and archive.
     pub async fn read(&mut self) -> Result<MereOverlayReading, String> {
         let reading = match materialization::read(
             &mut self.client,
@@ -154,7 +113,6 @@ impl MereOverlay {
         {
             Ok(reading) => reading,
             Err(reason) => {
-                // No cached owner action remains valid after a failed refresh.
                 self.sessions = None;
                 self.archive = None;
                 self.merge = None;
@@ -187,14 +145,10 @@ impl MereOverlay {
         })
     }
 
-    /// Send one overmap request against the last reading. `Ok(None)` is
-    /// accepted; `Ok(Some(reason))` is the route's refusal for the view's
-    /// notice. Read again afterwards.
     pub async fn take(&mut self, request: &MereViewRequest) -> Result<Option<String>, String> {
         let Some(sessions) = &self.sessions else {
             return Ok(Some("Read the resident's mere before acting on it.".into()));
         };
-        // A choice stays here until Apply sends them all.
         if let MereViewRequest::Merge(MergeRequest::Choose(key, option)) = request {
             let known = self.merge.as_ref().is_some_and(|merge| {
                 merge
@@ -254,8 +208,6 @@ impl MereOverlay {
     }
 }
 
-/// Adopt owner-carried choices once per materialized plan. Ordinary refreshes
-/// must retain choices the user made after that plan was first observed.
 fn reconcile_merge_choices(
     choices: &mut BTreeMap<String, MergeOption>,
     previous: Option<&PendingMergeV1>,

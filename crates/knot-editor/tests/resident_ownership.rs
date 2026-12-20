@@ -1,16 +1,8 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use castellan_client::custody::ReleasedEpochKey;
 use knot_editor::{KnotDevice, PersonalVaultKeys, StartupUnlockedPersonalVault};
 use personae::PersonaId;
 use tempfile::tempdir;
 
-/// A release shaped like djinn's, from fixed bytes, and a fixture device:
-/// the test has no djinn.
 fn released(seed: u8) -> PersonalVaultKeys {
     let keys = PersonalVaultKeys::requests()
         .into_iter()

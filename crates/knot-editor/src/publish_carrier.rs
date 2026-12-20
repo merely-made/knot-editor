@@ -1,16 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Carrier admission for the private Knot publishing service.
-//!
-//! This is intentionally parallel to Graphshell's projection carrier rather
-//! than calling it. The ALPN, service path, action vocabulary, and eventual
-//! application bytes belong to Knot; carrier facts, Noise, and Notochord do
-//! not.
-
 use std::sync::OnceLock;
 
 use insigne::delegation::path_covers;
@@ -30,16 +17,10 @@ use crate::{
     KNOT_PUBLISH_ALPN, KNOT_PUBLISH_DOMAIN, KNOT_PUBLISH_READ_ACTION, KNOT_PUBLISH_SERVICE,
 };
 
-/// ALPN accepted for one Phase A Knot publishing session.
 pub fn publish_alpn() -> Alpn {
     Alpn::from_bytes(KNOT_PUBLISH_ALPN)
 }
 
-/// Owner policy for the read-only Knot publishing service.
-///
-/// Publication-specific actions are structural children of the service path,
-/// so a ticket may carry a leaf grant for exactly one publication while the
-/// owner keeps one base service rule.
 pub fn publish_policy(
     network: NetworkId,
     trusted_roots: Vec<TrustedRoot>,
@@ -55,8 +36,6 @@ pub fn publish_policy(
             ServiceAccess::MemberOnly,
             KNOT_PUBLISH_DOMAIN,
             [KNOT_PUBLISH_READ_ACTION],
-            // The secure adapter below requires a proven Noise identity.
-            // An underlying carrier may honestly provide no initiator key.
             false,
             max_sessions,
         ),
@@ -64,22 +43,14 @@ pub fn publish_policy(
     policy
 }
 
-/// Why a candidate publishing stream never reached its source adapter.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PublishRefusal {
-    /// Notochord refused the signed session hello.
     NotAdmitted(DenyReason),
-    /// The encrypted ALPN is wrong, or Noise differs from a carrier-proven peer.
     CarrierNoiseMismatch,
-    /// A policy may admit a broader action vocabulary than this host serves.
     ActionNotServed(String),
-    /// The carrier admitted a handshake concurrently with another session;
-    /// the host's atomic serving budget refused it before application bytes.
     CapacityExhausted,
 }
 
-/// Failure before the carrier could decide whether to serve a publishing
-/// session.
 #[derive(Debug, thiserror::Error)]
 pub enum PublishCarrierError {
     #[error("Knot publishing carrier accept failed: {0}")]
@@ -92,10 +63,6 @@ pub enum PublishCarrierError {
     Handshake(#[from] IoHandshakeError),
 }
 
-/// Accept, Noise-secure, and Notochord-admit one publishing stream.
-///
-/// On success, no application byte has been read. The caller owns the returned
-/// bounded stream and may hand it to the private candidate codec exactly once.
 pub async fn accept_publish_session<T: Transport>(
     transport: &T,
     identity: &Ed25519Keypair,
@@ -125,7 +92,6 @@ pub(crate) fn default_publish_setup_gate() -> &'static SetupGate {
     GATE.get_or_init(|| SetupGate::new(16))
 }
 
-/// Accept with the host's shared setup gate, retaining its lease through admission.
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn accept_publish_session_with_setup<T: Transport>(
     transport: &T,

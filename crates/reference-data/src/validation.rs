@@ -1,13 +1,6 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use crate::*;
 use std::collections::{BTreeMap, BTreeSet};
 
-/// Conservative defaults; callers may lower or deliberately raise limits.
 #[derive(Clone, Debug)]
 pub struct Limits {
     pub max_pack_bytes: usize,
@@ -40,8 +33,6 @@ impl Default for Limits {
     }
 }
 
-/// Struct-order canonical JSON, preserving entry and list order. No whitespace,
-/// sorting, Unicode normalization, or floating point is involved in this schema.
 pub fn digest_entries(entries: &[LexicalEntry]) -> Result<String> {
     Ok(blake3::hash(&serde_json::to_vec(entries)?)
         .to_hex()
@@ -151,8 +142,6 @@ impl ValidatedPack {
             {
                 require_feature(&pack.manifest, ReferenceFeature::Relations)?;
                 validate_reference(&relation.target)?;
-                // V1 deliberately forbids dangling/external relations. A future
-                // format can model unresolved references explicitly instead.
                 if relation.target.source_key() != pack.manifest.source_key()
                     || !by_id.contains_key(&relation.target.entry)
                 {

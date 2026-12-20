@@ -1,13 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! A key-only sealer for this crate's tests, standing where Knot's vault stands.
-//! It derives the sync and storage keys the way the vault does, so a store
-//! written by the vault opens under it.
-
 use std::path::PathBuf;
 
 use personae::{seal_bytes, unseal_bytes};
@@ -24,7 +14,6 @@ pub struct KnotVault {
 }
 
 impl KnotVault {
-    /// The path is ignored: this sealer holds no documents.
     pub fn open(_root: impl Into<PathBuf>, key: [u8; 32]) -> Result<Self, String> {
         Ok(Self::from_key(key))
     }
@@ -75,7 +64,6 @@ impl SyncSealer for KnotVault {
     }
 }
 
-/// Accepts every recipe: this crate's tests do not judge scene material.
 pub struct AcceptRecipes;
 
 impl RecipeValidator for AcceptRecipes {
@@ -88,7 +76,6 @@ pub fn accept_recipes() -> std::sync::Arc<dyn RecipeValidator> {
     std::sync::Arc::new(AcceptRecipes)
 }
 
-/// The constructors the moved tests were written against, with recipes accepted.
 pub trait TestMemoryStore: Sized {
     fn in_memory(space_id: [u8; 32], writers: impl IntoIterator<Item = [u8; 32]>) -> Self;
     fn in_memory_commons(space_id: [u8; 32], writers: impl IntoIterator<Item = [u8; 32]>) -> Self;

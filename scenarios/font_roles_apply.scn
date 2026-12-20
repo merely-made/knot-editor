@@ -1,6 +1,3 @@
-# Run against a marked collection_acceptance root with font_role_library.json
-# copied to the isolated KNOT_THEME_LIBRARY path. This covers the app-owned
-# preference boundary and its interaction with an independently retained recipe.
 assert snap format == Djot
 assert snap dirty == false
 assert snap source_face == ibm-plex-mono
@@ -41,7 +38,6 @@ assert snap dirty == false
 assert text unavailable here
 capture font-roles-applied
 
-# Theme and mode selection must carry app-owned font requests forward.
 click role:button @data-theme-mode=dark
 settle 2
 assert snap theme_mode == dark
@@ -64,9 +60,6 @@ settle 2
 click role:button Appearance
 settle 2
 
-# Establish one pinned, explicitly scheduled scene. The next preference change
-# must invalidate its measured cards and drop runtime poses without editing the
-# source or authored placement.
 click role:button Show Preview
 click role:button @aria-label=Select source heading: Night light
 click role:button Hide Preview
@@ -106,8 +99,6 @@ assert snap recipe_history_can_undo == true
 assert snap recipe_history_can_redo == false
 capture font-roles-scene-running
 
-# A realized Label family change resets the transient controller while keeping
-# the authored recipe, pinned role and placement trace.
 click role:button Appearance
 click role:button @data-font-choose=label
 click role:textbox @data-font-search=true

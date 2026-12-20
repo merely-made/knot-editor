@@ -1,8 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-//! Arrangement controls backed by Scenograph's shared option declarations.
-
 use super::RecipeState;
 use crate::workspace::{DesktopState, DesktopView};
 use cambium::{Keyed, TextInput, button, el, lens, select, span, text_field_typed};
@@ -21,8 +16,6 @@ fn family_labels() -> Vec<String> {
         .collect()
 }
 
-/// Clear only session UI drafts and point the family picker at the accepted
-/// arrangement. Call after a new/rebound/reopened recipe or a history move.
 pub(super) fn reset_controls(recipe: &mut RecipeState) {
     recipe.editor_option_drafts.clear();
     let arrangement_kind = recipe.material.as_ref().map(|material| {
@@ -68,9 +61,6 @@ fn measure(state: &DesktopState) -> Measure {
     }
 }
 
-/// Knot's words for what an option falls back to; the facts come from
-/// `scenomise::arrangement::option_fallback`. A resolved value, when the items
-/// are known, is what the row shows.
 fn option_default(spec: &OptionSpec, resolved: Option<&str>) -> String {
     match option_fallback(spec, resolved) {
         OptionFallback::Value(value) => value,

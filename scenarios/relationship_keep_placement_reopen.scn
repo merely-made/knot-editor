@@ -1,5 +1,3 @@
-# Substitute KEPT_ITEM_ID from the marked fixture's read-only inspection.
-# Fresh-process reopen restores that exact immutable version, never a controller.
 settle 120
 assert snap document == essay.djot
 click role:button Readings

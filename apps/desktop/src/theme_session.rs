@@ -1,8 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-//! App-owned selection and embedding of the shared Tabard workshop. Document
-//! state and writing preferences remain Knot's authority.
 use crate::{
     appearance::Appearance,
     workspace::{DesktopState, DesktopView},
@@ -168,14 +163,11 @@ impl ThemeSession {
     }
     pub fn begin_edit(&mut self, appearance: &Appearance) -> Result<(), String> {
         let resolved = self.resolve(appearance);
-        // A library save updates authored definitions; explicit application is
-        // the point that changes this window's presentation of an existing ID.
         self.applied = Some((appearance_choice(appearance), resolved.clone()));
         let workshop = self
             .workshop
             .as_mut()
             .ok_or("Theme authoring is unavailable until the library can be read.")?;
-        // Reopening a pending session keeps the exact draft and text fields.
         if !workshop.has_changes() {
             workshop.edit_definition(&resolved.theme, Some(resolved.mode))?;
         }
@@ -192,8 +184,6 @@ impl ThemeSession {
         self.applied = Some((appearance_choice(appearance), presentation));
         self.request_stylesheet_update();
     }
-    /// A family-only application changes the choice cache key, while keeping
-    /// the already applied definition frozen until explicit theme application.
     pub(crate) fn record_font_choice(
         &mut self,
         appearance: &Appearance,
@@ -288,9 +278,6 @@ pub fn stylesheet(state: &DesktopState) -> String {
             )
         },
     };
-    // Authored presentations already carry their typed declarations first;
-    // exact authored rules follow app preferences. Derived themes use the same
-    // family properties without consuming authored point sizes or leading.
     let font_properties = if matches!(&resolved.presentation, ThemePresentation::Derived(_)) {
         format!("{theme_fonts}{app_fonts}")
     } else {
@@ -414,8 +401,6 @@ pub fn after_dispatch_with_exporter(
         crate::workspace::after_dispatch(ctx);
     }
 }
-// Only actual editor/application appearance transitions replace the sheet.
-// Unrelated input retains the host's scroll state and embedding stylesheet.
 pub(crate) fn update_stylesheet(ctx: &mut Ctx<'_>) {
     if !ctx.runner.state().theme_session.stylesheet_update {
         return;
@@ -502,8 +487,6 @@ fn scene_producer<T: PreviewScene>(source: Rc<RefCell<T>>, key: u64) -> ScenePro
     })
 }
 
-// Knot supplies its file authorities; Tabard owns identity checks for both
-// initial exports and explicit replacement, including symlink/path aliases.
 fn protected_export_paths(state: &DesktopState) -> Vec<PathBuf> {
     let mut paths = Vec::new();
     if let Some(store) = state.preferences() {

@@ -1,30 +1,12 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Candidate Phase A codec for private Knot publishing.
-//!
-//! This serde/postcard envelope is deliberately a prototype. Its messages are
-//! kept here, behind the Knot port, with a fixture corpus that Phase B can use
-//! to compare a replacement grammar rather than treating this first shape as
-//! a compatibility promise.
-
 use serde::{Deserialize, Serialize};
 
 use crate::{KnotPublishRead, KnotPublishedDocument, PublicationId};
 
-/// Hard request ceiling, before an owner selects a lower runtime value.
 pub const HARD_MAX_REQUEST_BYTES: u32 = 64 * 1024;
-/// Hard response ceiling, before an owner selects a lower runtime value.
 pub const HARD_MAX_RESPONSE_BYTES: u32 = 17 * 1024 * 1024;
-/// Hard authored source-body ceiling for this candidate.
 pub const HARD_MAX_DOCUMENT_BYTES: u32 = 16 * 1024 * 1024;
-/// Hard catalog-size ceiling for this candidate.
 pub const HARD_MAX_CATALOG_ENTRIES: u32 = 4096;
 
-/// Owner-configurable candidate codec limits, clamped to hard ceilings.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PublishWireLimits {
     pub max_request_bytes: u32,
@@ -45,7 +27,6 @@ impl Default for PublishWireLimits {
 }
 
 impl PublishWireLimits {
-    /// Apply the protocol's absolute allocation and disclosure caps.
     pub fn clamped(self) -> Self {
         Self {
             max_request_bytes: self.max_request_bytes.min(HARD_MAX_REQUEST_BYTES),
@@ -56,7 +37,6 @@ impl PublishWireLimits {
     }
 }
 
-/// Candidate request vocabulary. These names are not a published protocol.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum PublishRequest {
     List,
@@ -69,8 +49,6 @@ pub enum PublishRequest {
     },
 }
 
-/// Candidate response vocabulary. `NotAvailable` deliberately conflates every
-/// unavailable source state so it cannot enumerate the holder's catalog.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum PublishResponse {
     Catalog {
@@ -102,7 +80,6 @@ impl From<KnotPublishRead> for PublishResponse {
 }
 
 impl PublishResponse {
-    /// Convert a decoded document response into the model's checked value.
     pub fn into_read(self) -> Result<KnotPublishRead, PublishWireError> {
         match self {
             Self::Document {
@@ -129,8 +106,6 @@ impl PublishResponse {
     }
 }
 
-/// Candidate codec failure. The carrier maps this to a clean close rather than
-/// an application-level source result.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum PublishWireError {
     #[error("candidate frame exceeds its configured bound")]
@@ -147,7 +122,6 @@ pub enum PublishWireError {
     UnexpectedCatalog,
 }
 
-/// Encode one candidate request after enforcing its bounded frame limit.
 pub fn encode_request(
     request: &PublishRequest,
     limits: PublishWireLimits,
@@ -155,8 +129,6 @@ pub fn encode_request(
     encode(request, limits.clamped().max_request_bytes)
 }
 
-/// Decode exactly one candidate request. Trailing bytes are refused so a peer
-/// cannot smuggle a second request into a one-request Phase A stream.
 pub fn decode_request(
     bytes: &[u8],
     limits: PublishWireLimits,
@@ -164,8 +136,6 @@ pub fn decode_request(
     decode(bytes, limits.clamped().max_request_bytes)
 }
 
-/// Encode a candidate response, refusing a body or catalog before allocating a
-/// postcard output frame that would exceed the owner's bound.
 pub fn encode_response(
     response: &PublishResponse,
     limits: PublishWireLimits,
@@ -187,8 +157,6 @@ pub fn encode_response(
     encode(response, limits.max_response_bytes)
 }
 
-/// Decode exactly one candidate response and reject a frame whose advertised
-/// digest does not match its authored bytes.
 pub fn decode_response(
     bytes: &[u8],
     limits: PublishWireLimits,
@@ -235,24 +203,18 @@ fn decode<T: for<'de> Deserialize<'de>>(
     Ok(value)
 }
 
-/// Outcome recorded for the first candidate corpus. Phase B uses these
-/// semantic cases to compare a replacement codec without adopting postcard's
-/// enum layout by accident.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum CandidateFixtureOutcome {
     Response(PublishResponse),
     Refused(PublishWireError),
 }
 
-/// One deterministic candidate request/outcome pair.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CandidateFixture {
     pub request: Vec<u8>,
     pub outcome: CandidateFixtureOutcome,
 }
 
-/// The minimum Phase A candidate corpus: all semantic operations, absence,
-/// malformed input, and a bounded response refusal.
 pub fn candidate_fixture_corpus() -> Vec<CandidateFixture> {
     let limits = PublishWireLimits::default();
     let publication = PublicationId::from_uuid(uuid::Uuid::from_u128(1));

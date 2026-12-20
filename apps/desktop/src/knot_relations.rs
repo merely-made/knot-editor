@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Read-only adapter from Knot's authenticated personal relation projection
-//! to the shared opened-link reading.
-
 mod facets;
 
 use std::collections::BTreeMap;
@@ -48,15 +39,12 @@ impl CapturedPassage {
     }
 }
 
-/// A transient view over one authenticated Knot projection. Held and retained
-/// history are separate readings so the host never paints a tombstone as held.
 #[derive(Clone, Debug)]
 pub struct KnotRelationView {
     pub held: LinkPairReading,
     pub history: LinkPairReading,
     pub show_history: bool,
     selected_predicate: Option<String>,
-    /// Captured subject and object quotations, keyed by the signed assertion ID.
     passages: BTreeMap<String, (CapturedPassage, CapturedPassage)>,
     pub layout: scenograph::link::OpenedLinkLayout,
 }
@@ -135,7 +123,6 @@ impl KnotRelationView {
         Ok(view)
     }
 
-    /// Attach host-supplied admitted readings without captured passage text.
     pub fn from_readings(held: LinkPairReading, history: LinkPairReading) -> Self {
         let layout = scenograph::link::OpenedLinkLayout::default_for(&held);
         Self {
@@ -157,9 +144,6 @@ impl KnotRelationView {
     }
 }
 
-/// The Readings tile's shared opened-link presentation. Member actions are
-/// deliberately empty: the view is a read-only projection, with only transient
-/// history and arrangement controls owned by this window.
 pub(crate) fn view(state: &DesktopState) -> DesktopView {
     use cambium::{button, el, span};
     let Some(view) = &state.knot_relations else {

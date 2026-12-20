@@ -1,17 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The Readings tile: run a sandboxed Lua reading over its document and show
-//! its rows as selectable source ranges.
-//!
-//! A reading is derived state, so the tile labels every one of them with the
-//! source, script and cost it came from, and says so when the source has moved
-//! underneath it. A stale reading is still worth looking at, so it stays and
-//! says it is stale, and its rows refuse to select.
-
 use cambium::{Keyed, button, el, span};
 use knot_readings::{ReadingError, ReadingNoteV1, ReadingResult};
 
@@ -26,19 +12,15 @@ pub const CSS: &str = concat!(
     ".knot-composition article { padding:8px 0; }",
     ".knot-composition button { white-space:normal; text-align:left; }",
     ".knot-composition button[aria-pressed=true] { outline:2px solid currentColor; outline-offset:-2px; font-weight:600; }",
-    // Shared canvas buttons are transparent hit targets, not ordinary controls.
-    // Keep the exemption inside this scene, as the Graph tile already does.
     ".knot-recipe-scene button.graph-canvas-swatch-node, .knot-recipe-scene button.graph-canvas-swatch-relation { padding:0; border:0; border-radius:0; background:transparent; color:inherit; }",
     ".knot-recipe-scene button.graph-canvas-swatch-node:hover, .knot-recipe-scene button.graph-canvas-swatch-relation:hover { background:transparent; }",
     ".knot-composition .knot-recipe-scene-camera-row, .knot-composition .knot-recipe-scene-pan-controls { flex-direction:row; flex-wrap:wrap; }",
     ".knot-recipe-scene-camera-row > button, .knot-recipe-scene-pan-controls > button { flex:1 1 96px; min-width:0; }",
-    // Keep the scene above a compact toolbar; explanations and authoring follow.
     ".knot-composition .knot-recipe-dynamics-controls { flex-direction:row; flex-wrap:wrap; align-items:stretch; }",
     ".knot-recipe-dynamics-controls > button { flex:1 1 112px; min-width:0; padding:6px 4px; }",
     ".knot-recipe-dynamics-controls > .knot-recipe-dynamics-primary { flex:1 1 48px; }",
     ".knot-recipe-dynamics-controls > .knot-recipe-dynamics-keep { flex:2 1 88px; }",
     ".knot-recipe-dynamics-controls > span { flex-basis:100%; }",
-    // Match the two authored strata colors in the shared canvas, with text as well.
     ".knot-recipe-scene-key-foreground { color:#db7a33; }",
     ".knot-recipe-scene-key-background { color:#476b94; }",
     ".knot-composition .knot-recipe-occurrence-button { font-weight:600; }",
@@ -76,7 +58,6 @@ pub const CSS: &str = concat!(
     ".knot-captured-passages { white-space:pre-wrap; }",
 );
 
-/// The first eight hex digits of a hash, the panel's short form throughout.
 fn short(hash: &[u8; 32]) -> String {
     hash.iter()
         .take(4)
@@ -102,9 +83,6 @@ pub(crate) fn error_line(error: &ReadingError) -> String {
     error.to_string()
 }
 
-/// Render a note through the engine its format names. `plain` stays a `<pre>`;
-/// the note's address is its own, so a heading inside a note can never select a
-/// range in the document.
 fn note_view(note: &ReadingNoteV1) -> DesktopView {
     use inker::{Engine, EngineInput};
     let input = EngineInput::new("knot:reading-note", note.text.clone());
@@ -125,7 +103,6 @@ fn note_view(note: &ReadingNoteV1) -> DesktopView {
     }
 }
 
-/// The Readings tile `tile`, reading `key`'s document.
 pub(crate) fn view(state: &DesktopState, key: DocKey, tile: workbench::TileId) -> DesktopView {
     let Some(entry) = state.docs.doc(key) else {
         return Box::new(el("div", ()));
@@ -254,7 +231,6 @@ pub(crate) fn view(state: &DesktopState, key: DocKey, tile: workbench::TileId) -
     )
 }
 
-/// Every refused script says why; nothing is dropped silently.
 fn load_notes(state: &DesktopState) -> DesktopView {
     if state.readings_load_notes.is_empty() {
         return Box::new(el("div", ()));

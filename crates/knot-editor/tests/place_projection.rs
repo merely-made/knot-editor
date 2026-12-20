@@ -1,26 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! K2: place members edit a document its holder keeps.
-//!
-//! Option A, end to end, with nothing stubbed. The holder owns the vault and
-//! every byte on disk; a visitor never holds a replica, only a live projection
-//! it edits by sending intents. Real `KnotEndpoint`s over a real directory,
-//! registered in the resident host's catalog, admitted over a transport, and
-//! driven by the blocking network carrier through the ordinary
-//! `RetainedEndpointSession`.
-//!
-//! ## What the memory transport stands in for
-//!
-//! Each visitor gets its own paired transport, so each carries a distinct
-//! authenticated subject with its own grant: these are two peers, not one peer
-//! twice. The holder therefore holds two transports rather than one accepting
-//! many, which is an artifact of a fixture that pairs exactly two nodes. The
-//! host takes the transport per accept and is indifferent to how many it gets.
-
 use std::fs;
 use std::sync::{Arc, Barrier};
 use std::time::Duration;
@@ -58,7 +35,6 @@ const ROOT_AUTHORITY: [u8; 32] = [7; 32];
 const NOW_MS: u64 = 50;
 const DOCUMENT: &str = "field.djot";
 
-/// The holder: owns the vault, issues the grants, answers for every byte.
 fn holder() -> InMemoryProvider {
     InMemoryProvider::from_seed([1; 32])
 }
@@ -112,8 +88,6 @@ fn viewing_profile() -> CapabilityProfile {
     ])
 }
 
-/// One visitor's transport pair with the holder, keyed so the claimed subject
-/// is the peer the carrier proved.
 fn pairing(
     visitor: &InMemoryProvider,
     holder_tag: u8,
@@ -127,11 +101,6 @@ fn pairing(
     (server, client, holder_peer, visitor_peer)
 }
 
-/// Dial the holder and mount the vault as this visitor sees it.
-///
-/// The session never leaves the thread that opens it and never has to:
-/// `Box<dyn Carrier>` is not `Send` by deliberate choice, so a carrier belongs
-/// to its own thread. Only plain data crosses back out.
 fn mount(
     client: &MemoryTransport,
     holder_peer: PeerID,
@@ -167,8 +136,6 @@ fn mount(
     (retained, session)
 }
 
-/// The document as this visitor currently sees it, with the token that makes a
-/// save revision-checked.
 fn read_document(
     retained: &mut RetainedEndpointSession,
     session: &ProjectionSession,
@@ -196,15 +163,10 @@ fn read_document(
         .expect("the holder disclosed the document as editable source")
 }
 
-/// A resident host serving one vault on one route.
 fn vault_host(root: std::path::PathBuf) -> ResidentProjectionHost {
     let mut catalog = ResidentEndpointCatalog::new();
     catalog
         .register_resumable_notifying("knot", "Knot", move |_| {
-            // The admitted context is deliberately unused: a Knot projection is
-            // identified by the vault it serves, not by who is looking at it.
-            // Authority is the holder's under Option A, so the write grant is
-            // the holder's own rather than anything a visitor presented.
             knot_editor::KnotEndpoint::open_writable(&root, knot_editor::KnotWriteGrant::new(4096))
                 .map_err(|error| error.to_string())
         })
@@ -228,8 +190,6 @@ async fn two_place_members_edit_one_held_document_through_projection() {
     let (bo_server, bo_client, bo_holder_peer, bo_peer) = pairing(&bo, 0xb2);
     let mut host = vault_host(vault.path().to_path_buf());
 
-    // Both visitors mount before either edits, so the one who is not editing
-    // has an acknowledgement to resume from.
     let mounted = Arc::new(Barrier::new(2));
     let handle = tokio::runtime::Handle::current();
 
@@ -247,7 +207,6 @@ async fn two_place_members_edit_one_held_document_through_projection() {
         let (target, source, token, action) = read_document(&mut retained, &session);
         ada_barrier.wait();
 
-        // Ada edits. She holds no replica: this is an intent the holder runs.
         let result = retained
             .invoke(
                 &session,
@@ -277,8 +236,6 @@ async fn two_place_members_edit_one_held_document_through_projection() {
         let (_, before, _, _) = read_document(&mut retained, &session);
         bo_barrier.wait();
 
-        // Bo asked for nothing. The holder rings, and the ordinary resume path
-        // brings Ada's edit to him.
         let heard = retained.wait_for_change().expect("Bo hears the bell");
         let (_, after, _, _) = read_document(&mut retained, &session);
         retained.close().expect("close Bo's session");
@@ -323,10 +280,6 @@ async fn two_place_members_edit_one_held_document_through_projection() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 6)]
 async fn a_visitor_whose_holder_goes_away_is_told_rather_than_shown_a_stale_copy() {
-    // The done condition's third clause. A visitor holds no replica, so when
-    // the holder is gone there is nothing to fall back to and the honest thing
-    // is to say so. What must not happen is a scene that still reads Live,
-    // which would offer a save that can never land.
     let vault = tempdir().unwrap();
     let path = vault.path().join(DOCUMENT);
     fs::write(&path, "# Field\n").unwrap();
@@ -352,10 +305,8 @@ async fn a_visitor_whose_holder_goes_away_is_told_rather_than_shown_a_stale_copy
         mounted_tx.send(()).unwrap();
 
         gone_rx.recv().unwrap();
-        // Asking anything at all is enough to learn the holder is gone.
         let refused = retained.resnapshot(&session).unwrap_err();
         let after = retained.client().mounted(&session).unwrap().status;
-        // The scene is kept, so a host can still show what was there.
         let still_there = retained
             .client()
             .mounted(&session)
@@ -364,7 +315,6 @@ async fn a_visitor_whose_holder_goes_away_is_told_rather_than_shown_a_stale_copy
         (source, live, refused, after, still_there)
     });
 
-    // Serve until the visitor has mounted, then stop being the holder.
     let mut admitted = accept_projection_session(
         &ada_server,
         &policy(),
@@ -398,7 +348,6 @@ async fn a_visitor_whose_holder_goes_away_is_told_rather_than_shown_a_stale_copy
         ) => panic!("the visitor did not close this session"),
         _ = waiting => {}
     }
-    // The holder goes away: its stream, its endpoint, and its transport.
     drop(admitted);
     drop(endpoint);
     drop(ada_server);

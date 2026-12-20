@@ -1,10 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-//! Windowless receipts for the desktop preferences file, driven through the
-//! real Appearance buttons: a missing file, a malformed one, one a newer Knot
-//! wrote, and a relaunch.
-
 use cambium_genet_winit_host::{Harness, Init, WindowCommands};
 use genet_scripted_dom::{NodeId, ScriptedDom};
 use knot_desktop::{
@@ -44,7 +37,6 @@ fn class_text(harness: &DesktopHarness, class: &str) -> Option<String> {
     class_node(&dom, dom.document(), class).map(|node| text_content(&dom, node))
 }
 
-/// One launch of the desktop against a preferences file, as `lib.rs` wires it.
 fn launch(preferences: &Path) -> DesktopHarness {
     let mut state = DesktopState::with_path(
         KnotDocumentSession::scratch("scratch:untitled", "# Draft\n"),
@@ -84,12 +76,9 @@ fn a_missing_preferences_file_launches_with_defaults_and_writes_nothing() {
     assert_eq!(harness.state().appearance, Appearance::default());
     assert_eq!(harness.state().message, None);
     click(&mut harness, "Appearance");
-    // Already light: not a change, so still nothing on disk.
     click(&mut harness, "Light");
     assert!(!path.exists());
     assert!(!settings.exists());
-    // Positive control: a real change does write, so the absence above is not
-    // an instrument that can never see a file.
     click(&mut harness, "Dark");
     assert!(
         DesktopPreferences::load(&path)
@@ -121,7 +110,6 @@ fn a_malformed_preferences_file_uses_defaults_says_why_and_is_not_overwritten() 
     let note = class_text(&harness, "knot-preferences-error").unwrap();
     assert!(note.contains("could not be read"), "{note}");
 
-    // Only the explicit reset overwrites, and saving resumes after it.
     click(&mut harness, "Reset preferences file");
     assert!(
         harness

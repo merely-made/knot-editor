@@ -1,16 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Explicit, read-only publication of selected retained Knot documents.
-//!
-//! This module owns publication selection and source eligibility. It has no
-//! transport: a carrier must admit a reader before asking it for a catalog or
-//! a document, and it must turn every unavailable source state into the same
-//! wire result.
-
 use std::collections::{BTreeMap, BTreeSet};
 
 use insigne::delegation::{
@@ -26,34 +13,24 @@ use uuid::Uuid;
 
 use crate::{KnotSyncError, KnotSyncStore, KnotVault, VaultDocument};
 
-/// The authenticated ALPN served by the Phase A publishing host.
 pub const KNOT_PUBLISH_ALPN: &[u8] = b"mere/knot-publish/v1";
-/// Notochord domain owning the publishing action vocabulary.
 pub const KNOT_PUBLISH_DOMAIN: &str = "mere.knot";
-/// Notochord service path used to admit a publishing session.
 pub const KNOT_PUBLISH_SERVICE: &str = "/services/knot-publish";
-/// Read-only action admitted and rechecked for every publication response.
 pub const KNOT_PUBLISH_READ_ACTION: &str = "read";
-/// Serialized handoff version for a Phase A share ticket.
 pub const KNOT_SHARE_TICKET_VERSION: u16 = 1;
 
-/// An owner-chosen opaque handle for one published document.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub struct PublicationId(Uuid);
 
 impl PublicationId {
-    /// Allocate a new opaque publication handle.
     pub fn new() -> Self {
         Self(Uuid::new_v4())
     }
 
-    /// Construct a stable handle for persistence or test fixtures.
     pub fn from_uuid(value: Uuid) -> Self {
         Self(value)
     }
 
-    /// The UUID form used by a candidate codec and logs that are allowed to
-    /// name a publication.
     pub fn as_uuid(self) -> Uuid {
         self.0
     }
@@ -65,24 +42,16 @@ impl Default for PublicationId {
     }
 }
 
-/// Scope path checked after admission for one publication.
 pub fn publication_path(publication: PublicationId) -> String {
     format!("{KNOT_PUBLISH_SERVICE}/{}", publication.as_uuid())
 }
 
-/// A selected source document in the holder's local causal vault.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct KnotPublication {
-    /// Opaque id exposed to readers.
     pub id: PublicationId,
-    /// Holder-local Knot document id. This never crosses the publication wire.
     pub source_document: String,
 }
 
-/// Owner-visible eligibility for one retained source document.
-///
-/// This is local control-plane information. A reader always receives the
-/// single non-disclosing [`KnotPublishRead::NotAvailable`] outcome instead.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum KnotPublishEligibility {
     Eligible,
@@ -93,8 +62,6 @@ pub enum KnotPublishEligibility {
     UnsupportedMediaType,
 }
 
-/// A current source document the owner may inspect before explicitly selecting
-/// it for publication.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct KnotPublishCandidate {
     pub source_document: String,
@@ -104,24 +71,18 @@ pub struct KnotPublishCandidate {
     pub eligibility: KnotPublishEligibility,
 }
 
-/// Owner-controlled, explicit publication selection.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct KnotPublishCatalog {
     publications: BTreeMap<PublicationId, KnotPublication>,
 }
 
 impl KnotPublishCatalog {
-    /// Select a current retained source document for publication.
     pub fn publish(&mut self, source_document: impl Into<String>) -> PublicationId {
         let id = PublicationId::new();
         self.publish_as(id, source_document);
         id
     }
 
-    /// Select a source under a caller-provided opaque handle.
-    ///
-    /// Replacing an existing handle is intentional: it lets an owner correct a
-    /// local selection without exposing an intermediate catalog state.
     pub fn publish_as(&mut self, id: PublicationId, source_document: impl Into<String>) {
         self.publications.insert(
             id,
@@ -132,19 +93,14 @@ impl KnotPublishCatalog {
         );
     }
 
-    /// Withdraw a publication. Historical reads through this host stop too.
     pub fn unpublish(&mut self, id: PublicationId) -> Option<KnotPublication> {
         self.publications.remove(&id)
     }
 
-    /// Whether this catalog contains an explicit selection for `id`.
     pub fn contains(&self, id: PublicationId) -> bool {
         self.publications.contains_key(&id)
     }
 
-    /// Inspect the holder's retained sources before adding one explicitly to
-    /// the catalog. This intentionally belongs to the owner control plane,
-    /// never the reader protocol.
     pub async fn candidates<B>(
         &self,
         store: &KnotSyncStore<B>,
@@ -195,14 +151,11 @@ impl KnotPublishCatalog {
             .collect())
     }
 
-    /// The holder-local selection for a publication, for the host's final
-    /// unpublish check immediately before it writes a response.
     #[cfg(feature = "peers")]
     pub(crate) fn selection(&self, id: PublicationId) -> Option<&KnotPublication> {
         self.publications.get(&id)
     }
 
-    /// List only publication ids the live authority covers.
     pub fn list(
         &self,
         authority: &RetainedAuthority,
@@ -219,7 +172,6 @@ impl KnotPublishCatalog {
             .collect()
     }
 
-    /// Fetch the selected document's sole current causal head.
     pub async fn get_current<B>(
         &self,
         store: &KnotSyncStore<B>,
@@ -243,10 +195,6 @@ impl KnotPublishCatalog {
         )))
     }
 
-    /// Fetch one exact retained document-producing operation for a selected
-    /// publication. The source must still be currently eligible: publication
-    /// never turns an unresolved conflict, deletion, or incomplete history
-    /// into an historical-export policy.
     pub async fn get_version<B>(
         &self,
         store: &KnotSyncStore<B>,
@@ -284,12 +232,6 @@ impl KnotPublishCatalog {
         )))
     }
 
-    /// Owner-side materialization for the separately configured Mark adapter.
-    ///
-    /// This intentionally has no reader authority parameter: the adapter has
-    /// its own explicit export selection and Mark access policy. It does retain
-    /// every source-eligibility rule from the native lane, so an unresolved
-    /// causal state cannot become a false numeric Mark history.
     #[cfg(feature = "peers")]
     pub(crate) async fn current_for_mark_export<B>(
         &self,
@@ -309,9 +251,6 @@ impl KnotPublishCatalog {
         Ok(Some(KnotPublishedDocument::new(id, document, head)))
     }
 
-    /// Issue a recipient-bound, single-publication read ticket. Publication is
-    /// never inferred from an open document: it must already be selected by
-    /// this catalog. The ticket is secret material when its grant is secret.
     pub fn issue_share<P: IdentityProvider>(
         &self,
         issuer: &P,
@@ -374,10 +313,6 @@ impl KnotPublishCatalog {
         B: Backend + Clone,
     {
         let projection = store.projection(vault).await?;
-        // A pending encrypted operation cannot safely be associated with a
-        // document without decoding causal history the holder does not have.
-        // Refusing publication while one exists is conservative and prevents
-        // a partial causal view being presented as a stable source.
         if !projection.pending.is_empty()
             || projection
                 .conflicts
@@ -411,16 +346,12 @@ impl KnotPublishCatalog {
     }
 }
 
-/// Source outcome presented to a carrier. Every unavailable source state maps
-/// to the same variant so the carrier cannot become a catalog oracle.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum KnotPublishRead {
     Document(KnotPublishedDocument),
     NotAvailable,
 }
 
-/// The exact authored bytes and checks a reader may verify after a successful
-/// source read. The holder-local document id is intentionally absent.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct KnotPublishedDocument {
     pub publication: PublicationId,
@@ -442,14 +373,11 @@ impl KnotPublishedDocument {
         }
     }
 
-    /// Verify the advertised digest over the exact authored source bytes.
     pub fn body_digest_matches(&self) -> bool {
         *blake3::hash(&self.body).as_bytes() == self.body_digest
     }
 }
 
-/// A Phase A out-of-band handoff. Its delegation is supplied only to the
-/// Notochord hello, never to a publication request.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct KnotShareTicket {
     pub version: u16,
@@ -462,15 +390,9 @@ pub struct KnotShareTicket {
     pub pinned_head: Option<[u8; 32]>,
 }
 
-/// The owner-visible facts required to share one selected publication with one
-/// recipient. This has no vault key, writer key, or source pathname.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct KnotShareRecipient {
     pub publication: PublicationId,
-    /// The stable transport identity serving this publication. It is allowed
-    /// to differ from the Personae root that signs the reader delegation: a
-    /// product root can authorize one device's retained publishing host
-    /// without turning that device key into the authority root.
     pub publisher: [u8; 32],
     pub reader: [u8; 32],
     pub network: NetworkId,
@@ -481,8 +403,6 @@ pub struct KnotShareRecipient {
     pub pinned_head: Option<[u8; 32]>,
 }
 
-/// Revoke a share ticket's final certificate. The caller folds the returned
-/// signed statement into the live [`RevocationLedger`] held by its host.
 pub fn revoke_share<P: IdentityProvider>(
     issuer: &P,
     ticket: &KnotShareTicket,
@@ -505,7 +425,6 @@ pub fn revoke_share<P: IdentityProvider>(
 }
 
 impl KnotShareTicket {
-    /// Construct a ticket the recipient may carry out of band.
     #[allow(clippy::too_many_arguments)]
     pub fn new(
         publisher: [u8; 32],
@@ -527,7 +446,6 @@ impl KnotShareTicket {
         }
     }
 
-    /// Check the invariant a reader applies before accepting a source body.
     pub fn accepts(&self, document: &KnotPublishedDocument) -> bool {
         self.version == KNOT_SHARE_TICKET_VERSION
             && self.service_path == KNOT_PUBLISH_SERVICE
@@ -539,15 +457,12 @@ impl KnotShareTicket {
     }
 }
 
-/// Internal source-materialization failure. This is never a wire refusal.
 #[derive(Debug, thiserror::Error)]
 pub enum KnotPublishError {
     #[error(transparent)]
     Sync(#[from] KnotSyncError),
 }
 
-/// Explicit owner-control failure. These are local UI/API results, never a
-/// response to a reader that could use them to enumerate a catalog.
 #[derive(Debug, thiserror::Error)]
 pub enum KnotShareControlError {
     #[error("the document is not selected for publication")]

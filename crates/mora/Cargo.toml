@@ -12,12 +12,8 @@ categories = ["text-processing", "no-std"]
 exclude = ["design_docs/"]
 
 [features]
-# `alloc` buys the collecting conveniences (`syllabify`, `scan_best`).
-# Everything they wrap is available as a `_into` form over caller buffers.
 default = ["alloc", "english"]
 alloc = []
-# The English phone set (ARPAbet) and CMUdict-line parsing. Turn it off for a
-# language-neutral core.
 english = []
 
 [dependencies]
@@ -29,6 +25,5 @@ missing_safety_doc = "warn"
 undocumented_unsafe_blocks = "warn"
 too_many_lines = "warn"
 
-# Independent no_std/MSRV gate, separate from the editor SDK lock.
 [workspace]
 resolver = "2"

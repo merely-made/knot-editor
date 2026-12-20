@@ -1,14 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Filesystem guarantees of opening an existing checkpoint store, independent
-//! of the store's cryptographic checkpoint/history qualification. Fixtures
-//! called sealed below are opaque bytes; these tests do not establish a
-//! cipher's confidentiality.
-
 #[allow(dead_code)]
 #[path = "../../knot-sync/src/generic/existing_store.rs"]
 mod existing_store;
@@ -86,8 +75,6 @@ fn a_current_store_keeps_its_backend_and_entries() {
     let original = create_source(&path);
     let opened = pollster::block_on(open_existing(&path, &scope(), |entries| async move {
         assert_eq!(entries, original);
-        // This fixture isolates the filesystem half. Production authenticates
-        // protected ciphertext and its marker before answering current.
         Ok(StoreForm::Current)
     }))
     .unwrap();

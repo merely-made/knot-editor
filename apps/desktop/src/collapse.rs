@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-//! Automatic, host-side presentation of narrow workspaces. The canonical
-//! Workbench tree is never changed: its divider ratios return when room does.
-
 use crate::appearance::{Appearance, SourceFace};
 use crate::documents::TileRole;
 use serde::{Deserialize, Serialize};
@@ -56,11 +50,6 @@ impl CollapsePreferences {
     }
 }
 
-/// Source text width plus Workbench's 12px content insets and the writing
-/// area's 16px insets and border (58px total).
-/// Plex Mono's bundled advance is exactly 0.6em. System monospace uses the
-/// host's laid-out 1ch probe; before that is available, 0.65em is a conservative
-/// estimate. Full measure has no fixed requirement and uses the reading minimum.
 pub fn source_width(appearance: &Appearance, source: &str, system_ch: Option<f32>) -> f32 {
     let size = f32::from(
         appearance
@@ -95,9 +84,6 @@ struct Leaf {
     open: bool,
 }
 
-/// Derive rails and constrained fractions from today's viewport and today's
-/// source measure. `role` and `measure` remain application facts, not Workbench
-/// vocabulary. Previous open rails survive a resize by their stable tile anchor.
 #[allow(clippy::too_many_arguments)]
 pub fn presentation(
     tree: &TileTree,
@@ -133,8 +119,6 @@ pub fn presentation(
         return_focus: source,
         ..WorkbenchPresentation::default()
     };
-    // An open rail at desktop sizes gets its minimum as an inline stack. Under
-    // the drawer threshold it remains a rail and overlays the source instead.
     for leaf in &leaves {
         result.stacks.push(StackPresentation {
             anchor: leaf.anchor,
@@ -144,7 +128,6 @@ pub fn presentation(
                 rail_width: rail,
                 open: leaf.open,
                 drawer: drawer.then(|| DrawerGeometry {
-                    // Overlay coordinates resolve inside the workspace frame.
                     trigger: (0.0, 0.0, rail, 0.0),
                     panel_size: (minimum.min(frame.2.max(1.0)), frame.3.max(1.0)),
                     bounds: (0.0, 0.0, frame.2.max(1.0), frame.3.max(1.0)),
@@ -346,7 +329,6 @@ fn constrain(
             })
             .collect();
         let mut excess = widths.iter().sum::<f32>() - available;
-        // Side readings narrow to the minimum before source measure is lost.
         for (index, child) in children.iter().enumerate() {
             if !has_source(&child.tree, leaves) {
                 let reduction = excess
@@ -395,10 +377,6 @@ fn constrain(
                 }
             }
         }
-        // Rails already occupy a fixed flex basis in the shared surface. Only
-        // expanded branches participate in flex-grow. Including rail pixels in
-        // their denominator would leave the grow sum below one; CSS then keeps
-        // some free space unallocated and the source loses roughly another rail.
         let fixed: Vec<_> = children
             .iter()
             .map(|branch| {

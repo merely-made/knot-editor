@@ -1,4 +1,3 @@
-# Requires collection_acceptance --reopen-test-fixture after organization.scn.
 settle 120
 assert snap dirty == false
 click role:button Readings

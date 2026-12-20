@@ -1,10 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-//! The Lua reading surface beyond what the Rhai tests reach: every field of
-//! every host type, span and constructor checks, and fuel through coroutines
-//! and host readers. New for the Lua lane; each has a control in the same test.
-
 use knot_document::KnotDocumentSession;
 use knot_readings::backend::ReadingBackend;
 use knot_readings::lua::LuaReadingBackend;
@@ -46,7 +39,6 @@ fn notes(source: &str, input: &ReadingInput) -> Vec<String> {
         .collect()
 }
 
-/// The fields of every host type that test (1) leaves unread.
 #[test]
 fn every_field_of_every_host_type_reads() {
     let input = input_from(&field_notes());
@@ -94,7 +86,6 @@ fn every_field_of_every_host_type_reads() {
             link_end - link_start
         )
     );
-    // The selection is the session's (a caret); no revision is nil.
     let (from, to) = input.selection.unwrap();
     assert_eq!(read[4], format!("{from}|{to}|[nil]"));
     let bare = ReadingInput::from_text("memory:bare", "djot", "x");
@@ -109,8 +100,6 @@ fn every_field_of_every_host_type_reads() {
     );
 }
 
-/// (4b) Fuel reaches into a coroutine and into the host's own work: neither is
-/// a way around the budget. Not in the Rhai file; Lua has coroutines.
 #[test]
 fn fuel_reaches_coroutines_and_host_readers() {
     let input = input_from(&field_notes());
@@ -130,8 +119,6 @@ fn fuel_reaches_coroutines_and_host_readers() {
     }
 }
 
-/// Spans: constructors check their range, byte offsets are 0-based and text
-/// is copied out by byte range.
 #[test]
 fn spans_are_checked_byte_ranges() {
     let input = input_from("# Σ\n");
@@ -159,7 +146,6 @@ fn spans_are_checked_byte_ranges() {
             "{bad}: {error:?}"
         );
     }
-    // Σ is bytes 2..4: a range that starts inside it is refused.
     assert!(
         run(
             &inline("row('r', span(2, 4))"),
@@ -178,7 +164,6 @@ fn spans_are_checked_byte_ranges() {
     );
 }
 
-/// Constructors take what they are given and refuse the rest.
 #[test]
 fn constructors_refuse_what_they_cannot_read() {
     let input = input_from("# A\n");
@@ -212,8 +197,6 @@ fn constructors_refuse_what_they_cannot_read() {
     }
 }
 
-/// One name for a range's end, and absent values are nil (the Lua way):
-/// `end` and `has_span` are not fields, and `utf8.len` counts characters.
 #[test]
 fn ends_are_stop_and_absent_values_are_nil() {
     let input = input_from(&field_notes());

@@ -1,12 +1,6 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
 impl<D> DocumentWorkspace<D> {
-    /// Put the singleton Graph beside the last document before that document
-    /// leaves. Closing the document then preserves its stack and every other
-    /// workspace branch.
     pub fn prepare_last_document_close(
         &mut self,
         document: DocKey,
@@ -34,9 +28,6 @@ impl<D> DocumentWorkspace<D> {
         Some(graph)
     }
 
-    /// Place a left-stack tile: beside an open Navigator or site tile, else
-    /// in a new stack left of the documents taking [`NAVIGATOR_SHARE`] of the
-    /// split; with no document open it joins the frame's stack.
     pub(super) fn open_left(&mut self, title: String, role: TileRole) -> TileId {
         let beside_left = self
             .roles
@@ -73,7 +64,6 @@ impl<D> DocumentWorkspace<D> {
         id
     }
 
-    /// Pin a reading tile to `pinned`, or let it follow the focus again.
     pub fn set_pinned(&mut self, tile: TileId, pinned: Option<DocKey>) {
         if let Some(TileRole::Reading {
             pinned: current, ..
@@ -83,7 +73,6 @@ impl<D> DocumentWorkspace<D> {
         }
     }
 
-    /// Rename any tile's tab.
     pub fn set_tile_title(&mut self, tile: TileId, title: impl Into<String>) {
         let title = title.into();
         if let Some(forme) = self.forme.as_mut() {
@@ -96,9 +85,6 @@ impl<D> DocumentWorkspace<D> {
         }
     }
 
-    /// Apply a divider move to the Forme preview when unlocked, otherwise
-    /// to the ordinary live layout. Drags, floats and tearouts are not adopted yet
-    /// and return `false`, leaving the tree unchanged.
     pub fn apply_layout(&mut self, event: &WorkspaceEvent) -> bool {
         if self
             .forme
@@ -119,10 +105,6 @@ impl<D> DocumentWorkspace<D> {
         }
     }
 
-    /// Remove a tile, and with a document tile its entry, returning the
-    /// document it showed. The focus moves to the document now active in the
-    /// same stack, else to any open document. The caller preflights a dirty
-    /// document first; this never asks.
     pub fn close(&mut self, tile: TileId) -> Option<(DocKey, D)> {
         let role = self.roles.remove(&tile)?;
         self.workspace
@@ -134,7 +116,6 @@ impl<D> DocumentWorkspace<D> {
             TileRole::Document(key) => self.entries.remove(&key).map(|entry| (key, entry.doc)),
             _ => None,
         };
-        // A reading pinned to a closed document has nothing left to show.
         if let Some((key, _)) = &closed {
             let pinned: Vec<TileId> = self
                 .readings()
@@ -200,10 +181,6 @@ impl<D> DocumentWorkspace<D> {
         }
     }
 
-    /// A new document goes into the existing document/Graph stack. If that
-    /// centre stack was explicitly closed while side stacks survived, rebuild
-    /// it immediately left of a reading stack or right of the left stack;
-    /// never turn a Navigator, site, or reading into a document stack.
     pub(super) fn place_document_tile(&mut self, tile: Tile) {
         let beside = self
             .focused
@@ -255,8 +232,6 @@ impl<D> DocumentWorkspace<D> {
                 stack.active = 0;
             },
             _ => {
-                // All retained tiles have a role, so this is only defensive:
-                // preserve an unexpected survivor in a separate stack.
                 let target = tree.tiles().first().map(|survivor| survivor.id);
                 if !target
                     .is_some_and(|target| tree.split_beside(target, Edge::Right, tile.clone()))

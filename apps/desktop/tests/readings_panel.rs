@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-//! Windowless receipts for the Readings tile: list, run, select a source
-//! range, go stale on an edit, and report a budget without hanging.
-
 use cambium_genet_winit_host::{Harness, Init, WindowCommands};
 use genet_scripted_dom::{NodeId, ScriptedDom};
 use knot_desktop::{
@@ -19,7 +13,6 @@ use tempfile::{TempDir, tempdir};
 const SOURCE: &str =
     "# Field notes\n\nOpening.\n\n## Citations\n\nA cited passage.\n\n## Σχόλια\n\nGreek notes.\n";
 
-/// Every heading as a row carrying its own span, plus a rendered note.
 const OUTLINE_ROWS: &str = r###"local out = {}
 for _, h in ipairs(outline()) do
   out[#out + 1] = row(h.label, h.span)
@@ -126,8 +119,6 @@ fn run_first_reading(harness: &mut DesktopHarness) {
     harness.after_dispatch();
 }
 
-/// (17) The panel lists a reading, runs it, and its rows select source ranges,
-/// returning focus to the one editable source.
 #[test]
 fn a_reading_lists_runs_and_selects_its_source_range() {
     let mut fixture = open(&[("outline_rows.lua", OUTLINE_ROWS)], None);
@@ -139,7 +130,6 @@ fn a_reading_lists_runs_and_selects_its_source_range() {
     assert!(provenance.contains("outline_rows.lua"), "{provenance}");
     assert!(provenance.contains("3 rows"), "{provenance}");
     assert!(provenance.contains("ops"), "{provenance}");
-    // The declared-format note rendered through the preview block renderer.
     assert!(
         panel_text(&fixture.harness).contains("Rendered note"),
         "the note did not render"
@@ -166,8 +156,6 @@ fn a_reading_lists_runs_and_selects_its_source_range() {
     assert!(class_text(&fixture.harness, "knot-readings-error").is_none());
 }
 
-/// (18) A source edit makes the reading stale: it stays visible and says so,
-/// its rows refuse to select, and a rerun rederives against the new source.
 #[test]
 fn a_source_edit_makes_a_reading_stale_until_it_is_rerun() {
     let mut fixture = open(&[("outline_rows.lua", OUTLINE_ROWS)], None);
@@ -223,8 +211,6 @@ fn a_source_edit_makes_a_reading_stale_until_it_is_rerun() {
     assert!(class_text(&fixture.harness, "knot-readings-stale").is_none());
 }
 
-/// (19) A runaway is a budget line in the panel, promptly, and it cannot touch
-/// the source it read.
 #[test]
 fn a_runaway_reading_reports_a_budget_without_a_hang() {
     let mut fixture = open(&[("runaway.lua", RUNAWAY)], None);
@@ -239,7 +225,6 @@ fn a_runaway_reading_reports_a_budget_without_a_hang() {
     assert_eq!(fixture.harness.state().document().snapshot().text, SOURCE);
 }
 
-/// (20) A missing readings directory is an empty list, not an error.
 #[test]
 fn a_missing_readings_directory_is_an_empty_list() {
     let absent = tempdir().unwrap();

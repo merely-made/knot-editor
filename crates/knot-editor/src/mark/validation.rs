@@ -1,12 +1,5 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
-/// Parse one complete bounded read-adapter request.
 pub fn decode_mark_request(bytes: &[u8]) -> Result<MarkRequest, MarkAdapterError> {
     if bytes.len() > MARK_MAX_REQUEST_BYTES + MARK_MAX_METADATA_BYTES {
         return Err(MarkAdapterError::RequestTooLarge);

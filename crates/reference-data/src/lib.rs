@@ -1,15 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Backend-neutral lexical contracts and an opt-in local pack registry.
-//!
-//! Packs contain only JSON data. Import verifies structure, bounds and a BLAKE3
-//! entries-payload digest; a digest is integrity, not an authenticity signature.
-//! Hosts own source discovery, trust decisions, download transport and UI.
-
 mod registry;
 mod validation;
 
@@ -67,13 +55,11 @@ pub struct SourceManifest {
     pub id: String,
     pub version: String,
     pub label: String,
-    /// BCP-47-shaped language tag, or `mul` for a multilingual pack.
     pub language: String,
     pub features: Vec<ReferenceFeature>,
     pub license: LicenseInfo,
     pub attribution: String,
     pub upstream: Option<String>,
-    /// Lowercase BLAKE3 hex of `serde_json::to_vec(entries)`; None is catalog-only.
     pub digest: Option<String>,
 }
 
@@ -122,7 +108,6 @@ pub struct LexicalRelation {
 #[serde(deny_unknown_fields)]
 pub struct LexicalSense {
     pub id: String,
-    /// Source-local concept or synset identity, not a filesystem path.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub concept_id: Option<String>,
     pub definition: String,
@@ -155,8 +140,6 @@ pub struct LexicalEntry {
     pub relations: Vec<LexicalRelation>,
 }
 
-/// Normalized, transport-independent JSON format. No scripts, URLs to fetch, or
-/// engine/provider manifests are accepted as pack contents.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct NormalizedPack {
@@ -173,8 +156,6 @@ pub struct SourceStatus {
     pub enabled: bool,
 }
 
-/// Exact, case-sensitive lemma lookup. No language folding or hidden source
-/// fallback. An empty `sources` list deliberately returns no entries.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LookupQuery {
@@ -193,8 +174,6 @@ pub enum ReferenceError {
     Busy,
     NotInstalled,
     Conflict,
-    /// Valid state was published, but directory sync failed. Drop and reopen
-    /// before further mutations; commit durability is uncertain.
     CommitUncertain(std::io::Error),
 }
 

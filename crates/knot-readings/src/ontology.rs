@@ -1,8 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-//! Vocabulary annotations for the outgoing-links and sound readings.
-
 use std::path::Path;
 
 use crate::sound::{SoundKind, SoundReading};
@@ -17,11 +12,6 @@ const RHYME_MATCH: &str =
     "http://postdata.linhd.uned.es/ontology/postdata-poeticAnalysis#RhymeMatch";
 const FOOT: &str = "http://postdata.linhd.uned.es/ontology/postdata-poeticAnalysis#Foot";
 
-/// Resolve the bundled lens or an explicitly selected local directory.
-///
-/// # Errors
-///
-/// Returns the admission or file error for an unreadable or invalid selection.
 pub fn load(directory: Option<&Path>) -> Result<Profile, String> {
     mere_ontology::load(LENS, &[mere_ontology::CITATION, PROSODY], directory)
 }
@@ -33,7 +23,6 @@ fn subject_term<'a>(profile: &'a Profile, iri: &str, kind: TermKind) -> Option<&
         .filter(|term| term.kind == kind && term.pack != mere::profile::core::CORE_PACK_ID)
 }
 
-/// The selected term under which a reader can compare this authored predicate.
 pub struct PredicateReading<'a> {
     pub term: &'a TermEntry,
     pub correspondence: &'static str,
@@ -59,7 +48,6 @@ pub fn selected_predicate<'a>(profile: &'a Profile, iri: &str) -> Option<Predica
     })
 }
 
-/// Describe the source predicate using the selected subject vocabularies.
 pub fn predicate_note(profile: &Profile, iri: &str) -> Option<String> {
     let reading = selected_predicate(profile, iri)?;
     Some(format!(
@@ -70,7 +58,6 @@ pub fn predicate_note(profile: &Profile, iri: &str) -> Option<String> {
     ))
 }
 
-/// Only describe concepts for which the existing sound reading found a candidate.
 pub fn prosody_note(profile: &Profile, reading: &SoundReading) -> Option<String> {
     let rhyme = reading.relations.iter().any(|relation| {
         matches!(

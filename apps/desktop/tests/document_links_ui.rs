@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-//! Exercise source-authored links through the desktop command palette and the
-//! one retained document buffer.
-
 use cambium::{CaretAffinity, CaretPosition, CaretSelection, TextCommand};
 use cambium_genet_winit_host::{Harness, Init, KeyPress, Modifiers, NamedKey, WindowCommands};
 use knot_desktop::{
@@ -388,9 +382,6 @@ fn native_textarea_edits_undo_redo_advance_revision_but_layout_does_not() {
     fixture
         .harness
         .press_key(&KeyPress::named(NamedKey::ArrowRight));
-    // The desktop focused-text-slot integration uses the public raw mutable
-    // escape hatch. It conservatively invalidates even selection-only borrows;
-    // plain session selection intents are separately tested as stamp-neutral.
     let after_motion = fixture.harness.state().document().session().source_stamp();
     assert!(after_motion.revision >= stamp.revision);
     let before = fixture.harness.state().document().snapshot().text;

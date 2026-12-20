@@ -1,14 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The domain-free half of the store: a causal, encrypted operation log over a
-//! backend, its writer admission, authoring, local sealed storage, opening an
-//! existing store, and the peer join. It names no domain; a [`SyncDomain`] supplies the event
-//! type, the local validation, the error and the vocabulary of its own strings.
-
 mod cipher;
 mod domain;
 mod error;

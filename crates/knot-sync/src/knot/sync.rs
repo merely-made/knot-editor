@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Causal personal and Commons document replication over Stickleback.
-
 #[path = "checkpoint_history.rs"]
 mod checkpoint_history;
 
@@ -107,44 +99,31 @@ fn file_revision_as_vault_document(revision: &KnotFileRevisionV1) -> VaultDocume
     }
 }
 
-/// Communal Knot uses the same retained-data floor as Commons chat.
 pub const KNOT_COMMONS_ENCRYPTION_PROFILE: GroupEncryptionProfile =
     GroupEncryptionProfile::durable_data(8);
 
-/// Plaintext event sealed inside the p2panda operation body.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Zeroize)]
 pub enum KnotSyncEvent {
     Put(VaultDocument),
-    /// An immutable, signed observation of a catalog-backed ordinary file.
-    ///
-    /// File revisions are relation-capture material only. They never enter the
-    /// current vault-document projection or its publishing surface.
     CaptureFileRevision(KnotFileRevisionV1),
     Delete {
         id: String,
     },
-    /// Replace the named causal document versions with one chosen value.
     Resolve {
         id: String,
         supersedes: Vec<[u8; 32]>,
         document: Option<VaultDocument>,
     },
-    /// An attributable relation assertion between two observed document revisions.
     AssertRelation {
         predicate: KnotPredicateRefV1,
         subject: KnotRelationEndpointV1,
         object: KnotRelationEndpointV1,
-        /// Opaque author-supplied reference; this does not fetch or verify evidence.
         evidence: Option<String>,
         qualification: Option<String>,
     },
-    /// Author-only retraction of one signed relation assertion.
     RetractRelation {
         assertion: [u8; 32],
     },
-    /// One writer's own predicate, minted or superseded. Appended last: an
-    /// un-upgraded peer fails to decode this variant, which is why an
-    /// undecodable closed event is now a rejected record, not a dead projection.
     DefinePredicate {
         slug: String,
         label: String,
@@ -154,12 +133,9 @@ pub enum KnotSyncEvent {
         supersedes: Option<[u8; 32]>,
         replaced_by: Option<KnotPredicateReplacementV1>,
     },
-    /// Immutable composition material. JSON is versioned and validated before
-    /// signing and on read; String participates in the event's zeroization.
     RetainCompositionV1 {
         item_json: String,
     },
-    /// Append-only organization; existing event discriminants stay unchanged.
     OrganizeCompositionV1 {
         original_author: [u8; 32],
         item_id: String,
@@ -169,12 +145,6 @@ pub enum KnotSyncEvent {
 }
 
 impl KnotSyncCipher<'_> {
-    /// The strictness a projection uses when the caller does not name one.
-    ///
-    /// Personal history is only ever undecodable because this peer has not
-    /// learned a newer event variant, so it tolerates. Commons history is
-    /// undecodable when the reader no longer holds the epoch, which is a
-    /// membership fact the caller must see rather than silently lose.
     fn default_strictness(self) -> KnotProjectionStrictness {
         match self {
             Self::Personal(_) => KnotProjectionStrictness::Tolerant,
@@ -183,22 +153,13 @@ impl KnotSyncCipher<'_> {
     }
 }
 
-/// What a projection does with a causally closed event it cannot decode.
-///
-/// Carried by the projection call, never by store-wide state: one store is
-/// read both ways, by a peer catching up on an unknown event variant and by a
-/// caller who must learn it has lost an epoch.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum KnotProjectionStrictness {
-    /// Record the undecodable event as a rejected relation and project the
-    /// readable remainder.
     #[default]
     Tolerant,
-    /// Fail the whole projection with the decode error that stopped it.
     Strict,
 }
 
-/// Knot sync failures.
 #[derive(Debug, thiserror::Error)]
 pub enum KnotSyncError {
     #[error(transparent)]
@@ -231,7 +192,6 @@ pub enum KnotSyncError {
     CheckpointMigrationRequired,
     #[error("Knot local storage: {0}")]
     CheckpointStorage(String),
-    /// A named store in a form this build no longer reads, left as it is.
     #[error("{0}")]
     OldStorage(String),
     #[error("reviewed Knot epoch proposal is stale")]
@@ -242,23 +202,19 @@ pub enum KnotSyncError {
     ConcurrentWriter(String),
 }
 
-/// One writer's current contribution to a conflicted document id.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct KnotDocumentVersion {
     pub writer: [u8; 32],
     pub operation: [u8; 32],
-    /// `None` is that writer's current deletion.
     pub document: Option<VaultDocument>,
 }
 
-/// A document id touched by more than one writer.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct KnotDocumentConflict {
     pub id: String,
     pub versions: Vec<KnotDocumentVersion>,
 }
 
-/// A clean three-way merge derived from concurrent Knot text versions.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct KnotAutomaticTextMerge {
     pub id: String,
@@ -267,34 +223,20 @@ pub struct KnotAutomaticTextMerge {
     pub document: VaultDocument,
 }
 
-/// Knot's current causally closed document view.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct KnotDocumentProjection {
     pub documents: Vec<VaultDocument>,
     pub conflicts: Vec<KnotDocumentConflict>,
     pub automatic_merges: Vec<KnotAutomaticTextMerge>,
     pub pending: Vec<PendingCausalOperation>,
-    /// Exact current operation for every causally resolved document id.
-    ///
-    /// Consumers use this as an opaque optimistic-concurrency head rather
-    /// than reducing a replicated document version to its plaintext digest.
     pub document_heads: BTreeMap<String, [u8; 32]>,
-    /// All valid relation assertions in this space, including retracted history.
-    /// This raw view is privileged; callers must filter it for endpoint admission.
     pub relations: Vec<KnotRelationAssertionV1>,
-    /// Relation operations that failed replay validation without affecting documents.
     pub rejected_relations: Vec<KnotRejectedRelationV1>,
-    /// Structurally valid assertions whose source captures could not be verified.
     pub unverified_relations: Vec<KnotUnverifiedRelationV1>,
-    /// Writer-defined predicates folded from this space.
     pub predicates: KnotPredicateCatalogV1,
 }
 
 impl KnotDocumentProjection {
-    /// Returns active assertions whose two captured documents are admitted to the caller.
-    ///
-    /// The caller supplies its revision-appropriate document admission set; this
-    /// helper filters a projection and does not create an access-control policy.
     pub fn relations_visible_to(
         &self,
         admitted_document_ids: &BTreeSet<String>,
@@ -305,22 +247,14 @@ impl KnotDocumentProjection {
             .collect()
     }
 
-    /// The label to display for one assertion's predicate.
-    ///
-    /// An assertion signed under an older label displays the current one; the
-    /// stored identity never changes.
     pub fn predicate_label(&self, relation: &KnotRelationAssertionV1) -> Option<&str> {
         self.predicates.label_of(&relation.predicate)
     }
 
-    /// The IRI one assertion's predicate exports as.
     pub fn predicate_iri(&self, relation: &KnotRelationAssertionV1) -> Option<&str> {
         self.predicates.iri_of(&relation.predicate)
     }
 
-    /// Returns assertion history whose two captured documents are admitted to the caller.
-    ///
-    /// Raw, rejected, and unverified relation records remain privileged inspection data.
     pub fn relation_history_visible_to(
         &self,
         admitted_document_ids: &BTreeSet<String>,
@@ -344,16 +278,12 @@ pub struct KnotAuthorHead {
     pub operation: [u8; 32],
 }
 
-/// Knot-native materialized base retained by a projection checkpoint.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct KnotCheckpointSnapshot {
     pub documents: Vec<VaultDocument>,
     pub conflicts: Vec<KnotDocumentConflict>,
     pub automatic_merges: Vec<KnotAutomaticTextMerge>,
     pub document_heads: BTreeMap<String, [u8; 32]>,
-    /// The relation and predicate fields are written only when non-empty, so
-    /// the checkpoint's blake3 identity does not change with them; their
-    /// defaults read that omission, not an older form.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub relations: Vec<KnotRelationAssertionV1>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -366,7 +296,6 @@ pub struct KnotCheckpointSnapshot {
     pub rejected_predicates: Vec<KnotRejectedPredicateV1>,
 }
 
-/// Durable projection boundary required before domain-authorized pruning.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct KnotProjectionCheckpoint {
     pub version: u16,
@@ -378,30 +307,24 @@ pub struct KnotProjectionCheckpoint {
     pub snapshot: KnotCheckpointSnapshot,
 }
 
-/// The checkpoint an authenticated open found, and the one it leaves. Domain
-/// checkpoint identities hash canonical V1 plaintext, independently of
-/// randomized storage envelopes. A new store has no previous checkpoint.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct KnotCheckpointRepairReceipt {
     pub previous_checkpoint: Option<[u8; 32]>,
     pub checkpoint: Option<[u8; 32]>,
 }
 
-/// Exact retained tail after a durable checkpoint.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct KnotTailReceipt {
     pub checkpoint: [u8; 32],
     pub operations: Vec<[u8; 32]>,
 }
 
-/// Recovery promise supplied by communal Knot's offline-member policy.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct KnotOfflineMemberEpochHold {
     pub member: [u8; 32],
     pub epoch: GroupSecretId,
 }
 
-/// Atomic host receipt for explicit communal Knot epoch erasure.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct KnotEpochExecutionReceipt {
     pub version: u16,
@@ -420,8 +343,6 @@ pub enum KnotOfflineMemberRecovery {
     BootstrapRequired { checkpoint: Option<Digest> },
 }
 
-/// Knot's domain over the store: its grammar, its fold and its local validation.
-/// Built with the judge of projection recipes; there is no domain without one.
 #[derive(Clone)]
 pub struct KnotDomain {
     recipes: Arc<dyn RecipeValidator>,
@@ -487,7 +408,6 @@ impl SyncDomain for KnotDomain {
     }
 }
 
-/// Replicated encrypted event store for one personal or Commons Knot space.
 pub type KnotSyncStore<B> = SyncStore<B, KnotDomain>;
 
 pub type KnotSyncFileStore = KnotSyncStore<RedbBackend>;
@@ -602,7 +522,6 @@ impl<B> KnotSyncStore<B>
 where
     B: Backend + Clone,
 {
-    /// Seal, sign, admit, and store the next event in this device's log.
     pub async fn author(
         &self,
         signing_seed: &impl AsSigner,
@@ -613,7 +532,6 @@ where
             .await
     }
 
-    /// [`Self::author`] with an explicit author-asserted time.
     pub async fn author_at(
         &self,
         signing_seed: &impl AsSigner,
@@ -722,11 +640,6 @@ where
         .await
     }
 
-    /// Fold the causally closed subset into documents while preserving
-    /// document conflicts and missing-history diagnostics.
-    ///
-    /// Defaults to [`KnotProjectionStrictness::Tolerant`]: an event this peer
-    /// cannot decode is a newer variant it has not learned, not a lost key.
     pub async fn projection(
         &self,
         vault: &dyn SyncSealer,
@@ -735,7 +648,6 @@ where
             .await
     }
 
-    /// [`Self::projection`] with an explicit undecodable-event policy.
     pub async fn projection_with_strictness(
         &self,
         vault: &dyn SyncSealer,
@@ -745,14 +657,6 @@ where
             .await
     }
 
-    /// Fold the causally closed Commons subset under a data keyring.
-    ///
-    /// Defaults to [`KnotProjectionStrictness::Strict`]: a commons member
-    /// reading past an epoch it no longer holds is the case the strict form
-    /// exists for, and a silently shortened document list is the wrong answer
-    /// to it. Callers that want the readable subset plus rejected records ask
-    /// for [`KnotProjectionStrictness::Tolerant`] through
-    /// [`Self::communal_projection_with_strictness`].
     pub async fn communal_projection(
         &self,
         keys: &DataKeyring,
@@ -761,7 +665,6 @@ where
             .await
     }
 
-    /// [`Self::communal_projection`] with an explicit undecodable-event policy.
     pub async fn communal_projection_with_strictness(
         &self,
         keys: &DataKeyring,
@@ -771,8 +674,6 @@ where
             .await
     }
 
-    /// Project under an explicit cipher, with that cipher's default strictness
-    /// (personal tolerates, Commons is strict).
     pub async fn projection_with_cipher(
         &self,
         cipher: KnotSyncCipher<'_>,
@@ -790,10 +691,6 @@ where
         let records = self.load_operations().await?;
         let entries = causal_entries(&records);
         let projection = causal_projection(&entries)?;
-        // Under Tolerant an undecodable closed event is reported, not fatal: a
-        // peer that has not learned a newer event variant still projects
-        // everything it can read, the same tolerance pending undecipherable
-        // history already has. Under Strict the decode error ends the fold.
         let mut undecodable = Vec::new();
         let mut events = BTreeMap::new();
         for &index in &projection.order {
@@ -814,9 +711,6 @@ where
                 },
             }
         }
-        // Indexed once for the whole fold: the retain below asks a reachability
-        // question per surviving version per operation, and rebuilding the hash
-        // index inside each of those made a save cost O(n^2 log n) in history.
         let causal = CausalIndex::new(&entries);
         let relation_fold = fold_relations(
             &records,
@@ -857,7 +751,6 @@ where
                     }
                     (id, document, false)
                 },
-                // None of these produce a document version.
                 KnotSyncEvent::CaptureFileRevision(_)
                 | KnotSyncEvent::RetainCompositionV1 { .. }
                 | KnotSyncEvent::OrganizeCompositionV1 { .. }
@@ -929,12 +822,6 @@ where
         })
     }
 
-    /// Materialize one exact retained document-producing operation.
-    ///
-    /// The operation must be in the causally closed projection and must name
-    /// `document_id` itself. Deletes, resolutions to no document, operations
-    /// for another document, and pending history all return `None`; callers do
-    /// not need to infer history from a current endpoint projection.
     pub async fn document_version(
         &self,
         vault: &dyn SyncSealer,
@@ -949,7 +836,6 @@ where
         .await
     }
 
-    /// Cipher-generic form of [`Self::document_version`].
     pub async fn document_version_with_cipher(
         &self,
         cipher: KnotSyncCipher<'_>,
@@ -980,11 +866,6 @@ where
         Ok(None)
     }
 
-    /// Materialize one exact retained file-revision capture.
-    ///
-    /// Captures are deliberately distinct from vault documents: this getter
-    /// never makes an ordinary file available through the document or publish
-    /// projections.
     pub async fn file_revision(
         &self,
         vault: &dyn SyncSealer,
@@ -995,7 +876,6 @@ where
             .await
     }
 
-    /// Cipher-generic form of [`Self::file_revision`].
     pub async fn file_revision_with_cipher(
         &self,
         cipher: KnotSyncCipher<'_>,
@@ -1025,14 +905,6 @@ where
         Ok(None)
     }
 
-    /// Find an already-retained exact file revision by its signed writer.
-    ///
-    /// Retention callers use this before authoring so a retry after an
-    /// uncertain response can return the original operation rather than append
-    /// another observation. The lookup refuses incomplete causal history: a
-    /// capture hidden behind an unavailable parent is not a safe idempotency
-    /// receipt. If more than one closed operation matches, the lowest operation
-    /// hash is returned so the result is independent of causal traversal order.
     pub async fn find_file_revision_with_cipher(
         &self,
         cipher: KnotSyncCipher<'_>,
@@ -1072,8 +944,6 @@ where
         Ok(matching)
     }
 
-    /// Retain one exact file revision, returning its operation id and whether
-    /// the revision was already present for this writer.
     pub async fn retain_file_revision_with_cipher(
         &self,
         signing_seed: &impl AsSigner,
@@ -1101,7 +971,6 @@ where
         Ok((*operation.hash.as_bytes(), false))
     }
 
-    /// Strict, bounded composition projection, independent of publishable documents.
     pub async fn composition_with_cipher(
         &self,
         cipher: KnotSyncCipher<'_>,
@@ -1285,7 +1154,6 @@ where
         self.require_cipher(cipher)?;
         let writer = signing_seed.signer().public_key();
         self.require_admitted_writer(writer)?;
-        // Organization history is bounded too, even when retaining new material.
         let (_, history_bytes) = self
             .organized_composition_with_cipher(cipher, max_items, max_bytes)
             .await?;
@@ -1323,9 +1191,6 @@ where
         Ok((*operation.hash.as_bytes(), false))
     }
 
-    /// Compatibility view for existing callers. New consumers should use
-    /// [`Self::projection`] so unrelated documents remain available beside an
-    /// explicit conflict.
     pub async fn documents(&self, vault: &dyn SyncSealer) -> Result<Vec<VaultDocument>, KnotSyncError> {
         self.documents_with_cipher(KnotSyncCipher::Personal(vault))
             .await
@@ -1350,8 +1215,6 @@ where
         Ok(projection.documents)
     }
 
-    /// Persist the current projection frontier. This is a prerequisite receipt,
-    /// not permission to prune.
     pub async fn save_checkpoint(
         &self,
         vault: &dyn SyncSealer,
@@ -1376,8 +1239,6 @@ where
     ) -> Result<KnotProjectionCheckpoint, KnotSyncError> {
         let _gate = self.mutation_gate.lock().await;
         self.require_cipher(cipher)?;
-        // Authenticate any current value before replacing it, including an
-        // empty-history checkpoint. Legacy plaintext requires a fresh file.
         self.load_checkpoint(storage_vault).await?;
         let checkpoint = self.build_checkpoint_with_cipher(cipher).await?;
         let plaintext = Zeroizing::new(
@@ -1465,7 +1326,6 @@ where
         })
     }
 
-    /// Read only under local custody; plaintext legacy state is never trusted.
     pub async fn load_checkpoint(
         &self,
         storage_vault: &dyn SyncSealer,
@@ -1490,7 +1350,6 @@ where
         Ok(Some(checkpoint))
     }
 
-    /// Name the exact operations newer than the last durable checkpoint.
     pub async fn tail_receipt(
         &self,
         storage_vault: &dyn SyncSealer,
@@ -1533,8 +1392,6 @@ where
         })
     }
 
-    /// Produce communal Knot's dry-run proposal without translating document
-    /// events through the Commons graph or chat grammars.
     pub async fn communal_epoch_pruning_proposal(
         &self,
         keys: &DataKeyring,
@@ -1557,12 +1414,6 @@ where
 
         let checkpoint = if let Some(checkpoint) = self.load_checkpoint(storage_vault).await? {
             let tail = self.tail_receipt(storage_vault).await?;
-            // Checkpoints retain relation history for inspection but are not yet
-            // executable replay bases. A closed relation or file capture needs
-            // its older source revision for quote validation, so preserve every
-            // closed operation epoch until snapshot-base replay includes those
-            // captures. Pending events remain covered by the existing tail and
-            // pending holds below.
             let causal_entries = causal_entries(&records);
             let closed = causal_projection(&causal_entries)?;
             let mut has_capture_material = false;
@@ -1574,8 +1425,6 @@ where
                         | KnotSyncEvent::OrganizeCompositionV1 { .. }
                         | KnotSyncEvent::AssertRelation { .. }
                         | KnotSyncEvent::RetractRelation { .. }
-                        // A definition is replay material: an assertion's
-                        // display and IRI resolve through its chain.
                         | KnotSyncEvent::DefinePredicate { .. }
                 ) {
                     has_capture_material = true;
@@ -1656,7 +1505,6 @@ where
         ))
     }
 
-    /// Revalidate and explicitly execute a reviewed communal proposal.
     pub async fn execute_communal_epoch_pruning(
         &self,
         keys: &mut DataKeyring,
@@ -2046,7 +1894,6 @@ fn fold_relations(
     Ok(fold)
 }
 
-/// The signed facts a definition takes from its operation rather than its payload.
 #[derive(Clone, Copy)]
 struct PredicateOrigin {
     operation: [u8; 32],
@@ -2055,7 +1902,6 @@ struct PredicateOrigin {
     asserted_at_ms: Option<u64>,
 }
 
-/// One `DefinePredicate` payload.
 struct PredicateProposal {
     slug: String,
     label: String,
@@ -2066,7 +1912,6 @@ struct PredicateProposal {
     replaced_by: Option<KnotPredicateReplacementV1>,
 }
 
-/// Admit one predicate definition into a catalog, or say why not.
 fn fold_predicate_definition(
     catalog: &KnotPredicateCatalogV1,
     causal: &CausalIndex<'_, u64>,
@@ -2089,7 +1934,6 @@ fn fold_predicate_definition(
             let previous = catalog.definition(previous).ok_or_else(|| {
                 "definition supersedes an unavailable predicate definition".to_owned()
             })?;
-            // Only the minting key renames or retires.
             if previous.author != origin.author {
                 return Err(
                     "only the minting author may supersede a predicate definition".to_owned(),
@@ -2100,7 +1944,6 @@ fn fold_predicate_definition(
                     "definition does not causally observe the definition it supersedes".to_owned(),
                 );
             }
-            // The slug is immutable across a chain; the label is the mutable face.
             if previous.slug != proposal.slug {
                 return Err("a superseding definition keeps the chain's slug".to_owned());
             }
@@ -2116,7 +1959,6 @@ fn fold_predicate_definition(
                 && !catalog.is_retired(definition.id)
         })
     {
-        // Cross-author collisions are allowed; the minted IRI disambiguates.
         return Err(format!(
             "predicate slug '{}' is already minted and live for this author in this scope",
             proposal.slug
@@ -2140,7 +1982,6 @@ fn fold_predicate_definition(
     })
 }
 
-/// Catalog questions a `Defined` predicate reference has to answer at replay.
 fn validate_asserted_predicate(
     catalog: &KnotPredicateCatalogV1,
     causal: &CausalIndex<'_, u64>,
@@ -2156,7 +1997,6 @@ fn validate_asserted_predicate(
     if !causal.happens_before(*id, assertion) {
         return Err("assertion does not causally observe its predicate definition".to_owned());
     }
-    // A retirement concurrent with the assertion does not reject it.
     if catalog.definitions.iter().any(|definition| {
         definition.root == root
             && definition.replaced_by.is_some()
@@ -2229,8 +2069,6 @@ fn validate_endpoint_capture(
             "relation {role} quote does not match the captured source range"
         )));
     }
-    // Containment, never exact length: context truncates at the edges of the
-    // source and at the character cap, so only the adjacency is checkable.
     if !endpoint.prefix.is_empty() && !source[..start].ends_with(&endpoint.prefix) {
         return Err(RelationCaptureError::Rejected(format!(
             "relation {role} prefix does not precede the captured source range"
@@ -2487,7 +2325,6 @@ fn validate_local_relation_event(
     Ok(())
 }
 
-/// Fold the catalog the local writer can currently see.
 fn local_predicate_catalog(
     records: &[StoredKnotOperation],
     order: &[usize],
@@ -2711,9 +2548,6 @@ mod tests {
         assert_eq!(projection.pending.len(), 1);
     }
 
-    /// The replay half of the unknown-label receipt. It lives here because
-    /// only the crate can author past local validation; the authoring half is
-    /// in tests/predicate_definitions.rs.
     #[tokio::test]
     async fn an_unknown_bare_label_decodes_and_is_rejected_at_replay() {
         let roots = tempdir().unwrap();
@@ -2978,9 +2812,6 @@ mod tests {
         assert_eq!(rebuilt, projection);
     }
 
-    /// Admission gates arrivals, not what is stored: a writer no longer
-    /// admitted (Knot's writer from before device derivation) keeps the
-    /// operations it already stored, and a peer's copy is refused at accept.
     #[tokio::test]
     async fn stored_operations_still_fold_after_their_writer_leaves_admission() {
         let roots = tempdir().unwrap();
@@ -3634,9 +3465,6 @@ mod tests {
             .await
             .unwrap();
         assert!(b.accept(&after_removal).await.unwrap());
-        // The removed member's key opens nothing from the new epoch, and a
-        // Commons projection is strict by default: losing an epoch is a
-        // membership fact, not a quietly shortened document list.
         assert!(matches!(
             b.communal_projection(&bob_keys).await,
             Err(KnotSyncError::GroupCrypto(GroupCryptoError::UnknownEpoch(
@@ -3678,8 +3506,6 @@ mod tests {
             .unwrap();
         assert!(b.accept(&after_removal).await.unwrap());
 
-        // The same fixture, read tolerantly: what Bo could already read stays
-        // readable, and the epoch it lost is a rejected record it can inspect.
         let removed = b
             .communal_projection_with_strictness(&bob_keys, KnotProjectionStrictness::Tolerant)
             .await
@@ -3705,8 +3531,6 @@ mod tests {
             .await
             .unwrap();
 
-        // A default personal projection is the tolerant one; the explicit
-        // Tolerant call is the same projection.
         assert_eq!(
             store.projection(&vault).await.unwrap(),
             store
@@ -3718,8 +3542,6 @@ mod tests {
             store.projection(&vault).await.unwrap().documents,
             vec![doc("first", "readable")]
         );
-        // The same history under a vault key that opens nothing: tolerant by
-        // default records it, strict refuses it.
         let tolerated = store.projection(&other).await.unwrap();
         assert!(tolerated.documents.is_empty());
         assert_eq!(tolerated.rejected_relations.len(), 1);

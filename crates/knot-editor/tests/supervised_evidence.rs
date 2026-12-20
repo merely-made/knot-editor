@@ -1,20 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! A peer fetches Knot's evidence from a supervised child through the
-//! resident's blob door, and revocation cuts it off (cycle breaks P2 step 3).
-//!
-//! The resident (custody, the blob door, the app door) runs in this process
-//! as Mere's own `blob_door` tests run it. The Knot sync host is a real child
-//! process started by the resident's generic [`AppSupervisor`]: it holds no
-//! blob store, takes its keys from custody, keeps its evidence in the
-//! resident's custody and serves peers' iroh-blobs requests through a door
-//! session. The peer is a second Knot host in this process, paired with the
-//! child.
-
 #![cfg(feature = "door-custody")]
 
 #[allow(unused_imports)]
@@ -50,7 +33,6 @@ const DEVICE: &str = "supervised-evidence";
 #[path = "support/custody_device.rs"]
 mod custody_device;
 
-/// The fixture profile's master; its persona follows from it (persona document D23).
 const MASTER: [u8; 32] = [0x5e; 32];
 
 fn chain_root() -> personae::carry::PersonaChainRoot {
@@ -61,9 +43,6 @@ fn persona() -> PersonaId {
     chain_root().persona_id()
 }
 
-/// What the owner granted Knot at the resident: custody for its declared
-/// epochs and the blob custody route. The declaration test below holds the
-/// real declaration to this.
 fn owner_grant() -> Vec<AppGrant> {
     serde_json::from_value(serde_json::json!([{
         "app": "knot-editor",
@@ -81,7 +60,6 @@ fn owner_grant() -> Vec<AppGrant> {
     .unwrap()
 }
 
-/// The host over the fixture profile, holding the wallet at `wallet` when given.
 fn resident_host(wallet: Option<&std::path::Path>) -> Arc<PersonaeHost<InMemoryStorage>> {
     let profile = Profile::new(
         ProfileId("default".into()),
@@ -122,7 +100,6 @@ fn provenance(references: &[KnotClipEvidenceRef]) -> Vec<u8> {
     .into_bytes()
 }
 
-/// The held declaration, against the grant the resident was given.
 #[test]
 fn the_declaration_asks_for_what_the_owner_granted() {
     let declaration = knot_editor::declaration::app_declaration();
@@ -136,8 +113,6 @@ fn the_declaration_asks_for_what_the_owner_granted() {
         );
     }
     assert_eq!(grant.app.as_str(), knot_editor::KNOT_APP_ID);
-    // Mere's resident tests stand a vault application in for Knot with these
-    // literals (`declared_applications.rs`); this holds them to the real one.
     let contexts: Vec<_> = PersonalVaultKeys::requests()
         .into_iter()
         .map(|request| (request.context, request.device_bound, request.public_only))
@@ -153,13 +128,9 @@ async fn a_peer_fetches_evidence_from_the_supervised_child_and_revocation_cuts_i
     let temp = tempfile::tempdir().unwrap();
     let data_root = temp.path().join("shared");
     std::fs::create_dir_all(&data_root).unwrap();
-    // The wallet is opened in this process only: the supervised child gets its
-    // keys through the door, so an in-memory store serves (custody D5).
     castellan::custody::os_kek::install_memory_os_kek(&data_root);
     castellan::custody::wallet::ensure_wallet_state(&data_root, chain_root(), DEVICE).unwrap();
 
-    // Keys as the resident's custody releases them, the same derivation the
-    // child asks for through the door.
     let released = dramatis_resident::custody::epoch_keys(
         &dramatis_resident::custody::ReleasePolicy::none()
             .with_declared_epochs(&knot_editor::declaration::app_declaration().custody.epoch),
@@ -169,7 +140,6 @@ async fn a_peer_fetches_evidence_from_the_supervised_child_and_revocation_cuts_i
         &PersonalVaultKeys::requests(),
     )
     .unwrap();
-    // The child's author and carrier under `knot`, as custody holds them.
     let (device, child_carrier) = custody_device::custody_device(
         resident_host(Some(&data_root)),
         &data_root,
@@ -180,7 +150,6 @@ async fn a_peer_fetches_evidence_from_the_supervised_child_and_revocation_cuts_i
     let child_keys = PersonalVaultKeys::from_released(&released, device).unwrap();
     let child_writer = child_keys.writer();
 
-    // The peer: a second device, paired with the child both ways.
     let peer_seed = [0x77u8; 32];
     let peer_writer = *p2panda_core::SigningKey::from_bytes(&peer_seed)
         .verifying_key()
@@ -190,7 +159,6 @@ async fn a_peer_fetches_evidence_from_the_supervised_child_and_revocation_cuts_i
     let settings_file = knot_settings_path(&data_root, persona());
     KnotSettings { sync: Some(sync) }.save(&settings_file).unwrap();
 
-    // The child's vault: one document naming two evidence artifacts.
     let first = artifact("https://example.test/first", b"evidence served before revocation");
     let second = artifact("https://example.test/second", b"evidence asked for after revocation");
     let (first_ref, second_ref) = (reference_to(&first), reference_to(&second));
@@ -207,8 +175,6 @@ async fn a_peer_fetches_evidence_from_the_supervised_child_and_revocation_cuts_i
         vault.store().space_id()
     };
 
-    // The resident: custody holds the evidence under Knot's lease, the door
-    // serves the route, the owner's grant names it.
     let custody = ResidentBlobCustody::open(
         &temp.path().join("resident"),
         &ResidentContentSettings {
@@ -245,7 +211,6 @@ async fn a_peer_fetches_evidence_from_the_supervised_child_and_revocation_cuts_i
         let _ = serve_app_broker(&serving, keeper, grants, 60_000, None, AppEndpointCatalog::new(catalog)).await;
     });
 
-    // The supervised child: the real sync host binary, in door-custody mode.
     let ticket_file = temp.path().join("ticket");
     let mut supervisor = AppSupervisor::new(
         SupervisedAppSettings {
@@ -263,13 +228,11 @@ async fn a_peer_fetches_evidence_from_the_supervised_child_and_revocation_cuts_i
         },
         &data_root,
     );
-    // The door answers once it is bound; the child retries nothing, so wait.
     wait_for(|| Path::new(&endpoint).exists(), "the door never bound").await;
     assert!(supervisor.start(&endpoint).unwrap());
     wait_for(|| ticket_file.exists(), "the supervised child never listened").await;
     let ticket = std::fs::read_to_string(&ticket_file).unwrap();
 
-    // The peer dials the child by its ticket and asks for the first artifact.
     let peer_store = KnotSyncFileStore::open(
         temp.path().join("peer.redb"),
         space,
@@ -285,7 +248,6 @@ async fn a_peer_fetches_evidence_from_the_supervised_child_and_revocation_cuts_i
         &peer_store,
         &peer_seed,
         KnotSyncHostConfig {
-            // The child is reached at its carrier (D88).
             authority: KnotSpaceAuthoritySnapshot::new(
                 KnotAuthoritySource::PersonalPairing,
                 [child_writer],
@@ -305,14 +267,12 @@ async fn a_peer_fetches_evidence_from_the_supervised_child_and_revocation_cuts_i
     assert_eq!(fetched, KnotEvidenceFetchStatus::Fetched, "the child serves through the door");
     assert_eq!(peer.read_evidence(&first_ref).await.unwrap(), first.bytes);
 
-    // Revocation: the door cuts the child's sessions and withdraws serving.
     door.revoke(knot_editor::KNOT_APP_ID).await.unwrap();
     let refused = peer.fetch_evidence(&second_ref, child_carrier).await;
     assert!(
         matches!(refused, Err(KnotSyncHostError::EvidenceBlob(_))),
         "revocation cuts the child off: {refused:?}"
     );
-    // Custody is kept: the bytes are still the resident's.
     assert!(custody
         .blobs()
         .leased_hashes(scope)
@@ -320,7 +280,6 @@ async fn a_peer_fetches_evidence_from_the_supervised_child_and_revocation_cuts_i
         .unwrap()
         .contains(&second_ref.blob_hash().unwrap()));
 
-    // Lock: the supervisor ends the child.
     assert!(supervisor.stop().await.unwrap());
     peer.close().await.unwrap();
     server.abort();
@@ -329,8 +288,6 @@ async fn a_peer_fetches_evidence_from_the_supervised_child_and_revocation_cuts_i
     drop(custody);
 }
 
-/// Where the test's door listens: a named pipe on Windows, a socket path
-/// elsewhere.
 fn door_endpoint(name: &str) -> String {
     let unique = format!("{name}-{}", uuid::Uuid::new_v4());
     #[cfg(windows)]
@@ -349,8 +306,6 @@ async fn wait_for(mut ready: impl FnMut() -> bool, message: &str) {
     .unwrap_or_else(|_| panic!("{message}"));
 }
 
-/// The child may still be restoring its serving authority when the peer
-/// first asks; ask again until it answers or the wait runs out.
 async fn retry_fetch(
     peer: &KnotSyncHost,
     reference: &KnotClipEvidenceRef,
@@ -367,9 +322,6 @@ async fn retry_fetch(
     panic!("the peer never fetched the evidence: {last:?}");
 }
 
-/// The door-backed variant of `KnotContentRetentionPort` writes evidence into
-/// the resident's custody under Knot's lease and retains it for serving,
-/// where the store-backed one writes it in this process.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn the_door_backed_retention_port_retains_into_the_residents_custody() {
     use graphshell_door::blob_door::BlobDoorClient;
@@ -424,12 +376,10 @@ async fn the_door_backed_retention_port_retains_into_the_residents_custody() {
         custody.blobs().leased_hashes(scope).await.unwrap().contains(&hash),
         "under Knot's lease in the Knot scope"
     );
-    // Retained for serving: a reader the owner names may then be answered.
     let reader = [0x09; 32];
     assert!(evidence.replace_readers_for_test(&[reader]).await);
     assert!(custody.authorizer().allows(scope, &reader, hash));
 
-    // The limit is the port's.
     let too_big = artifact("https://example.test/big", &[0u8; 65]);
     assert!(port.retain_async(&too_big).await.unwrap_err().contains("limit"));
 

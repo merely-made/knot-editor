@@ -1,4 +1,3 @@
-# Navigate the live outline as nested context while retaining one document.
 assert snap context_location == context_navigation.djot
 assert snap context_trail == context_navigation.djot
 click role:button @aria-label=Down: Opening

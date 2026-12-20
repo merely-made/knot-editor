@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use std::fs;
 
 use esp::embed::SimilarityMetric;
@@ -51,9 +45,6 @@ fn orchard_vault(root: &std::path::Path, key: u8) -> KnotVault {
     vault
 }
 
-/// An identity as a BERT build would seal it, with no model in hand. The
-/// custody path that would produce it is covered in `embedding`; here it
-/// only has to be a different vector space from the lexical default.
 fn canned_bert_identity(digest: &str) -> KnotIndexIdentity {
     KnotIndexIdentity {
         version: KNOT_INDEX_IDENTITY_VERSION,
@@ -189,7 +180,6 @@ fn a_vault_index_sealed_before_identity_still_loads_and_queries_as_lexical() {
     let temp = tempdir().unwrap();
     let vault = orchard_vault(temp.path(), 0x65);
 
-    // Seal what the previous Knot sealed: the bare dense index, no identity.
     let search = KnotSearch::build(None, Some(&vault), SearchConfig::default()).unwrap();
     let bare = vault.load_search_index().unwrap().unwrap().index;
     vault.store_search_index_unidentified(&bare).unwrap();
@@ -203,8 +193,6 @@ fn a_vault_index_sealed_before_identity_still_loads_and_queries_as_lexical() {
     assert_eq!(hits[0].id, "orchard");
     assert_eq!(hits[0].lane, SearchLane::Vault);
 
-    // A fresh build over it refreshes in place rather than refusing, and
-    // leaves the record identified.
     KnotSearch::build(None, Some(&vault), SearchConfig::default()).unwrap();
     assert!(
         vault
@@ -215,7 +203,6 @@ fn a_vault_index_sealed_before_identity_still_loads_and_queries_as_lexical() {
             .is_some()
     );
 
-    // An unidentified record at other dimensions is still held to them.
     vault.store_search_index_unidentified(&bare).unwrap();
     let narrower = KnotSearch::build(None, None, lexical_config(256)).unwrap();
     let error = narrower
@@ -303,8 +290,6 @@ fn a_subject_without_the_vault_grant_sees_neither_hits_nor_a_refusal() {
         .store_search_index(&canned_bert_identity(&"a".repeat(64)), &vectors)
         .unwrap();
 
-    // Access filtering comes before the identity check: without the vault
-    // grant, the mismatched index is never opened and never refused.
     let disk_only = search
         .query(
             Some(&vault),
@@ -329,8 +314,6 @@ fn a_subject_without_the_vault_grant_sees_neither_hits_nor_a_refusal() {
 
 #[test]
 fn a_built_search_and_its_reports_cross_a_thread_boundary() {
-    // The build lane is synchronous; a host that runs it off its own
-    // thread has to be able to send the result and the reports back.
     fn sendable<T: Send + 'static>() {}
     sendable::<KnotSearch>();
     sendable::<SearchProgress>();

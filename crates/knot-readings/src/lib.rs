@@ -1,23 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The Lua *reading* lane: a script authors a reading over typed Knot
-//! snapshots and returns rows, ranges and notes.
-//!
-//! It runs on didgeridoo through `script-didge`'s sandbox, the same one as
-//! inker's `lua eval` fences, and differs from that lane only by its binding
-//! set: read-only constructors and readers over a [`ReadingInput`] the host
-//! filled. A reading proposes; it never asserts. Nothing here writes, fetches,
-//! or opens a file, and the sandbox receipts in `tests/reading_sandbox.rs` are
-//! the standing proof.
-//!
-//! A reading is derived state. Its [`ReadingProvenanceV1`] labels the source it
-//! ran against, the script and its hash, and what the run cost; a source edit
-//! makes it stale and rerunning rederives it.
-
 pub mod backend;
 mod input;
 pub mod links;
@@ -38,10 +18,8 @@ pub use input::{
 };
 pub use scripts::load_dir;
 
-/// Note formats a reading may declare, matching inker's rendering set.
 pub const NOTE_FORMATS: [&str; 5] = ["plain", "djot", "knot", "markdown", "gemtext"];
 
-/// One named reading script and the blake3 hash of the exact source that ran.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReadingScript {
     pub name: String,
@@ -67,8 +45,6 @@ pub(crate) fn hex32(bytes: &[u8; 32]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
-/// Every bound a reading runs under. `max_ops` of `0` is refused: a reading
-/// always runs on a budget. `max_heap_bytes` bounds the script's heap.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ReadingBudget {
     pub max_ops: u64,
@@ -90,8 +66,6 @@ impl Default for ReadingBudget {
     }
 }
 
-/// One reading row: a label, optionally a source range the panel can select,
-/// optionally another document the row points at.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReadingRowV1 {
     pub label: String,
@@ -99,14 +73,12 @@ pub struct ReadingRowV1 {
     pub document: Option<String>,
 }
 
-/// Free text a reading produced, in one of [`NOTE_FORMATS`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReadingNoteV1 {
     pub format: String,
     pub text: String,
 }
 
-/// The labels that make a reading inspectable derived state.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReadingProvenanceV1 {
     pub source: ReadingSourceIdV1,
@@ -124,8 +96,6 @@ pub struct ReadingResult {
     pub provenance: ReadingProvenanceV1,
 }
 
-/// What a script returns: a row or a note. Scripts build these with `row(..)`
-/// and `note(..)` and return one item or a list of them.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReadingItem(pub(crate) ReadingItemKind);
 
@@ -149,7 +119,6 @@ pub enum ReadingError {
         message: String,
         budget: ReadingBudget,
     },
-    /// The script ran but its final expression was not a reading.
     Shape {
         message: String,
     },
@@ -173,8 +142,6 @@ impl std::fmt::Display for ReadingError {
 
 impl std::error::Error for ReadingError {}
 
-/// Split a reading's items into rows and notes and hold them to the row and
-/// note limits.
 pub(crate) fn split_items(
     items: Vec<ReadingItem>,
     budget: ReadingBudget,

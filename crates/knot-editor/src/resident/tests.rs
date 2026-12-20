@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 #[allow(unused_imports)]
 use crate::{KnotFileStoreExt as _, KnotMemoryStoreExt as _};
 use super::*;
@@ -29,8 +23,6 @@ const VAULT_KEY: [u8; 32] = [0x52; 32];
 const MOOT: [u8; 32] = [0x53; 32];
 const ROOT_GRANT: [u8; 32] = [0x54; 32];
 
-/// A real Ed25519 public key: a peer id is a curve point, so an array of
-/// repeated bytes will not parse as one.
 fn writer(seed: u8) -> [u8; 32] {
     personae::Ed25519Keypair::from_seed([seed; 32])
         .public_key()
@@ -50,12 +42,8 @@ fn peer(seed: u8, reachable: bool, connected: bool) -> KnownPeer {
 #[test]
 fn only_connected_peers_have_their_addresses_written_back() {
     let peers = [
-        // Known and addressed, but nothing is flowing: its address may be
-        // the stale one a good hint would replace.
         peer(1, true, false),
-        // Actually talking: this address is true right now.
         peer(2, true, true),
-        // Named by discovery, no address at all.
         peer(3, false, false),
     ];
 

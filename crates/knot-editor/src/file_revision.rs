@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Bounded preparation of immutable files-in-place capture revisions.
-
 use std::io;
 
 use knot_file_catalog::read_file_bounded;
@@ -13,13 +5,6 @@ use knot_file_catalog::read_file_bounded;
 use crate::{DirectorySource, KnotFileRevisionV1};
 
 impl DirectorySource {
-    /// Capture an indexed catalog file into a bounded in-memory revision.
-    ///
-    /// The source must have been opened with a persistent file catalog. The
-    /// indexed container supplies metadata; this method does not inspect an
-    /// editor buffer or mutate either the catalog or the directory. The path
-    /// is checked before opening, but a filesystem replacement between that
-    /// check and the read remains the ordinary file TOCTOU limitation.
     pub fn capture_file_revision(
         &self,
         document_id: &str,

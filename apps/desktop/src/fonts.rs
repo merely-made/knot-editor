@@ -1,8 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-//! Pinned, unmodified OFL faces embedded in the standalone desktop. Register by
-//! their native metadata so upright/italic and static/variable weights survive.
 use cambium_genet_winit_host::HostFont;
 
 pub const IBM_PLEX_MONO_LICENSE: &str = include_str!("../assets/fonts/ibm-plex-mono/OFL.txt");

@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-// Helpers of relation_intake.rs, included into it textually (a mechanical split
-// to stay under the line ceiling): the constants, fixtures and builders.
-
 const SPACE: [u8; 32] = [0x51; 32];
 const VAULT_KEY: [u8; 32] = [0x52; 32];
 const SUBJECT_SURFACE: Uuid = Uuid::from_u128(0x5101);

@@ -1,20 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Knot's sync grammar, fold and operation store, in two halves.
-//!
-//! [`generic`] is the store over a backend: the causal encrypted operation log,
-//! writer admission, authoring, local sealed storage, migration and the peer
-//! join. It names no domain; a [`generic::SyncDomain`] supplies the event type,
-//! the local validation, the error and the strings. [`knot`] is Knot's domain:
-//! its grammar, fold, relations, predicates and composition records, with
-//! projection recipes judged by a [`RecipeValidator`] the domain is built with.
-//! Nothing here names a graph or a host; the backend is the caller's, which
-//! may be catchment's reservoir (feature `reservoir`).
-
 pub mod generic;
 pub mod knot;
 #[cfg(feature = "reservoir")]
@@ -22,7 +5,6 @@ mod reservoir;
 #[cfg(test)]
 mod test_support;
 
-// The Knot half keeps its old crate-root paths.
 pub(crate) use knot::document;
 pub use knot::{
     composition, did_key, predicates, recipe, relations,

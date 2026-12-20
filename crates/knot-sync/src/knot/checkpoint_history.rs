@@ -1,10 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-//! Fail closed when retained signed history and its storage indexes disagree.
-//! This follows the pinned Stickleback muniment store schema; it does not
-//! reinterpret opaque content outside the log, operation and topic indexes.
-
 use super::*;
 
 fn history_error(message: &str) -> KnotSyncError {
@@ -19,10 +12,6 @@ fn log_segment() -> Result<String, KnotSyncError> {
 }
 
 impl<B: Backend + Clone> KnotSyncStore<B> {
-    /// Validate every retained body, including causally pending bodies, and
-    /// require a complete, canonical accounting of this owned file's indexes.
-    /// Historical writers can now be revoked; this does not reapply today's
-    /// membership list to already retained signed operations.
     pub(super) async fn checkpoint_records(
         &self,
         cipher: KnotSyncCipher<'_>,
@@ -56,13 +45,8 @@ impl<B: Backend + Clone> KnotSyncStore<B> {
                 &operation.header.extensions.parents,
                 KNOT_CAUSAL_LIMITS,
             )?;
-            // Authenticate pending operations too: otherwise a wrong key could
-            // turn pending-only history into an apparently empty checkpoint.
             decode_event(cipher, operation)?;
 
-            // Stickleback 34105d63: log/<author>/<hex(CBOR(log))>/<seq:016x>,
-            // op/<header-hash> -> that exact UTF-8 log key, and an empty-value
-            // topic/<space>/<author>/<hex(CBOR(log))> association.
             let author = operation.header.verifying_key.to_hex();
             let log_key = format!("log/{author}/{segment}/{:016x}", operation.header.seq_num);
             let operation_key = format!("op/{}", operation.hash.to_hex());
@@ -85,8 +69,6 @@ impl<B: Backend + Clone> KnotSyncStore<B> {
                     "topic association is missing or noncanonical",
                 ));
             }
-            // Matching key sets alone would miss two log payloads swapped
-            // between their keys. Follow the exact pointer back to its bytes.
             let indexed = self
                 .store
                 .get_operation(&operation.hash)

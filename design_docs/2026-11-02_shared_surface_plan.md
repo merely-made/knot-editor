@@ -53,7 +53,13 @@ Carried from the archived authoring consumer plan. Static selected-range clippin
 
 **Done when:** once Livery retains source spans and layout for pointer mapping and scripted documents produce a retained selection, an optional headed Turnstone receipt shows a selected clip from each producer inserted with its selector.
 
-### Checkpoints across hosts (2026-12-13, open)
+### Checkpoints across hosts (2026-12-13, built 2026-12-22)
+
+Standalone Knot and Turnstone keep versions through `crates/knot-versions`
+with one signing authority, format and store layout. Each application has its
+own store; histories meet through the resident's device exchange and are
+offered, never merged on their own. Open: an unlocked real profile in a real
+window, including Knot's wider permission request.
 
 Receive `repos/mere/design_docs/mere_docs/implementation_strategy/2026-12-12_document_checkpoints_plan.md` P1–P3
 through a separate capability beside frozen v1. Let the owner bind stable
@@ -88,3 +94,4 @@ descendant on an accepted edit. Returning live preserves the existing buffer.
 ## Progress
 
 - 2026-11-02: plan cut from the shared surface plan; decisions D1 to D4 recorded. The evidence index and old-to-main hash table are in `archive_docs/receipts/2026-08-24_knot_shared_surface_and_port_contribution_plan_receipts.md`.
+- 2026-12-22: `knot-versions` holds capture, history, comparison, restore, disclosure, release and exchange for both hosts. Knot's tests: 393 desktop, 39 in the shared crate before the extractor check below, 82 document. A kept result now has a test that it reads the same on a second device after its extractor changed and was removed. Two Linux machines exchanged versions through the resident with test documents (Graphshell engine binding plan, E6).

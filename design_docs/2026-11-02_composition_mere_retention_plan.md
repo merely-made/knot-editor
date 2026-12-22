@@ -56,7 +56,12 @@ Links: area sync · area settings · draws on graphshell:long-runs D70, graphshe
 
 ## Open work
 
-### Document identity and retained evidence (2026-12-13, open)
+### Document identity and retained evidence (2026-12-13, file and vault documents built 2026-12-22)
+
+Files and vault documents keep versions, citations and selected results
+through `crates/knot-versions`. The mapping of kept versions onto
+`KnotSyncEvent` was not needed: signed versions travel on the resident's
+history lane, and the event kinds below keep their meanings.
 
 Apply `repos/mere/design_docs/mere_docs/implementation_strategy/2026-12-12_document_checkpoints_plan.md` P2–P4.
 The current `KnotSyncEvent` variants distinguish a vault write (`Put`), a

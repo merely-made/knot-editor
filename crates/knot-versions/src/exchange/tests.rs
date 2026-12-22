@@ -205,3 +205,54 @@ fn another_persons_records_are_ignored() {
     let (_, stranger) = connect_as(away.path().join("other").as_path(), [15; 32]);
     assert!(stranger.journal().unwrap().held().unwrap().is_empty());
 }
+
+#[test]
+fn a_kept_result_outlives_its_extractor_on_another_device() {
+    use knot_document::{
+        KnotCheckpointEffectPartV1 as Part, KnotCheckpointInterpretationV1 as Record,
+    };
+    let (home, away) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let path = home.path().join("note.md");
+    std::fs::write(&path, b"one").unwrap();
+    let (first, a) = connect_as(home.path(), [14; 32]);
+    let (_, b) = connect_as(away.path(), [14; 32]);
+    let mut shared = Shared::default();
+    let part = |bytes: &[u8]| Part {
+        schema: "text/plain".into(),
+        bytes: bytes.to_vec(),
+    };
+    let record = |version: &str, output: &[u8]| Record {
+        extractor: "test extractor".into(),
+        version: version.into(),
+        settings: vec![7],
+        inputs: BTreeMap::from([("input/0".into(), part(b"one"))]),
+        output: part(output),
+    };
+    let keep = |computed| {
+        let mut source = plain(&path, b"one");
+        source.effects.computed = computed;
+        let (id, _) = first.prepare(&path, source, Trigger::Manual).unwrap();
+        a.complete(id).unwrap();
+        id
+    };
+    let evidence = |keys: &Keys, id| keys.historical(id).unwrap().capture().evidence.clone();
+    let id = keep(Some(Ok(record("v1", b"42"))));
+    let original = evidence(&a, id);
+    assert_eq!(original.keys().collect::<Vec<_>>(), ["knot.run"]);
+
+    // The extractor changes, then goes away; neither device can run the first one again.
+    let changed = keep(Some(Ok(record("v2", b"43"))));
+    let removed = keep(None);
+    sync(&a, &mut shared, 1, true);
+    assert_eq!(sync(&b, &mut shared, 2, true).received, 3);
+    std::fs::remove_file(&path).unwrap();
+    drop(b);
+    let (_, b) = connect_as(away.path(), [14; 32]);
+    for keys in [&a, &b] {
+        assert_eq!(evidence(keys, id), original);
+        let kept = &evidence(keys, id)["knot.run"];
+        assert_eq!((kept.version.as_str(), &kept.output.bytes[..]), ("v1", &b"42"[..]));
+        assert_eq!(evidence(keys, changed)["knot.run"].version, "v2");
+        assert!(evidence(keys, removed).is_empty());
+    }
+}

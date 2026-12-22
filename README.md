@@ -84,6 +84,8 @@ connects them; its phases are planned work.
   controls and `knot_site` client; the donor `crates/knot-site` is retired.
 - `crates/knot-file-catalog`: durable file identities without the editor's
   preview, publishing, or replication dependencies.
+- `crates/knot-versions`: kept versions of Djot and Markdown documents, shared by
+  the desktop and Turnstone.
 - `crates/knot-capture`: lightweight host-issued retention targets and receipts.
 - `crates/knot-composition`: selected-material schema, host-issued collection
   capability and offline WordNet conversion. Desktop collection

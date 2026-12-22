@@ -9,10 +9,10 @@ use cambium::{
 };
 #[cfg(feature = "highlight")]
 use cambium::{Highlight, highlighted_textarea};
+use std::{path::PathBuf, sync::Arc};
 use surface_api::{
     ProviderId, SourceKindId, SurfaceAvailability, SurfaceDescriptor, SurfaceId, SurfaceSourceShape,
 };
-use std::{path::PathBuf, sync::Arc};
 
 pub const KNOT_DOCUMENT_CSS: &str = r#"
 .knot-document { display: flex; flex-direction: column; gap: 8px; }
@@ -62,9 +62,21 @@ impl KnotDocumentSurfaceState {
         }
     }
     pub fn with_checkpoint_hooks(mut self, hooks: Arc<dyn DocumentCheckpointHooks>) -> Self {
-        self.checkpoints = Some(hooks);
-        self.load_saved_facets();
+        self.attach_checkpoint_hooks(hooks);
         self
+    }
+
+    /// Connects version history, or connects it again after custody returned.
+    pub fn attach_checkpoint_hooks(&mut self, hooks: Arc<dyn DocumentCheckpointHooks>) {
+        self.checkpoints = Some(hooks);
+        self.checkpoint_status = None;
+        if !self.session.recovery_observation().3 {
+            self.load_saved_facets();
+        }
+    }
+
+    pub fn has_checkpoint_hooks(&self) -> bool {
+        self.checkpoints.is_some()
     }
 
     fn load_saved_facets(&mut self) {
@@ -180,6 +192,15 @@ impl KnotDocumentSurfaceState {
     }
 
     pub fn keep_version(&mut self, reason: &str) -> Result<String, String> {
+        self.keep_version_with(reason, Default::default())
+    }
+
+    /// Keeps a version together with results the person chose for it.
+    pub fn keep_version_with(
+        &mut self,
+        reason: &str,
+        effects: crate::KnotCheckpointEffectsV1,
+    ) -> Result<String, String> {
         let hooks = self
             .checkpoints
             .as_ref()
@@ -188,9 +209,19 @@ impl KnotDocumentSurfaceState {
             .session
             .source_path()
             .ok_or("This document has no file")?;
-        let result = hooks.keep(path, self.session.checkpoint_source(), reason);
+        let mut source = self.session.checkpoint_source();
+        source.effects = effects;
+        let result = hooks.keep(path, source, reason);
         self.checkpoint_status = Some(result.as_ref().unwrap_or_else(|error| error).clone());
         result
+    }
+
+    /// Records that `original` was written to this document's path as a new document.
+    pub fn note_saved_copy(&mut self, original: &std::path::Path) {
+        if let (Some(hooks), Some(path)) = (&self.checkpoints, self.session.source_path()) {
+            let recorded = hooks.saved_copy(original, path, self.session.checkpoint_source());
+            self.checkpoint_status = Some(recorded.unwrap_or_else(|error| error));
+        }
     }
 
     fn periodic_due(&self) -> bool {
@@ -345,12 +376,7 @@ pub fn knot_document_view_with_status(
         .attr("class", "knot-document-status-item")
         .attr("aria-live", "polite"),
         save_affordance,
-        (state.checkpoints.is_some() && state.session.source_path().is_some()).then(|| {
-            button("Keep version", |state: &mut KnotDocumentSurfaceState, _| {
-                let _ = state.keep_version("manual");
-            })
-            .attr("class", "knot-document-keep")
-        }),
+        keep_button(state),
         crate::document_checkpoint_history::history_button(state),
         crate::document_save_copy::save_copy_button(state, read_only),
     ))
@@ -415,6 +441,44 @@ pub fn knot_document_view_with_status(
             .attr("class", "knot-document")
             .attr("data-surface", "knot.document.v1"),
     )
+}
+
+fn keep_button(state: &KnotDocumentSurfaceState) -> Option<KnotDocumentView> {
+    (state.checkpoints.is_some() && state.session.source_path().is_some()).then(|| {
+        Box::new(
+            button("Keep version", |state: &mut KnotDocumentSurfaceState, _| {
+                let _ = state.keep_version("manual");
+            })
+            .attr("class", "knot-document-keep"),
+        ) as KnotDocumentView
+    })
+}
+
+/// Version controls for a host that draws its own document status.
+/// Absent without a file, without version history, or while a kept version is open.
+pub fn knot_document_version_controls(
+    state: &KnotDocumentSurfaceState,
+) -> Option<KnotDocumentView> {
+    let keep = keep_button(state)?;
+    if crate::document_checkpoint_history::opened_version(state).is_some() {
+        return None;
+    }
+    Some(Box::new(
+        div((
+            div((
+                keep,
+                crate::document_checkpoint_history::history_button(state),
+                state.checkpoint_status_label().map(|status| {
+                    span(status)
+                        .attr("class", "knot-document-status-item")
+                        .attr("aria-live", "polite")
+                }),
+            ))
+            .attr("class", "knot-document-status"),
+            crate::document_checkpoint_history::version_list(state),
+        ))
+        .attr("class", "knot-document-version-controls"),
+    ))
 }
 
 fn uses_note_highlighting(enabled: bool, format: DocumentFormat) -> bool {
@@ -500,56 +564,12 @@ pub fn knot_document_surface(
         |_action: ()| Vec::new(),
     ))
 }
-pub fn knot_document_format_label(format: DocumentFormat) -> &'static str {
-    match format {
-        DocumentFormat::Djot => "Djot",
-        DocumentFormat::Scroll => "Scrolltext",
-        DocumentFormat::Gemtext => "Gemtext",
-        DocumentFormat::Micron => "Micron",
-        DocumentFormat::Markdown => "Markdown",
-        DocumentFormat::Json => "JSON",
-    }
-}
-pub fn knot_document_posture_label(posture: KnotDocumentWritePostureV1) -> &'static str {
-    match posture {
-        KnotDocumentWritePostureV1::FileTarget => "file target",
-        KnotDocumentWritePostureV1::Scratch => "scratch",
-        KnotDocumentWritePostureV1::ReadOnly => "read-only",
-    }
-}
+mod labels;
+use labels::save_outcome_label;
+pub use labels::{
+    knot_document_format_label, knot_document_posture_label, knot_document_refusal_label,
+    knot_document_save_outcome_label,
+};
 
-pub fn knot_document_save_outcome_label(
-    outcome: Option<crate::KnotDocumentSaveOutcomeV1>,
-) -> &'static str {
-    match outcome {
-        None => "not attempted",
-        Some(crate::KnotDocumentSaveOutcomeV1::Written) => "written",
-        Some(crate::KnotDocumentSaveOutcomeV1::Unchanged) => "unchanged",
-        Some(crate::KnotDocumentSaveOutcomeV1::Refused) => "refused",
-        Some(crate::KnotDocumentSaveOutcomeV1::Failed) => "failed",
-    }
-}
-
-fn save_outcome_label(snapshot: &KnotDocumentSnapshotV1) -> String {
-    let outcome = format!(
-        "Save: {}",
-        knot_document_save_outcome_label(snapshot.last_save_outcome)
-    );
-    if let Some(refusal) = snapshot.refusal {
-        format!("{outcome}: {}", knot_document_refusal_label(refusal))
-    } else if let Some(failure) = &snapshot.last_save_failure {
-        format!("{outcome} ({})", failure.message)
-    } else {
-        outcome
-    }
-}
-
-pub fn knot_document_refusal_label(refusal: crate::KnotDocumentRefusalV1) -> &'static str {
-    match refusal {
-        crate::KnotDocumentRefusalV1::ScratchHasNoSaveTarget => "a new document has no file yet",
-        crate::KnotDocumentRefusalV1::ReadOnly => "this document is read-only",
-        crate::KnotDocumentRefusalV1::ExternalChange => "the file changed on disk",
-    }
-}
 #[cfg(test)]
 mod tests;

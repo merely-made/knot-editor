@@ -350,6 +350,7 @@ pub struct DesktopState {
     pub(crate) readings_load_notes: Vec<String>,
     pub(crate) composition: crate::composition::CompositionState,
     pub(crate) knot_relations: Option<crate::knot_relations::KnotRelationView>,
+    pub(crate) kept_versions: Option<crate::kept_versions::KeptVersions>,
     pub(crate) reading_scripts: HashMap<workbench::TileId, String>,
     pub(crate) context_navigation:
         ScopeNavigation<context_navigation::ContextPlace, context_navigation::ContextAnchor>,
@@ -474,6 +475,7 @@ impl DesktopState {
             readings: Vec::new(),
             composition: crate::composition::CompositionState::default(),
             knot_relations: None,
+            kept_versions: None,
             readings_load_notes: Vec::new(),
             reading_scripts: HashMap::new(),
             context_navigation: Default::default(),
@@ -619,7 +621,10 @@ impl DesktopState {
         &mut self.entry_mut().document
     }
 
-    fn open_entry(&mut self, entry: DocumentEntry) -> DocKey {
+    fn open_entry(&mut self, mut entry: DocumentEntry) -> DocKey {
+        if let Some(kept) = &self.kept_versions {
+            kept.admit(&mut entry.document);
+        }
         let (title, fallback_identity) = entry.tab();
         let identity = entry
             .document
@@ -3928,6 +3933,12 @@ impl DesktopState {
         }
     }
 
+    #[cfg(test)]
+    pub(crate) fn save_as_for_test(&mut self, path: &Path) {
+        self.save_as_path = TextInput::new(path.to_string_lossy());
+        assert!(self.save_as(), "{:?}", self.message);
+    }
+
     fn save_as(&mut self) -> bool {
         let Some(key) = self.focused_key() else {
             self.message = Some("No document is open.".to_owned());
@@ -3984,6 +3995,9 @@ impl DesktopState {
                     entry.catalog_error.clone()
                 });
                 let distinct = previous_path.as_deref() != self.document().session().source_path();
+                if let Some(original) = previous_path.as_deref().filter(|_| distinct) {
+                    self.document_mut().note_saved_copy(original);
+                }
                 self.sync_catalog_for(key, distinct);
                 self.after_successful_document_write(key);
                 self.bind_site_page_for(key);
@@ -5779,6 +5793,15 @@ fn document_tile(state: &DesktopState, key: DocKey) -> DesktopView {
         },
         move |state: &mut DesktopState| state.surface_mut_for(key),
     ));
+    let versions = knot_document::knot_document_version_controls(state.surface_for(key)).map(|_| {
+        Box::new(lens(
+            |state: &mut KnotDocumentSurfaceState| -> knot_document::KnotDocumentView {
+                knot_document::knot_document_version_controls(state)
+                    .unwrap_or_else(|| Box::new(el("div", ())))
+            },
+            move |state: &mut DesktopState| state.surface_mut_for(key),
+        )) as DesktopView
+    });
     let source_wrapper = el("div", document)
         .attr("class", "knot-source-wrapper")
         .attr(
@@ -5791,7 +5814,10 @@ fn document_tile(state: &DesktopState, key: DocKey) -> DesktopView {
     Box::new(on_wheel(
         el(
             "div",
-            el("div", source_wrapper).attr("class", "knot-writing-area"),
+            (
+                versions,
+                el("div", source_wrapper).attr("class", "knot-writing-area"),
+            ),
         )
         .attr("class", "knot-document-tile")
         .attr("data-knot-document", key.0.to_string()),
@@ -6674,6 +6700,9 @@ pub fn after_wake(
     }
     if ctx.runner.state().submissions_busy() {
         ctx.runner.update(DesktopState::drain_submissions);
+    }
+    if ctx.runner.state().kept_versions_due() {
+        ctx.runner.update(DesktopState::poll_kept_versions);
     }
 }
 

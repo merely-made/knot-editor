@@ -1,0 +1,59 @@
+[package]
+name = "knot-versions"
+version = "0.0.1"
+edition.workspace = true
+rust-version = "1.97.1"
+license.workspace = true
+repository.workspace = true
+description = "Kept versions of Knot documents: capture, history, comparison, restore and device exchange."
+
+[features]
+default = []
+# Keeps the clips a document cites beside its text.
+citations = ["dep:knot-editor"]
+fixture = []
+
+[dependencies]
+blake3.workspace = true
+castellan-client = { workspace = true, features = ["client"] }
+chirograph.workspace = true
+dramatis.workspace = true
+ed25519-dalek = { version = "3", default-features = false }
+eidetic.workspace = true
+graphshell-door = { workspace = true, features = ["projection-door"] }
+graphshell-host = { workspace = true, features = ["mere-host"] }
+insigne.workspace = true
+identity = { package = "personae", version = ">=0.3.0", git = "https://github.com/merely-made/dramatis.git", branch = "main" }
+incipit = { workspace = true, features = ["graph"] }
+kernel.workspace = true
+knot-document.workspace = true
+knot-editor = { path = "../knot-editor", default-features = false, optional = true }
+mere = { version = "0.1.0", git = "https://github.com/merely-made/mere.git", branch = "main", default-features = false }
+muniment = { workspace = true, features = ["directory"] }
+ostiary.workspace = true
+oxrdf = "0.3"
+pandect.workspace = true
+percent-encoding.workspace = true
+periplus.workspace = true
+pollster = "1"
+same-file = "1"
+sceno.workspace = true
+scenotime.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sporran = { version = ">=0.0.1", git = "https://github.com/merely-made/dramatis.git", branch = "main" }
+tokio = { version = "1", features = ["rt", "time"] }
+tracing.workspace = true
+url = "2"
+uuid = { workspace = true, features = ["v5"] }
+zeroize = "1"
+
+[target.'cfg(windows)'.dependencies]
+winapi-util = "0.1"
+
+[dev-dependencies]
+cartography.workspace = true
+tempfile = "3"
+
+[lints]
+workspace = true

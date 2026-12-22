@@ -32,6 +32,7 @@ pub(super) const APPEARANCE: &str = "view.appearance";
 pub(super) const COMMAND_PACKS: &str = "view.command-packs";
 pub(super) const PACKS_RELOAD: &str = "packs.reload-all";
 pub(super) const SUBMIT: &str = "document.submit";
+pub(super) const KEEP_VERSION: &str = "document.keep-version";
 pub(super) const COMPARE: &str = "document.compare";
 pub(super) const SITE_OPEN: &str = "site.open";
 const SITE_PAGE_PREFIX: &str = "site.page:";
@@ -249,6 +250,7 @@ pub(crate) fn groups(state: &DesktopState) -> Vec<CommandItem> {
         CommandItem::new("Document")
             .with_id("group.document")
             .with_children([
+                item(KEEP_VERSION, "Keep version", state.keep_unavailable(doc)),
                 item(COMPARE, "Compare with disk", comparable),
                 item(
                     LINK_DOCUMENT,
@@ -454,6 +456,12 @@ impl DesktopState {
             READINGS => self.toggle_reading(ReadingKind::Readings),
             CHANGES => self.toggle_reading(ReadingKind::Changes),
             LINKS => self.toggle_reading(ReadingKind::Links),
+            KEEP_VERSION => {
+                if let Some(key) = self.focused_key() {
+                    let kept = self.keep_version(key, Default::default());
+                    self.message = Some(kept.unwrap_or_else(|error| error));
+                }
+            },
             LINK_DOCUMENT => crate::link_workflow::begin(self),
             APPEARANCE => self.toggle_appearance(),
             COMMAND_PACKS => self.toggle_command_packs(),

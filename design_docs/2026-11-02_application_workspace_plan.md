@@ -33,7 +33,7 @@ Each item keeps the done-condition the archived plan gave it. The constraints th
 
 ### Native authoring and checkpoints (2026-12-13, open)
 
-Apply D1–D28 in `repos/mere/design_docs/mere_docs/implementation_strategy/2026-12-12_document_checkpoints_plan.md`.
+Apply D1–D36 in `repos/mere/design_docs/mere_docs/implementation_strategy/2026-12-12_document_checkpoints_plan.md`.
 Retire `DocumentFormat::Knot`, its reader, writer, MIME and filename choices.
 Explicitly refuse old files without modifying them or offering a migration.
 Keep Knot's application identity, vault, clip commands and native formats.
@@ -159,3 +159,11 @@ Archived lines 795-820. **Done when:** a known fixture gives an independently ex
 ## Progress
 
 - 2026-11-02: plan cut from the application workspace plan; decisions D1 to D3 recorded. The evidence index and old-to-main hash table are in `archive_docs/receipts/2026-09-05_knot_application_workspace_plan_receipts.md`.
+- 2026-12-22: standalone Knot keeps versions of Djot and Markdown files. `crates/knot-versions` holds the capture, history, comparison, restore, release and device exchange that Turnstone developed (document-checkpoints D36), and Turnstone moves onto it.
+  - **When it works.** `knot_versions::keeper` connects to the resident custodian as `knot-editor`, unlocks histories while the profile is unlocked, and locks them when it goes. While it waits, documents open and save as before and Document > Keep version says why it is unavailable. A second Knot window waits until the first closes, because one process holds the store.
+  - **What the writer sees.** Keep version and Version history sit above the source, with the list, comparison, restore to draft, reviewed export and release from the shared document view. Save keeps a version by default. Save As records the original as the new document's parent. A file replaced by another program, or one whose history arrived from another device, offers "Continue this history" and "Start a separate history"; nothing is joined until one is chosen.
+  - **Dictionary results.** The Composition lookup offers "Keep a version with these results". It records the entries, the question, the selection when it is still current, and each source with its licence. A plain Keep version leaves them out.
+  - **Where it is stored.** Histories live under `%APPDATA%/Knot/document-versions`, apart from Turnstone's, because one process holds each store. Both use the same recorded authority, signing key and format, so histories meet through the resident's device exchange and are suggested, not merged.
+  - **New permission.** `knot_editor::declaration` now also asks custody to attest, sign and seal with the persona key `turnstone.document-retention.v1`. A profile that already allowed Knot under the narrower declaration has to allow it again before versions can be signed.
+  - **Checked.** `knot-versions` 34 tests, `knot-document` 82, and the desktop window tests that press the controls, on Windows; a window opened on a synthetic profile shows them (`Code/testing/knot-editor/kept-versions-2026-12-22/`). Not checked: a real profile's permission prompt, macOS, Linux, and two real machines.
+  - **Still open here.** The file catalog's identity and a history's document identity are separate records; the catalog does not yet name the history. Evaluated blocks and includes are recorded only by hosts that run them, which this window does not.

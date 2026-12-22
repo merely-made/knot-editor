@@ -2,7 +2,23 @@ use std::path::Path;
 
 use crate::KnotDocumentCheckpointSourceV1;
 
+/// A history kept under another file that a document may continue.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EarlierHistory {
+    /// Names this choice for this file as it is now.
+    pub guard: String,
+    pub label: String,
+}
+
 pub trait DocumentCheckpointHooks: Send + Sync {
+    /// Histories to choose from when a file has none of its own yet, or was replaced.
+    fn histories_to_continue(&self, _path: &Path) -> Result<Vec<EarlierHistory>, String> {
+        Ok(Vec::new())
+    }
+    /// Continues the chosen history, or starts a separate one.
+    fn choose_history(&self, _path: &Path, _guard: Option<&str>) -> Result<(), String> {
+        Err("The host does not join histories".into())
+    }
     fn initial_draft_facets(&self, _path: &Path) -> Result<Option<Vec<u8>>, String> {
         Ok(None)
     }

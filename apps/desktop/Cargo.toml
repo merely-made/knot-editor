@@ -35,6 +35,7 @@ nematic.workspace = true
 
 knot-editor = { path = "../../crates/knot-editor", optional = true }
 personae = { workspace = true, optional = true }
+knot-versions = { workspace = true, optional = true }
 knot-capture.workspace = true
 cambium = { workspace = true, features = ["highlight"] }
 tabard.workspace = true
@@ -67,12 +68,13 @@ tokio = { version = "1", features = ["rt", "time"] }
 pollster = "1"
 sha2.workspace = true
 tempfile = "3"
+knot-versions = { workspace = true, features = ["fixture"] }
 
 [lints]
 workspace = true
 
 [features]
 default = ["mere-retention"]
-mere-retention = ["dep:knot-editor", "dep:personae", "knot-editor/mere-overlay"]
+mere-retention = ["dep:knot-editor", "dep:knot-versions", "dep:personae", "knot-editor/mere-overlay"]
 resident-retention-tests = ["dep:knot-editor", "dep:personae"]
 retinue = ["site-host/retinue"]

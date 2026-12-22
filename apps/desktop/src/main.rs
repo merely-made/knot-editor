@@ -232,6 +232,7 @@ fn open_documents(paths: Vec<PathBuf>) -> Result<DesktopLaunch, String> {
         recovery_path: None,
         mere_overlay: None,
         site_history: None,
+        kept_versions: None,
     })
 }
 fn open_path(path: &Path) -> Result<KnotDocumentSession, String> {
@@ -274,6 +275,13 @@ fn main() {
     });
     launch.recovery_path = Some(settings_root.join("recovery"));
     launch.mere_overlay = options.mere_domain;
+    #[cfg(feature = "mere-retention")]
+    if mandrake::LaneConfig::from_env("KNOT").is_none() {
+        let root = settings_root.clone();
+        launch.kept_versions = Some(Box::new(move |wake| {
+            knot_desktop::kept_versions::KeptVersions::resident(root, wake)
+        }));
+    }
     launch.site_history = options
         .site_history
         .map(|path| {

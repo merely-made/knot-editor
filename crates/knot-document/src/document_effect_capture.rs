@@ -4,6 +4,8 @@ use std::collections::BTreeMap;
 pub struct KnotCheckpointEffectsV1 {
     pub resolved: Option<Result<KnotCheckpointInterpretationV1, String>>,
     pub computed: Option<Result<KnotCheckpointInterpretationV1, String>>,
+    /// Lookups the person asked to keep with this version, by output name.
+    pub lexical: BTreeMap<String, KnotCheckpointInterpretationV1>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

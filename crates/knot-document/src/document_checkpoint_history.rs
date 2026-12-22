@@ -10,6 +10,7 @@ pub(crate) struct CheckpointHistory {
     pub(crate) source_path: Option<PathBuf>,
     pub(crate) document_instance: Option<u64>,
     entries: Option<Vec<(String, String)>>,
+    earlier: Vec<crate::EarlierHistory>,
     pub(super) opened: Option<OpenedVersion>,
     pub(super) export: crate::document_version_export::VersionExport,
     pub(super) action_status: Option<String>,
@@ -41,38 +42,100 @@ pub(crate) fn history_button(state: &KnotDocumentSurfaceState) -> Option<KnotDoc
     Some(Box::new(
         button(
             "Version history",
-            |state: &mut KnotDocumentSurfaceState, _| {
-                if !state.history_available() {
-                    state.checkpoint_status = Some("Version history is unavailable".into());
-                    return;
-                }
-                let (Some(hooks), Some(path)) = (&state.checkpoints, state.session().source_path())
-                else {
-                    return;
-                };
-                let generation = hooks.history_generation();
-                match hooks.versions(path) {
-                    Ok(entries)
-                        if hooks.history_available()
-                            && hooks.history_generation() == generation =>
-                    {
-                        let path = path.to_owned();
-                        state.history = Default::default();
-                        state.history.generation = Some(generation);
-                        state.history.source_path = Some(path);
-                        state.history.document_instance =
-                            Some(state.session().source_version.instance());
-                        state.history.entries = Some(entries);
-                    },
-                    Ok(_) => {
-                        state.checkpoint_status = Some("Version history is unavailable".into())
-                    },
-                    Err(error) => state.checkpoint_status = Some(error),
-                }
-            },
+            |state: &mut KnotDocumentSurfaceState, _| open_history(state),
         )
         .attr("class", "knot-document-versions"),
     ))
+}
+
+fn open_history(state: &mut KnotDocumentSurfaceState) {
+    if !state.history_available() {
+        state.checkpoint_status = Some("Version history is unavailable".into());
+        return;
+    }
+    let (Some(hooks), Some(path)) = (&state.checkpoints, state.session().source_path()) else {
+        return;
+    };
+    let generation = hooks.history_generation();
+    let outcome =
+        hooks
+            .histories_to_continue(path)
+            .and_then(|earlier| match hooks.versions(path) {
+                Err(_) if !earlier.is_empty() => Ok((Vec::new(), earlier)),
+                entries => entries.map(|entries| (entries, earlier)),
+            });
+    match outcome {
+        Ok((entries, earlier))
+            if hooks.history_available() && hooks.history_generation() == generation =>
+        {
+            let path = path.to_owned();
+            state.history = Default::default();
+            state.history.generation = Some(generation);
+            state.history.source_path = Some(path);
+            state.history.document_instance = Some(state.session().source_version.instance());
+            state.history.entries = Some(entries);
+            state.history.earlier = earlier;
+        },
+        Ok(_) => state.checkpoint_status = Some("Version history is unavailable".into()),
+        Err(error) => state.checkpoint_status = Some(error),
+    }
+}
+
+fn choose_history(state: &mut KnotDocumentSurfaceState, guard: Option<&str>) {
+    if !state.history_current() {
+        return;
+    }
+    let (Some(hooks), Some(path)) = (&state.checkpoints, state.session().source_path()) else {
+        return;
+    };
+    match hooks.choose_history(path, guard) {
+        Ok(()) => {
+            state.checkpoint_status = Some(
+                if guard.is_some() {
+                    "This file continues the chosen history"
+                } else {
+                    "This file has a separate history"
+                }
+                .into(),
+            );
+            open_history(state);
+        },
+        Err(error) => {
+            state.history = Default::default();
+            state.checkpoint_status = Some(error);
+        },
+    }
+}
+
+fn earlier_list(state: &KnotDocumentSurfaceState) -> Option<KnotDocumentView> {
+    let earlier = &state.history.earlier;
+    if earlier.is_empty() {
+        return None;
+    }
+    let rows: Vec<KnotDocumentView> = earlier
+        .iter()
+        .map(|history| {
+            let guard = history.guard.clone();
+            Box::new(
+                button(
+                    format!("Continue this history: {}", history.label),
+                    move |state: &mut KnotDocumentSurfaceState, _| {
+                        choose_history(state, Some(&guard))
+                    },
+                )
+                .attr("class", "knot-document-continue"),
+            ) as KnotDocumentView
+        })
+        .collect();
+    Some(Box::new(div((
+        span("This file may belong to an earlier history."),
+        rows,
+        button(
+            "Start a separate history",
+            |state: &mut KnotDocumentSurfaceState, _| choose_history(state, None),
+        )
+        .attr("class", "knot-document-separate"),
+    ))))
 }
 
 pub(crate) fn version_list(state: &KnotDocumentSurfaceState) -> Option<KnotDocumentView> {
@@ -121,6 +184,7 @@ pub(crate) fn version_list(state: &KnotDocumentSurfaceState) -> Option<KnotDocum
         })
         .collect();
     Some(Box::new(div((
+        earlier_list(state),
         entries.is_empty().then(|| span("No kept versions")),
         rows,
         button(

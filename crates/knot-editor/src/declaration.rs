@@ -2,6 +2,7 @@ use ostiary::app_admission::AppRouteId;
 use castellan_client::custody::CUSTODY_ROUTE;
 use ostiary::declaration::{
     AppDeclaration, CustodyOperation, CustodyUse, EpochUse, NamePattern, OfferedProjection,
+    SaltPattern, SaltUse,
 };
 
 use crate::PersonalVaultKeys;
@@ -10,6 +11,9 @@ pub const MERE_ROUTE_PREFIX: &str = "mere/";
 pub const PUBLISHED_SITE_ROUTE: &str = "published-site-v1";
 pub const PROJECTION_PROVIDER_ROUTE: &str = "mere.projection-provider";
 pub const BLOB_CUSTODY_ROUTE: &str = "blob-custody-v1";
+
+/// The derived key that signs kept document versions. `knot-versions` names the same one.
+pub const VERSION_SIGNING_SALT: &str = "turnstone.document-retention.v1";
 
 pub fn claim_launch() {
     let _ = ostiary::launch::claim();
@@ -36,6 +40,9 @@ pub fn app_declaration() -> AppDeclaration {
                 CustodyOperation::DeviceAuthorSign,
                 CustodyOperation::Documents,
                 CustodyOperation::PublishDeviceEntries,
+                CustodyOperation::Attest,
+                CustodyOperation::Sign,
+                CustodyOperation::Payload,
             ]
             .into(),
             device_labels: vec![NamePattern::exact(crate::KNOT_DEVICE_LABEL)],
@@ -47,6 +54,7 @@ pub fn app_declaration() -> AppDeclaration {
                     secret: !request.public_only,
                 })
                 .collect(),
+            acts: vec![SaltUse::persona(SaltPattern::Exact(VERSION_SIGNING_SALT.into()))],
             ..CustodyUse::default()
         },
     }
@@ -88,6 +96,11 @@ mod tests {
                 .iter()
                 .all(|used| used.context == crate::VAULT_KEY_CONTEXT),
             "no writer seed is declared (D90)"
+        );
+        assert_eq!(
+            declaration.custody.acts,
+            [SaltUse::persona(SaltPattern::Exact(VERSION_SIGNING_SALT.into()))],
+            "Knot signs only kept versions with the persona key"
         );
         assert!(declaration.custody.device_labels.iter().any(|label| label.matches("knot")));
         assert!(declaration.declares_route(&AppRouteId::new("mere/notes").unwrap()));

@@ -16,6 +16,7 @@ use std::{
     sync::{Arc, mpsc},
 };
 
+mod kept_lookup;
 mod recipe;
 pub(crate) mod metre;
 
@@ -116,6 +117,7 @@ pub struct CompositionState {
     pub(crate) cmudict_enabled: bool,
     pub(crate) choices: BTreeMap<usize, usize>,
     registry: Option<SourceRegistry>,
+    asked: Option<LookupQuery>,
     entries: Vec<LexicalEntry>,
     history: Vec<(Vec<LexicalEntry>, Option<String>)>,
     focused_sense: Option<String>,
@@ -454,6 +456,8 @@ impl CompositionState {
     }
 }
 
+const LOOKUP_LIMIT: usize = 32;
+
 fn lookup(state: &mut DesktopState) {
     state.composition.ensure_open();
     let result = (|| {
@@ -471,19 +475,19 @@ fn lookup(state: &mut DesktopState) {
                 version: source.manifest.version,
             })
             .collect();
+        let asked = LookupQuery {
+            lemma: state.composition.query.text().trim().to_owned(),
+            language: None,
+            sources,
+        };
         registry
-            .lookup(
-                &LookupQuery {
-                    lemma: state.composition.query.text().trim().to_owned(),
-                    language: None,
-                    sources,
-                },
-                32,
-            )
+            .lookup(&asked, LOOKUP_LIMIT)
+            .map(|entries| (asked, entries))
             .map_err(|error| error.to_string())
     })();
     match result {
-        Ok(entries) => {
+        Ok((asked, entries)) => {
+            state.composition.asked = Some(asked);
             state.composition.history.clear();
             state.composition.focused_sense = None;
             state.composition.entries = entries;
@@ -843,6 +847,14 @@ fn lexical_view(state: &DesktopState, key: DocKey) -> DesktopView {
                 .map(|_| {
                     span("Selection changed: these lexical results retain the earlier query.")
                 }),
+            (!state.composition.entries.is_empty()
+                && state.keep_unavailable(Some(key)).is_none())
+            .then(|| {
+                button(
+                    "Keep a version with these results",
+                    move |state: &mut DesktopState, _| kept_lookup::keep(state, key),
+                )
+            }),
             Keyed::new(entries),
         ),
     ))
@@ -2852,6 +2864,56 @@ mod tests {
             },
         };
         (serde_json::to_vec(&pack).unwrap(), digest)
+    }
+
+    #[cfg(feature = "mere-retention")]
+    #[test]
+    fn dictionary_results_are_kept_only_when_asked() {
+        use crate::kept_versions::{Availability, KeptVersions};
+        use knot_document::DocumentCheckpointHooks;
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().canonicalize().unwrap().join("river.md");
+        std::fs::write(&path, "bank").unwrap();
+        let hooks = Arc::new(knot_versions::fixture::connected_bridge(&root.path().join("data")));
+        let mut state = DesktopState::new(
+            KnotDocumentSession::open(&path).unwrap(),
+            cambium_genet_winit_host::WindowCommands::new(),
+        );
+        state.set_kept_versions(Some(KeptVersions::new(hooks.clone(), || Availability::Ready(1))));
+        state.composition = CompositionState::open(Some(root.path().join("composition")));
+        let (bytes, digest) = pack();
+        let registry = state.composition.registry.as_mut().unwrap();
+        registry.import_json(&bytes, Some(&digest)).unwrap();
+        registry.set_enabled("fixture", "1", true).unwrap();
+        select(&mut state, 0, 4);
+        let key = state.docs.focused().unwrap();
+        kept_lookup::keep(&mut state, key);
+        assert_eq!(state.composition.notice.as_deref(), Some("Look up a word first."));
+        lookup_selection(&mut state, key);
+
+        let settle = |count: usize| {
+            let started = std::time::Instant::now();
+            while hooks.versions(&path).unwrap().len() < count
+                || hooks.version_status(&path).as_deref() != Some("Version kept")
+            {
+                assert!(started.elapsed().as_secs() < 30, "the version did not settle");
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+        };
+        let holding = || {
+            hooks
+                .versions(&path)
+                .unwrap()
+                .iter()
+                .filter(|(id, _)| hooks.open_version(id).unwrap().1.contains("Retained Lexical"))
+                .count()
+        };
+        state.keep_version(key, Default::default()).unwrap();
+        settle(1);
+        assert_eq!(holding(), 0, "a plain version leaves the lookup out");
+        kept_lookup::keep(&mut state, key);
+        settle(2);
+        assert_eq!(holding(), 1, "{:?}", state.composition.notice);
     }
 
     #[test]

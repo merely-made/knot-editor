@@ -10,6 +10,7 @@ pub mod documents;
 pub mod fonts;
 pub mod font_roles;
 pub mod graph;
+pub mod kept_versions;
 pub mod knot_relations;
 #[cfg(feature = "mere-retention")]
 mod mere_overlay;
@@ -113,6 +114,8 @@ pub struct DesktopLaunch {
     pub recovery_path: Option<PathBuf>,
     pub mere_overlay: Option<String>,
     pub site_history: Option<site_history::SiteHistoryStore>,
+    /// Opens kept document versions. Absent, this window keeps none.
+    pub kept_versions: Option<kept_versions::Open>,
 }
 
 pub fn run_desktop_with_targets(
@@ -241,6 +244,7 @@ pub fn run_desktop_with_targets_and_relations(
                 recovery_path,
                 mere_overlay,
                 site_history,
+                kept_versions,
             } = launch;
             let mut state = DesktopState::with_catalog_and_ontology(
                 first,
@@ -268,6 +272,14 @@ pub fn run_desktop_with_targets_and_relations(
             state.set_recovery_path(recovery_path, wake.clone());
             if let Some(domain) = mere_overlay {
                 state.attach_mere_overlay(domain, wake.clone());
+            }
+            if let Some(open) = kept_versions {
+                match open(wake.clone()) {
+                    Ok(kept) => state.set_kept_versions(Some(kept)),
+                    Err(error) => {
+                        state.message = Some(format!("Version history could not start: {error}"));
+                    },
+                }
             }
             state.set_retention_targets(targets, wake.clone());
             state.set_composition_targets(composition_targets, wake.clone());

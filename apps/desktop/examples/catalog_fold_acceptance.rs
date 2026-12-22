@@ -52,6 +52,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             recovery_path: None,
             mere_overlay: None,
             site_history: None,
+            kept_versions: None,
         },
         Some(catalog),
         1_048_576,

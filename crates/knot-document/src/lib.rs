@@ -13,7 +13,7 @@ mod source_edit;
 pub use mere_source_edit::{EditReceipt, Proposal, SourceSnapshot, SourceStamp, TextEdit};
 mod writer;
 
-pub use document_checkpoint_hooks::DocumentCheckpointHooks;
+pub use document_checkpoint_hooks::{DocumentCheckpointHooks, EarlierHistory};
 pub use document_effect_capture::{
     KnotCheckpointEffectPartV1, KnotCheckpointEffectsV1, KnotCheckpointInterpretationV1,
 };
@@ -32,7 +32,8 @@ pub use document_view::{
     KNOT_DOCUMENT_CSS, KnotDocumentStatus, KnotDocumentSurfaceState, KnotDocumentView,
     knot_document_descriptor, knot_document_format_label, knot_document_posture_label,
     knot_document_refusal_label, knot_document_save_outcome_label, knot_document_surface,
-    knot_document_view, knot_document_view_with_highlighting, knot_document_view_with_status,
+    knot_document_version_controls, knot_document_view, knot_document_view_with_highlighting,
+    knot_document_view_with_status,
 };
 pub use editor::{EditOutcome, KnotEditor, KnotEditorSaveError};
 pub use hard_wrap::hard_wrap_column;

@@ -36,6 +36,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             recovery_path: Some(root.join("recovery")),
             mere_overlay: None,
             site_history: None,
+            kept_versions: None,
         },
         None,
         1_048_576,

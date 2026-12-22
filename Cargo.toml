@@ -8,6 +8,7 @@ members = [
     "crates/knot-readings",
     "crates/knot-sync",
     "crates/knot-composition",
+    "crates/knot-versions",
     "crates/mora-cmudict",
     "crates/reference-data",
 ]
@@ -30,6 +31,7 @@ knot-capture = { version = "0.0.1", path = "crates/knot-capture" }
 knot-document = { version = "0.0.1", path = "crates/knot-document" }
 knot-catalog = { version = "0.0.1", path = "crates/knot-file-catalog" }
 knot-readings = { version = "0.0.1", path = "crates/knot-readings" }
+knot-versions = { version = "0.0.1", path = "crates/knot-versions" }
 knot-composition = { version = "0.0.1", path = "crates/knot-composition" }
 reference-data = { version = "0.0.1", path = "crates/reference-data" }
 
@@ -151,7 +153,6 @@ netrender_device = { git = "https://github.com/merely-made/netrender.git", branc
 layout-dom-api = { git = "https://github.com/merely-made/genet.git", branch = "main", version = ">=0.1.1" }
 genet-scripted-dom = { git = "https://github.com/merely-made/genet.git", branch = "main", version = ">=0.1.2" }
 # house patches --from https://github.com/merely-made/mere.git
-# Written by `house patches` (eidetic, crates/house) from the upstream's [patch.crates-io]; `house patches --check` fails when they drift.
 oxjsonld = { git = "https://github.com/mark-ik/oxigraph", branch = "mark-ik/0.5" }
 oxrdf = { git = "https://github.com/mark-ik/oxigraph", branch = "mark-ik/0.5" }
 oxrdfio = { git = "https://github.com/mark-ik/oxigraph", branch = "mark-ik/0.5" }

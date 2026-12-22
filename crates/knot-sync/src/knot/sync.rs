@@ -100,7 +100,7 @@ fn file_revision_as_vault_document(revision: &KnotFileRevisionV1) -> VaultDocume
 }
 
 pub const KNOT_COMMONS_ENCRYPTION_PROFILE: GroupEncryptionProfile =
-    GroupEncryptionProfile::durable_data(8);
+    GroupEncryptionProfile::bounded_durable();
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Zeroize)]
 pub enum KnotSyncEvent {
@@ -346,12 +346,22 @@ pub enum KnotOfflineMemberRecovery {
 #[derive(Clone)]
 pub struct KnotDomain {
     recipes: Arc<dyn RecipeValidator>,
+    retention: GroupEncryptionProfile,
 }
 
 impl KnotDomain {
     #[must_use]
     pub fn new(recipes: Arc<dyn RecipeValidator>) -> Self {
-        Self { recipes }
+        Self {
+            recipes,
+            retention: KNOT_COMMONS_ENCRYPTION_PROFILE,
+        }
+    }
+
+    #[must_use]
+    pub fn with_retention(mut self, profile: GroupEncryptionProfile) -> Self {
+        self.retention = profile;
+        self
     }
 
     pub(crate) fn recipes(&self) -> &dyn RecipeValidator {
@@ -1499,7 +1509,7 @@ where
             reason: EpochHoldReason::OfflineMember(hold.member),
         }));
         Ok(propose_epoch_pruning(
-            KNOT_COMMONS_ENCRYPTION_PROFILE,
+            self.domain.retention,
             keys,
             &EpochRetentionFacts { checkpoint, holds },
         ))
@@ -3175,6 +3185,21 @@ mod tests {
             )
             .await
             .unwrap();
+        let mut shorter = receiver.clone();
+        shorter.domain =
+            (shorter.domain.clone()).with_retention(GroupEncryptionProfile::durable_data(4));
+        let shorter = shorter
+            .communal_epoch_pruning_proposal(
+                &keys,
+                &storage_vault,
+                revision.clone(),
+                revision.clone(),
+                &[],
+                &[],
+            )
+            .await
+            .unwrap();
+        assert_eq!(shorter.forget, epochs[1..epochs.len() - 4]);
         assert!(pending.is_executable());
         assert_eq!(pending.forget, vec![epochs[1]]);
         assert!(pending.retain.iter().any(|retained| {

@@ -167,6 +167,15 @@ SPDX-License-Identifier: MPL-2.0
 - `crates/knot-sync/tests/common/mod.rs`
 - `crates/knot-sync/tests/legacy_store.rs`
 - `crates/knot-sync/tests/reservoir.rs`
+- `crates/knot-versions/src/citations.rs`
+- `crates/knot-versions/src/comparison.rs`
+- `crates/knot-versions/src/custody.rs`
+- `crates/knot-versions/src/effects.rs`
+- `crates/knot-versions/src/journal.rs`
+- `crates/knot-versions/src/journal/locator.rs`
+- `crates/knot-versions/src/journal/release.rs`
+- `crates/knot-versions/src/lib.rs`
+- `crates/knot-versions/src/recovery_tests.rs`
 - `crates/mora-cmudict/src/lib.rs`
 - `crates/mora/src/english.rs`
 - `crates/mora/src/lib.rs`
@@ -284,6 +293,11 @@ SPDX-License-Identifier: MPL-2.0
 - `crates/knot-sync/src/generic/storage.rs`
 - `crates/knot-sync/src/knot/checkpoint_history.rs`
 - `crates/knot-sync/src/knot/checkpoint_repair.rs`
+- `crates/knot-versions/src/disclosure.rs`
+- `crates/knot-versions/src/draft.rs`
+- `crates/knot-versions/src/journal/facets.rs`
+- `crates/knot-versions/src/paired.rs`
+- `crates/knot-versions/src/paired_tests.rs`
 - `scripts/verify_scroll_client.py`
 
 ## Notice 3

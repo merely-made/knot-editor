@@ -410,22 +410,10 @@ fn owned_profile_publication_is_independent_of_history_and_recovers_on_reopen() 
     let node = canvas.graph().get_node(key).unwrap().id;
     bridge.project(Uuid::new_v4(), canvas.graph());
     bridge.accepted_edit(&path).unwrap();
-    let doc = keys.journal().unwrap().lookup(&path).unwrap().unwrap();
     let profile = serde_json::json!({"version":1,"format":"text/markdown"});
     let facet = crate::note::FACET;
-    let encode = |value: Option<&serde_json::Value>| {
-        let mut facets = BTreeMap::new();
-        if let Some(value) = value {
-            facets.insert(
-                facet,
-                pandect::document::Part {
-                    schema: schema("turnstone.note/v1"),
-                    bytes: serde_json::to_vec(value).unwrap(),
-                },
-            );
-        }
-        Some(serde_json::to_vec(&(1u8, doc, facets)).unwrap())
-    };
+    let encode = |value| Some(crate::fixture::note_facets(&bridge, &path, value));
+    let removed = encode(None);
     let mut draft = Snapshot {
         address,
         format: knot_document::DocumentFormat::Markdown,
@@ -463,7 +451,7 @@ fn owned_profile_publication_is_independent_of_history_and_recovers_on_reopen() 
     let (bridge, keys) = connect(dir.path());
     draft.saved_facets = bridge.initial_draft_facets(&path).unwrap();
     assert_eq!(draft.saved_facets, draft.draft_facets);
-    draft.draft_facets = encode(None);
+    draft.draft_facets = removed;
     bridge.project(Uuid::new_v4(), canvas.graph());
     bridge
         .0

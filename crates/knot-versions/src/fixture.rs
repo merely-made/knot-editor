@@ -143,3 +143,20 @@ impl BindingAuthority for Unlockable {
         self.unlocked()
     }
 }
+
+/// Draft facets naming `path`'s document, as its editor would hand them to Save.
+pub fn note_facets(versions: &Versions, path: &Path, note: Option<&serde_json::Value>) -> Vec<u8> {
+    let keys = versions.0.lock().unwrap().keys.clone().unwrap();
+    let document = keys.journal().unwrap().lookup(path).unwrap().unwrap();
+    let facets: BTreeMap<_, _> = note
+        .map(|note| {
+            let part = pandect::document::Part {
+                schema: schema(note::SCHEMA),
+                bytes: serde_json::to_vec(note).unwrap(),
+            };
+            (note::FACET, part)
+        })
+        .into_iter()
+        .collect();
+    serde_json::to_vec(&(1u8, document, facets)).unwrap()
+}

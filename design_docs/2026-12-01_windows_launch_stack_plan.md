@@ -1,6 +1,7 @@
 # Windows launch stack
 
-**Status (2026-12-01):** W1 landed; W2 open, waiting on a ruling.
+**Status (2026-12-23):** W1 landed; W2's label is ruled and changed, its
+default-size half is open.
 
 The unoptimized `knot` binary could not start on Windows: its main thread
 overflowed the 1 MiB stack Windows reserves by default. Found while taking
@@ -17,8 +18,10 @@ README screenshots on a Windows 11 x86_64 MSVC host.
 - **W2, one preview scenario for both lanes.** Done when
   `scenarios/source_beside_preview.scn` ends `RESULT ok` in a headed Windows
   run at the default window size and in
-  `every_step_9_scenario_passes_through_the_real_desktop_controls`. Open: it
-  needs a ruling on which side changes (see Findings).
+  `every_step_9_scenario_passes_through_the_real_desktop_controls`. Mark
+  ruled on 2026-12-23 that both controls are called "Show Preview". Open: at
+  the default width the title row folds the toggle into the compact menu (see
+  Findings).
 
 ## Findings
 
@@ -44,3 +47,6 @@ README screenshots on a Windows 11 x86_64 MSVC host.
 
 - 2026-12-01: W1 landed. Receipts in
   `archive_docs/receipts/2026-12-01_windows_launch_stack_plan_receipts.md`.
+- 2026-12-23: the native title row's toggle reads "Show Preview" and "Hide
+  Preview", as the toolbar's does, so the scenarios that click it can pass in
+  a headed window of 1150 px or wider. No headed run was made.

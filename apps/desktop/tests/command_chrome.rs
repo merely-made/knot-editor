@@ -168,14 +168,14 @@ fn full_menu_actions_end_before_caption_controls_at_user_selected_widths() {
     for (width, menu_below) in [(1150.0, 1150), (1000.0, 900)] {
         let mut h = harness_with_menu_threshold(width, menu_below);
         assert!(h.resolve(&Selector::role("menubar")).is_some());
-        let preview = titlebar_action(&h, "Show following Preview")
+        let preview = titlebar_action(&h, "Show Preview")
             .expect("titlebar has the following-Preview toggle");
         let preview_rect = h.painted_rect(preview).expect("Preview action rect");
         h.click_at(preview_rect.0 + preview_rect.2 / 2.0, preview_rect.1 + preview_rect.3 / 2.0);
         h.layout_at(width, 800.0);
         h.prepare_frame();
         h.layout_at(width, 800.0);
-        assert!(titlebar_action(&h, "Hide following Preview").is_some());
+        assert!(titlebar_action(&h, "Hide Preview").is_some());
         let captions = h
             .painted_rect(node(&h, &Selector::class("title-bar-captions")))
             .expect("caption group has layout");
@@ -189,7 +189,7 @@ fn full_menu_actions_end_before_caption_controls_at_user_selected_widths() {
 
         let mut content_right = menu.0 + menu.2;
         let mut rightmost_label = "menubar";
-        for label in ["Save", "Outline", "Hide following Preview", "Readings"] {
+        for label in ["Save", "Outline", "Hide Preview", "Readings"] {
             if let Some(action) = titlebar_action(&h, label) {
                 let rect = h.painted_rect(action).unwrap_or_else(|| panic!("{label} has no layout"));
                 assert!(

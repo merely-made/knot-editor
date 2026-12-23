@@ -5675,8 +5675,8 @@ fn client_titlebar(state: &DesktopState) -> DesktopView {
                         state,
                         ReadingKind::Preview,
                         commands::PREVIEW,
-                        "Show following Preview",
-                        "Hide following Preview",
+                        "Show Preview",
+                        "Hide Preview",
                     )
                 } else {
                     Box::new(el("div", ())) as DesktopView

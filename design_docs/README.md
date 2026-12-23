@@ -34,7 +34,7 @@ describes the copy from `knot/sync.redb`, sharing and approval.
 
 ## Active documents
 
-- [Windows launch stack (December 1)](2026-12-01_windows_launch_stack_plan.md): the dev-profile `knot` overflowed its main thread's 1 MiB stack at launch on Windows; `apps/desktop/build.rs` now reserves 16 MiB. Open: `source_beside_preview.scn` clicks a toolbar label the native title row does not carry, so it passes windowless and fails headed.
+- [Windows launch stack (December 1)](2026-12-01_windows_launch_stack_plan.md): the dev-profile `knot` overflowed its main thread's 1 MiB stack at launch on Windows; `apps/desktop/build.rs` now reserves 16 MiB. Open: `source_beside_preview.scn` cannot pass headed at the default window width, where the title row folds the Preview toggle into the compact menu; both controls are called "Show Preview" since December 23.
 
 - [Writer ergonomics brief (October 29)](2026-10-29_knot_writer_ergonomics_brief.md): digests Mark's IDE comparison. Knot stays an authoring browser, not an IDE. Records the correction that the desktop already edits several documents as Workbench tiles, the IDE ergonomics worth borrowing (multi-cursor, find and replace, quick open, rename, peek, problems pane), scripts that edit source through pack grants and `mere-source-edit` proposals, and a project as a signed graph record. Nothing scheduled.
 

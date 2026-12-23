@@ -35,6 +35,8 @@ const DEVICE: &str = "checkpoint-receiving-fixture";
 
 #[path = "support/custody_device.rs"]
 mod custody_device;
+#[path = "support/notes_door.rs"]
+mod notes_door;
 
 const DOCUMENT: &str = "checkpoint-private-note";
 const TITLE: &str = "Djinn private checkpoint title 717b330a";
@@ -60,7 +62,9 @@ fn owner_grant() -> Vec<AppGrant> {
         "routes": [
             {"exact": "custody"},
             {"exact": "blob-custody-v1"},
-            {"exact": "mere.projection-provider"}
+            {"exact": "mere.projection-provider"},
+            {"exact": "reservoir"},
+            {"prefix": "mere/"}
         ],
         "custody": {
             "operations": [
@@ -132,6 +136,19 @@ fn document(body: &str) -> VaultDocument {
 
 fn database(root: &Path) -> PathBuf {
     persona_vault_root(root, persona()).join("knot/sync.redb")
+}
+
+fn logs(root: &Path) -> Vec<PathBuf> {
+    let mut found = Vec::new();
+    for entry in std::fs::read_dir(root).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            found.extend(logs(&path));
+        } else if path.file_name().is_some_and(|name| name == "log.redb") {
+            found.push(path);
+        }
+    }
+    found
 }
 
 fn assert_sealed(path: &Path) {
@@ -288,6 +305,8 @@ async fn the_supervised_child_serves_the_route() {
         mere_resident::applications::validated(owner_grant()).unwrap(),
     );
     let catalog = AppEndpointCatalog::new(resident_catalog);
+    let meres = temp.path().join("meres");
+    let kept = notes_door::keep_notes(&meres, persona(), &catalog, &grants).await;
     catalog
         .set_provider_permissions(vec![ProviderPermission {
             provider: AppId::new(knot_editor::KNOT_APP_ID),
@@ -329,10 +348,16 @@ async fn the_supervised_child_serves_the_route() {
 
     assert_eq!(visit(&endpoint, None).await, CURRENT_BODY);
     assert_sealed(&database(&data_root));
+    assert_eq!(logs(&meres).len(), 1);
 
     assert!(supervisor.stop().await.unwrap());
     wait_offer(&catalog, false, "the offer outlived the child").await;
     let (released, vault_key) = keys(&data_root);
+    let history = tokio::task::block_in_place(|| {
+        knot_editor::SharedHistory::open_at(endpoint.clone(), persona())
+    })
+    .unwrap();
+    let released = released.with_history(history);
     let authority =
         StartupUnlockedPersonalVault::open(&data_root, persona(), released, []).unwrap();
     let vault = KnotVault::open(persona_vault_root(&data_root, persona()), *vault_key).unwrap();
@@ -348,8 +373,15 @@ async fn the_supervised_child_serves_the_route() {
     assert_eq!(visit(&endpoint, Some(CHILD_BODY)).await, CURRENT_BODY);
     assert!(supervisor.stop().await.unwrap());
     wait_offer(&catalog, false, "the offer outlived the restarted child").await;
-    assert_sealed(&database(&data_root));
+    for path in logs(&meres) {
+        assert_sealed(&path);
+    }
     let (released, vault_key) = keys(&data_root);
+    let history = tokio::task::block_in_place(|| {
+        knot_editor::SharedHistory::open_at(endpoint.clone(), persona())
+    })
+    .unwrap();
+    let released = released.with_history(history);
     let authority =
         StartupUnlockedPersonalVault::open(&data_root, persona(), released, []).unwrap();
     let vault = KnotVault::open(persona_vault_root(&data_root, persona()), *vault_key).unwrap();
@@ -371,6 +403,7 @@ async fn the_supervised_child_serves_the_route() {
 
     server.abort();
     let _ = server.await;
+    drop(kept);
     drop(door);
     drop(custody);
 }

@@ -4,9 +4,9 @@ use std::sync::Arc;
 use knot_composition::ScenomiseRecipes;
 use knot_sync::{
     KnotCheckpointRepairReceipt, KnotEncryptionProfile, KnotSyncCipher, KnotSyncError,
-    KnotSyncStore, RecipeValidator, SyncSealer,
+    KnotSyncFileStore, KnotSyncStore, RecipeValidator, SyncSealer,
 };
-use muniment::{MemoryBackend, RedbBackend};
+use muniment::MemoryBackend;
 
 fn recipes() -> Arc<dyn RecipeValidator> {
     Arc::new(ScenomiseRecipes)
@@ -65,9 +65,44 @@ pub trait KnotFileStoreExt: Sized {
         cipher: KnotSyncCipher<'_>,
         storage_vault: &dyn SyncSealer,
     ) -> Result<(Self, KnotCheckpointRepairReceipt), KnotSyncError>;
+    #[allow(clippy::too_many_arguments)]
+    async fn open_held(
+        held: knot_sync::KeptBackend,
+        turns: std::sync::Arc<dyn knot_sync::SharedTurns>,
+        earlier: Option<&Path>,
+        create: bool,
+        space_id: [u8; 32],
+        writers: impl IntoIterator<Item = [u8; 32]>,
+        cipher: KnotSyncCipher<'_>,
+        storage_vault: &dyn SyncSealer,
+    ) -> Result<(Self, KnotCheckpointRepairReceipt), KnotSyncError>;
 }
 
-impl KnotFileStoreExt for KnotSyncStore<RedbBackend> {
+impl KnotFileStoreExt for KnotSyncFileStore {
+    async fn open_held(
+        held: knot_sync::KeptBackend,
+        turns: std::sync::Arc<dyn knot_sync::SharedTurns>,
+        earlier: Option<&Path>,
+        create: bool,
+        space_id: [u8; 32],
+        writers: impl IntoIterator<Item = [u8; 32]>,
+        cipher: KnotSyncCipher<'_>,
+        storage_vault: &dyn SyncSealer,
+    ) -> Result<(Self, KnotCheckpointRepairReceipt), KnotSyncError> {
+        Self::open_held_validated(
+            held,
+            turns,
+            earlier,
+            create,
+            space_id,
+            writers,
+            cipher,
+            storage_vault,
+            recipes(),
+        )
+        .await
+    }
+
     fn open(
         path: impl AsRef<Path>,
         space_id: [u8; 32],

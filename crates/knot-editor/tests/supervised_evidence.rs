@@ -32,6 +32,8 @@ const DEVICE: &str = "supervised-evidence";
 
 #[path = "support/custody_device.rs"]
 mod custody_device;
+#[path = "support/notes_door.rs"]
+mod notes_door;
 
 const MASTER: [u8; 32] = [0x5e; 32];
 
@@ -46,7 +48,12 @@ fn persona() -> PersonaId {
 fn owner_grant() -> Vec<AppGrant> {
     serde_json::from_value(serde_json::json!([{
         "app": "knot-editor",
-        "routes": [{"exact": "custody"}, {"exact": "blob-custody-v1"}],
+        "routes": [
+            {"exact": "custody"},
+            {"exact": "blob-custody-v1"},
+            {"exact": "reservoir"},
+            {"prefix": "mere/"}
+        ],
         "custody": {
             "operations": [
                 "status", "roster", "watch_lock", "release_epoch_keys",
@@ -204,11 +211,14 @@ async fn a_peer_fetches_evidence_from_the_supervised_child_and_revocation_cuts_i
         &grants,
         mere_resident::applications::validated(owner_grant()).unwrap(),
     );
+    let catalog = AppEndpointCatalog::new(catalog);
+    let meres = temp.path().join("meres");
+    let kept = notes_door::keep_notes(&meres, persona(), &catalog, &grants).await;
     let endpoint = door_endpoint("knot-supervised");
     let keeper = Arc::new(Keeper::new(resident_host(Some(&data_root))));
     let serving = endpoint.clone();
     let server = tokio::spawn(async move {
-        let _ = serve_app_broker(&serving, keeper, grants, 60_000, None, AppEndpointCatalog::new(catalog)).await;
+        let _ = serve_app_broker(&serving, keeper, grants, 60_000, None, catalog).await;
     });
 
     let ticket_file = temp.path().join("ticket");
@@ -284,6 +294,7 @@ async fn a_peer_fetches_evidence_from_the_supervised_child_and_revocation_cuts_i
     peer.close().await.unwrap();
     server.abort();
     let _ = server.await;
+    drop(kept);
     drop(door);
     drop(custody);
 }

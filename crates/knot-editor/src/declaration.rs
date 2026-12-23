@@ -8,6 +8,7 @@ use ostiary::declaration::{
 use crate::PersonalVaultKeys;
 
 pub const MERE_ROUTE_PREFIX: &str = "mere/";
+pub const RESERVOIR_ROUTE: &str = graphshell_door::domain_door::RESIDENT_RESERVOIR_ROUTE;
 pub const PUBLISHED_SITE_ROUTE: &str = "published-site-v1";
 pub const PROJECTION_PROVIDER_ROUTE: &str = "mere.projection-provider";
 pub const BLOB_CUSTODY_ROUTE: &str = "blob-custody-v1";
@@ -24,6 +25,7 @@ pub fn app_declaration() -> AppDeclaration {
         routes: vec![
             NamePattern::exact(CUSTODY_ROUTE),
             NamePattern::prefix(MERE_ROUTE_PREFIX),
+            NamePattern::exact(RESERVOIR_ROUTE),
             NamePattern::exact(PUBLISHED_SITE_ROUTE),
             NamePattern::exact(PROJECTION_PROVIDER_ROUTE),
             NamePattern::exact(BLOB_CUSTODY_ROUTE),
@@ -104,7 +106,8 @@ mod tests {
         );
         assert!(declaration.custody.device_labels.iter().any(|label| label.matches("knot")));
         assert!(declaration.declares_route(&AppRouteId::new("mere/notes").unwrap()));
-        assert!(!declaration.declares_route(&AppRouteId::new("reservoir").unwrap()));
+        assert!(declaration.declares_route(&AppRouteId::new(RESERVOIR_ROUTE).unwrap()));
+        assert!(!declaration.declares_route(&AppRouteId::new("identity").unwrap()));
     }
 
     #[test]

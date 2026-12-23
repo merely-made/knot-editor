@@ -64,6 +64,7 @@ block-editor = ["dep:cambium"]
 peers = ["dep:transport", "dep:quinn", "dep:rustls", "dep:fetch", "dep:murm-sync", "knot-sync/peers"]
 
 [dependencies]
+async-trait = "0.1"
 cambium = { workspace = true, optional = true }
 murm-sync = { workspace = true, optional = true }
 knot-capture.workspace = true
@@ -76,7 +77,7 @@ eidetic = { workspace = true, features = ["json-schema"] }
 fetch = { workspace = true, optional = true }
 fleece.workspace = true
 graphshell-endpoint = { workspace = true, features = ["projection", "stdio"] }
-graphshell-door = { workspace = true, features = ["projection-door"] }
+graphshell-door = { workspace = true, features = ["projection-door", "log-door"] }
 ostiary = { workspace = true, features = ["native"] }
 castellan-client = { workspace = true, features = ["client"] }
 dramatis.workspace = true

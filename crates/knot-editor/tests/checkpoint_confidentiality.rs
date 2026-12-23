@@ -149,7 +149,7 @@ async fn raw_checkpoint(store: &KnotSyncFileStore) -> Vec<u8> {
         .unwrap()
 }
 
-async fn logical(backend: &RedbBackend) -> BTreeMap<String, Vec<u8>> {
+async fn logical(backend: &impl Backend) -> BTreeMap<String, Vec<u8>> {
     let mut entries = BTreeMap::new();
     for key in backend.list("").await.unwrap() {
         entries.insert(key.clone(), backend.get(&key).await.unwrap().unwrap());

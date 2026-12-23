@@ -123,7 +123,7 @@ pub trait TestFileStore: Sized {
     ) -> Result<Self, crate::KnotSyncError>;
 }
 
-impl TestFileStore for crate::KnotSyncStore<muniment::RedbBackend> {
+impl TestFileStore for crate::KnotSyncFileStore {
     fn open(
         path: impl AsRef<std::path::Path>,
         space_id: [u8; 32],

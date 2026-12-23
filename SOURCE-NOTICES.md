@@ -100,6 +100,7 @@ SPDX-License-Identifier: MPL-2.0
 - `crates/knot-editor/src/search/tests.rs`
 - `crates/knot-editor/src/search/tests/identity.rs`
 - `crates/knot-editor/src/settings.rs`
+- `crates/knot-editor/src/shared_history.rs`
 - `crates/knot-editor/src/startup.rs`
 - `crates/knot-editor/src/store_ext.rs`
 - `crates/knot-editor/src/vault.rs`
@@ -125,10 +126,12 @@ SPDX-License-Identifier: MPL-2.0
 - `crates/knot-editor/tests/rosette_projection.rs`
 - `crates/knot-editor/tests/search_provider_identity.rs`
 - `crates/knot-editor/tests/send_probe.rs`
+- `crates/knot-editor/tests/shared_history.rs`
 - `crates/knot-editor/tests/supervised_evidence.rs`
 - `crates/knot-editor/tests/supervised_projection.rs`
 - `crates/knot-editor/tests/support/custody_device.rs`
 - `crates/knot-editor/tests/support/knot_relation_intake.rs`
+- `crates/knot-editor/tests/support/notes_door.rs`
 - `crates/knot-editor/tests/support/relation_intake_helpers.rs`
 - `crates/knot-file-catalog/src/lib.rs`
 - `crates/knot-file-catalog/src/operations.rs`
@@ -146,6 +149,7 @@ SPDX-License-Identifier: MPL-2.0
 - `crates/knot-sync/src/generic/domain.rs`
 - `crates/knot-sync/src/generic/error.rs`
 - `crates/knot-sync/src/generic/existing_store.rs`
+- `crates/knot-sync/src/generic/kept.rs`
 - `crates/knot-sync/src/generic/mod.rs`
 - `crates/knot-sync/src/generic/policy.rs`
 - `crates/knot-sync/src/generic/sealer.rs`
@@ -155,6 +159,8 @@ SPDX-License-Identifier: MPL-2.0
 - `crates/knot-sync/src/knot/did_key.rs`
 - `crates/knot-sync/src/knot/djot_merge.rs`
 - `crates/knot-sync/src/knot/document.rs`
+- `crates/knot-sync/src/knot/held.rs`
+- `crates/knot-sync/src/knot/held_tests.rs`
 - `crates/knot-sync/src/knot/mod.rs`
 - `crates/knot-sync/src/knot/predicates.rs`
 - `crates/knot-sync/src/knot/recipe.rs`
@@ -162,11 +168,9 @@ SPDX-License-Identifier: MPL-2.0
 - `crates/knot-sync/src/knot/sync.rs`
 - `crates/knot-sync/src/knot/sync_coordination_tests.rs`
 - `crates/knot-sync/src/lib.rs`
-- `crates/knot-sync/src/reservoir.rs`
 - `crates/knot-sync/src/test_support.rs`
 - `crates/knot-sync/tests/common/mod.rs`
 - `crates/knot-sync/tests/legacy_store.rs`
-- `crates/knot-sync/tests/reservoir.rs`
 - `crates/knot-versions/src/citations.rs`
 - `crates/knot-versions/src/comparison.rs`
 - `crates/knot-versions/src/custody.rs`

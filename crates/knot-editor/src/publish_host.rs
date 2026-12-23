@@ -74,14 +74,14 @@ pub struct KnotPublishHost<B> {
 
 pub struct KnotPublishSource {
     identity: Ed25519Keypair,
-    store: KnotSyncStore<muniment::RedbBackend>,
+    store: knot_sync::KnotSyncFileStore,
     vault: Arc<KnotVault>,
 }
 
 impl KnotPublishSource {
     pub(crate) fn from_unlocked(
         identity: Ed25519Keypair,
-        store: KnotSyncStore<muniment::RedbBackend>,
+        store: knot_sync::KnotSyncFileStore,
         vault: Arc<KnotVault>,
     ) -> Self {
         Self {
@@ -104,7 +104,7 @@ impl KnotPublishSource {
         policy: LocalNetworkPolicy,
         catalog: KnotPublishCatalog,
         limits: KnotPublishHostLimits,
-    ) -> KnotPublishHost<muniment::RedbBackend> {
+    ) -> KnotPublishHost<knot_sync::KeptBackend> {
         KnotPublishHost::new(
             self.identity,
             policy,

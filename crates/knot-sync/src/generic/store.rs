@@ -10,13 +10,12 @@ use stickleback::{
     CausalIndex, DataKeyring, MunimentStore, OperationProcessor, author_head, causal_projection,
     observed_frontier,
 };
-use tokio::sync::Mutex;
 use zeroize::Zeroizing;
 
 use super::storage::{self, RecordKind};
 use super::cipher::operation_aad;
 use super::{
-    AsSigner, AssertedTime, EncryptionProfile, LOG_ID, Listed, LocalCheck, Signer, StoredOperation,
+    AsSigner, AssertedTime, EncryptionProfile, KeptBackend, LOG_ID, Listed, LocalCheck, MutationGate, Signer, StoredOperation,
     SyncCipher, SyncDomain, SyncError, SyncExt, SyncPolicy, SyncSealer, causal_entries, seal_event,
 };
 
@@ -29,7 +28,7 @@ enum Signing<'a> {
 pub struct SyncStore<B, D> {
     pub(crate) store: MunimentStore<B, SyncExt>,
     pub(crate) policy: SyncPolicy,
-    pub(crate) mutation_gate: Arc<Mutex<()>>,
+    pub(crate) mutation_gate: MutationGate,
     pub(crate) storage_fresh: bool,
     pub(crate) domain: D,
 }
@@ -52,14 +51,14 @@ impl<B, D: SyncDomain> SyncStore<B, D> {
                 encryption,
                 words: &D::VOCABULARY,
             },
-            mutation_gate: Arc::new(Mutex::new(())),
+            mutation_gate: MutationGate::default(),
             storage_fresh: fresh,
             domain,
         }
     }
 }
 
-impl<D: SyncDomain> SyncStore<RedbBackend, D> {
+impl<D: SyncDomain> SyncStore<KeptBackend, D> {
     pub fn open_file(
         path: impl AsRef<Path>,
         space_id: [u8; 32],
@@ -81,7 +80,7 @@ impl<D: SyncDomain> SyncStore<RedbBackend, D> {
             Err(error) => return Err(SyncError::CheckpointStorage(error.to_string()).into()),
         };
         Ok(Self::from_backend(
-            RedbBackend::open(path)?,
+            Arc::new(RedbBackend::open(path)?),
             space_id,
             writers,
             encryption,
@@ -183,7 +182,7 @@ where
         event: &D::Event,
         asserted_at: AssertedTime,
     ) -> Result<Operation<SyncExt>, D::Error> {
-        let _gate = self.mutation_gate.lock().await;
+        let _gate = self.mutation_gate.enter().await?;
         self.author_under_gate(signing_seed, cipher, event, asserted_at)
             .await
     }
@@ -266,7 +265,7 @@ where
     }
 
     pub async fn accept(&self, operation: &Operation<SyncExt>) -> Result<bool, D::Error> {
-        let _gate = self.mutation_gate.lock().await;
+        let _gate = self.mutation_gate.enter().await?;
         self.accept_under_gate(operation).await
     }
 
@@ -413,7 +412,7 @@ where
         keys: &DataKeyring,
         storage_vault: &dyn SyncSealer,
     ) -> Result<(), D::Error> {
-        let _gate = self.mutation_gate.lock().await;
+        let _gate = self.mutation_gate.enter().await?;
         if self.encryption_profile() != EncryptionProfile::CommonsDataV1 {
             return Err(SyncError::WrongEncryptionProfile.into());
         }

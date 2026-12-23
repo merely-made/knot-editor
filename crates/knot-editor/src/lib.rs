@@ -32,6 +32,7 @@ mod retain_host;
 mod rosette;
 mod search;
 mod settings;
+mod shared_history;
 mod startup;
 mod store_ext;
 mod vault;
@@ -140,6 +141,7 @@ pub use settings::{
 };
 pub use listed::{KNOT_DEVICE_LABEL, KnotCarrier, KnotDevice};
 pub use knot_sync::{AsSigner, HeldSigner, Signer, Writer};
+pub use shared_history::SharedHistory;
 pub use startup::{
     KNOT_APP_ID, PersonalVaultKeys, StartupUnlockedPersonalVault, VAULT_KEY_CONTEXT,
     persona_vault_root,

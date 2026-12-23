@@ -2,6 +2,7 @@ mod cipher;
 mod domain;
 mod error;
 pub(crate) mod existing_store;
+mod kept;
 mod policy;
 mod sealer;
 mod signer;
@@ -14,6 +15,8 @@ pub use cipher::{
 };
 pub use domain::{LocalCheck, SyncDomain, Vocabulary};
 pub use error::SyncError;
+pub(crate) use kept::MutationGate;
+pub use kept::{KeptBackend, SharedTurns};
 pub use sealer::SyncSealer;
 pub use signer::{AsSigner, HeldSigner, Signer, Writer};
 pub use store::SyncStore;

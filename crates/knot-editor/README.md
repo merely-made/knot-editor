@@ -28,13 +28,33 @@ murm-overlay or reqwest. `tools/check_profile.py library` proves it from
 ## Declaration
 
 Every door connection Knot opens carries `declaration::app_declaration()`
-(`djinn::door::declaration`): the resident routes it opens (custody, `mere/`
-routes, the published-site and projection-provider routes), the projection it
+(`djinn::door::declaration`): the resident routes it opens (custody, the
+reservoir, `mere/` routes, the published-site and projection-provider routes), the projection it
 offers in provider mode, and the custody it needs (status, roster, lock watch
 and the three epoch derivations in `PersonalVaultKeys::requests`). The resident
 owner's grant decides what Knot receives; anything not declared here is
 refused. Adding a need means declaring it here; the owner grants it by
 namespace (Mere's default grants `mere.knot.` epoch contexts).
+
+## Where a persona's history lives
+
+Djinn keeps a persona's signed Knot history in its `notes` mere
+(`SharedHistory`, over `graphshell_door::log_door`). Keys released by Djinn
+(`PersonalVaultKeys::from_djinn`, `from_djinn_async`) carry it, so the desktop
+app, `knot_endpoint` and `knot_sync_host` share one history and can run at the
+same time. They take turns to write.
+
+- Djinn checks each stored operation's signature and place in its writer's log,
+  and refuses to change or remove one. It cannot read the documents: Knot seals
+  them before they leave the process.
+- The first open copies an existing `knot/sync.redb` into the mere. The file is
+  only read, and stays where it was. An interrupted copy starts again.
+- The sealed document vault, the search index and `knot-sync.json` stay in the
+  persona's folder and can be rebuilt or are local to the device.
+- A Djinn that approved Knot before this change asks once to add the
+  `reservoir` route. Djinn itself must be updated first.
+
+`PersonalVaultKeys::from_released` alone still opens `knot/sync.redb` directly.
 
 ## Modules
 
@@ -53,6 +73,7 @@ namespace (Mere's default grants `mere.knot.` epoch contexts).
 | `sync` | `KnotSyncStore<B>` and its `KnotSyncFileStore` redb alias, `KnotSyncEvent`, `KnotSyncExt`, `KnotSyncCipher`, `KnotSyncError`, `KnotDocumentProjection`, `KnotDocumentVersion`, `KnotDocumentConflict`, `KnotAutomaticTextMerge`, `KnotEncryptionProfile` (`PersonalVaultV1`, `CommonsDataV1`), `KNOT_COMMONS_ENCRYPTION_PROFILE`, `KnotCheckpointSnapshot`, `KnotProjectionCheckpoint`, `KnotEpochExecutionReceipt`, `KnotOfflineMemberEpochHold`, `KnotOfflineMemberRecovery`, `KnotTailReceipt`. Signed causal events over Stickleback and p2panda; the projection reports same-document conflicts and, where two concurrent versions share a base, a clean three-way text merge. |
 | `resident` (`peers`) | `KnotSyncHost`, `KnotSyncHostConfig`, `KnotSyncHostError`. Keeps a persona's space joined over a `transport::IrohTransport` carrier with a `murm_sync::IrohOverlay` mounted, without serving a projection. |
 | `settings` | `KnotSettings`, `KnotSyncSettings`, `KnotSettingsError`, `knot_settings_path`, `hex32`, `parse_hex32`. Per-persona `knot-sync.json` holding paired writer keys, relay urls, and peer hints. |
+| `shared_history` | `SharedHistory`: a persona's history as Djinn keeps it, with one writer at a time across processes. |
 | `startup` | `StartupUnlockedPersonalVault`, `local_device_root`, `persona_vault_root`. Recovers the persona epoch through session-runtime's wallet and derives the vault key, space id, and device-distinct writer key. |
 
 ## Binaries and example

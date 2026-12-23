@@ -144,7 +144,8 @@ async fn iroh_loopback_uses_the_real_noise_and_notochord_path() {
         let response = read_frame(&mut stream, limits.max_response_bytes)
             .await
             .map_err(|error| error.to_string())?;
-        decode_response(&response, limits).map_err(|error| error.to_string())
+        let response = decode_response(&response, limits).map_err(|error| error.to_string())?;
+        Ok((response, stream))
     };
     let (served, response) = tokio::time::timeout(Duration::from_secs(20), async {
         tokio::join!(server_future, client_future)
@@ -155,8 +156,8 @@ async fn iroh_loopback_uses_the_real_noise_and_notochord_path() {
         served.expect("holder server outcome"),
         KnotPublishServeOutcome::Responded
     );
+    let (response, _stream) = response.expect("reader response");
     let KnotPublishRead::Document(document) = response
-        .expect("reader response")
         .into_read()
         .expect("document response")
     else {

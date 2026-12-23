@@ -13,6 +13,12 @@ client. The donor standalone workspace and its source-size exception are gone.
 Canonical scope: `gemot/design_docs/2026-11-04_site_extraction_plan.md`; the
 namespace/agreed-work design remains optional community composition.
 
+Persona history (2026-12-23): Djinn keeps it in the `notes` mere, under D4 of
+Mere's domain adoption plan
+(`mere/design_docs/mere_docs/implementation_strategy/2026-11-05_domain_adoption_plan.md`).
+The [knot-editor README](../crates/knot-editor/README.md#where-a-personas-history-lives)
+describes the copy from `knot/sync.redb`, sharing and approval.
+
 ## Working principles
 
 - Keep files and signed, custodied material authoritative; presentation and

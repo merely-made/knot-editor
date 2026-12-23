@@ -150,7 +150,7 @@ async fn mutation_gate_makes_accept_author_and_retain_pending_until_release() {
         )
         .await
         .unwrap();
-    let _guard = store.mutation_gate.lock().await;
+    let _guard = store.mutation_gate.enter().await.unwrap();
     let mut accept: Pin<Box<dyn Future<Output = _>>> = Box::pin(store.accept(&ingress));
     let author_event = KnotSyncEvent::Put(document("authored", "after"));
     let mut author: Pin<Box<dyn Future<Output = _>>> =
@@ -199,7 +199,7 @@ async fn queued_retention_observes_admission_after_gate_release() {
         std::sync::Arc::new(KnotVault::open(roots.path().join("vault"), VAULT_KEY).unwrap());
     let store = KnotSyncStore::in_memory(SPACE, [writer]);
     let capture = revision("denied");
-    let guard = store.mutation_gate.lock().await;
+    let guard = store.mutation_gate.enter().await.unwrap();
     let mut retain: Pin<Box<dyn Future<Output = _>>> = Box::pin(
         store.retain_file_revision_with_cipher(&seed, KnotSyncCipher::Personal(&vault), &capture),
     );
@@ -214,7 +214,7 @@ async fn queued_retention_observes_admission_after_gate_release() {
     assert!(store.load_operations().await.unwrap().is_empty());
 
     assert!(store.admit_writer(writer));
-    let guard = store.mutation_gate.lock().await;
+    let guard = store.mutation_gate.enter().await.unwrap();
     let mut cancelled = Box::pin(store.retain_file_revision_with_cipher(
         &seed,
         KnotSyncCipher::Personal(&vault),

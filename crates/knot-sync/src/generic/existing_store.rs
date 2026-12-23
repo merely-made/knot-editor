@@ -57,7 +57,7 @@ fn validate_scope(scope: &StoreScope) -> Result<(), OpenError> {
     Ok(())
 }
 
-fn validate_known_keys(entries: &StoreEntries, scope: &StoreScope) -> Result<(), OpenError> {
+pub(crate) fn validate_known_keys(entries: &StoreEntries, scope: &StoreScope) -> Result<(), OpenError> {
     if entries.keys().any(|key| {
         scope
             .managed_prefixes

@@ -1,7 +1,5 @@
 pub mod generic;
 pub mod knot;
-#[cfg(feature = "reservoir")]
-mod reservoir;
 #[cfg(test)]
 mod test_support;
 
@@ -28,8 +26,9 @@ pub use knot::relations::{
     KnotRelationPositionV1, KnotRelationRetractionV1, KnotUnverifiedRelationV1,
     capture_endpoint_context,
 };
-#[cfg(feature = "reservoir")]
-pub use reservoir::{NOTES_DOMAIN, ReservoirOpenError, open_through_reservoir};
+pub use generic::{KeptBackend, SharedTurns};
+
+pub const NOTES_DOMAIN: &str = "notes";
 pub use generic::{AsSigner, HeldSigner, Signer, SyncSealer, Writer};
 pub use generic::{
     AssertedTime as KnotAssertedTime, EncryptionProfile as KnotEncryptionProfile,

@@ -1,8 +1,8 @@
 use super::*;
-use crate::generic::existing_store::{self, StoreForm, StoreScope};
+use crate::generic::existing_store::{self, StoreEntries, StoreForm, StoreScope};
 use crate::generic::{SyncError, storage};
 
-fn checkpoint_digest(value: &KnotProjectionCheckpoint) -> Result<[u8; 32], KnotSyncError> {
+pub(super) fn checkpoint_digest(value: &KnotProjectionCheckpoint) -> Result<[u8; 32], KnotSyncError> {
     let bytes = Zeroizing::new(
         serde_json::to_vec(value).map_err(|error| KnotSyncError::Payload(error.to_string()))?,
     );
@@ -22,7 +22,70 @@ fn sealed(
     }
 }
 
-impl KnotSyncStore<RedbBackend> {
+pub(super) fn managed_scope(space_id: [u8; 32]) -> StoreScope {
+    StoreScope {
+        managed_prefixes: vec![
+            "knot-sync/checkpoint/".into(),
+            "knot-sync/commons-keyring/".into(),
+            "knot-sync/sealed-storage/".into(),
+        ],
+        managed_keys: BTreeSet::from([
+            checkpoint_key(space_id),
+            communal_keyring_key(space_id),
+            storage::marker_key::<KnotDomain>(space_id),
+        ]),
+    }
+}
+
+pub(super) fn check_managed(
+    entries: &StoreEntries,
+    space_id: [u8; 32],
+    profile: KnotEncryptionProfile,
+    storage_vault: &dyn SyncSealer,
+    recipes: Arc<dyn RecipeValidator>,
+) -> Result<(StoreForm, Option<[u8; 32]>), KnotSyncError> {
+    let replica = KnotSyncStore::from_backend(
+        MemoryBackend::new(),
+        space_id,
+        [],
+        profile,
+        KnotDomain::new(recipes),
+        true,
+    );
+    let old = Ok((StoreForm::Old, None));
+    let Some(bytes) = entries.get(&storage::marker_key::<KnotDomain>(space_id)) else {
+        return old;
+    };
+    let Some(marker) = sealed(&replica, storage_vault, RecordKind::StorageMarker, bytes)? else {
+        return old;
+    };
+    if marker.as_slice() != KnotDomain::VOCABULARY.storage_marker {
+        return Err(KnotSyncError::CheckpointStorage(
+            "invalid clean storage marker".into(),
+        ));
+    }
+    let mut previous = None;
+    if let Some(bytes) = entries.get(&checkpoint_key(space_id)) {
+        let Some(plaintext) = sealed(&replica, storage_vault, RecordKind::Checkpoint, bytes)?
+        else {
+            return old;
+        };
+        let value: KnotProjectionCheckpoint = serde_json::from_slice(&plaintext)
+            .map_err(|error| KnotSyncError::CheckpointStorage(error.to_string()))?;
+        previous = Some(checkpoint_digest(&value)?);
+    }
+    if let Some(bytes) = entries.get(&communal_keyring_key(space_id)) {
+        if profile != KnotEncryptionProfile::CommonsDataV1 {
+            return Err(KnotSyncError::WrongEncryptionProfile);
+        }
+        if sealed(&replica, storage_vault, RecordKind::CommunalKeyring, bytes)?.is_none() {
+            return old;
+        }
+    }
+    Ok((StoreForm::Current, previous))
+}
+
+impl KnotSyncFileStore {
     pub async fn open_with_checkpoint_repair_validated(
         path: impl AsRef<Path>,
         space_id: [u8; 32],
@@ -60,68 +123,16 @@ impl KnotSyncStore<RedbBackend> {
             Err(error) => return Err(KnotSyncError::CheckpointStorage(error.to_string())),
             Ok(_) => {},
         }
-        let checkpoint_slot = checkpoint_key(space_id);
-        let keyring_slot = communal_keyring_key(space_id);
-        let marker_slot = storage::marker_key::<KnotDomain>(space_id);
-        let scope = StoreScope {
-            managed_prefixes: vec![
-                "knot-sync/checkpoint/".into(),
-                "knot-sync/commons-keyring/".into(),
-                "knot-sync/sealed-storage/".into(),
-            ],
-            managed_keys: BTreeSet::from([
-                checkpoint_slot.clone(),
-                keyring_slot.clone(),
-                marker_slot.clone(),
-            ]),
-        };
+        let scope = managed_scope(space_id);
         let observed = Arc::new(std::sync::Mutex::new(None));
         let observed_check = observed.clone();
-        let check_writers = writers.clone();
-        let check_domain = KnotDomain::new(recipes.clone());
+        let check_recipes = recipes.clone();
         let backend = existing_store::open_existing(path, &scope, |entries| async move {
-            let check = async {
-                let replica = KnotSyncStore::from_backend(
-                    MemoryBackend::new(),
-                    space_id,
-                    check_writers,
-                    profile,
-                    check_domain,
-                    true,
-                );
-                let Some(bytes) = entries.get(&marker_slot) else {
-                    return Ok(StoreForm::Old);
-                };
-                let Some(marker) = sealed(&replica, storage_vault, RecordKind::StorageMarker, bytes)?
-                else {
-                    return Ok(StoreForm::Old);
-                };
-                if marker.as_slice() != KnotDomain::VOCABULARY.storage_marker {
-                    return Err(KnotSyncError::CheckpointStorage("invalid clean storage marker".into()));
-                }
-                let mut previous = None;
-                if let Some(bytes) = entries.get(&checkpoint_slot) {
-                    let Some(plaintext) = sealed(&replica, storage_vault, RecordKind::Checkpoint, bytes)?
-                    else {
-                        return Ok(StoreForm::Old);
-                    };
-                    let value: KnotProjectionCheckpoint = serde_json::from_slice(&plaintext)
-                        .map_err(|error| KnotSyncError::CheckpointStorage(error.to_string()))?;
-                    previous = Some(checkpoint_digest(&value)?);
-                }
-                if let Some(bytes) = entries.get(&keyring_slot) {
-                    if profile != KnotEncryptionProfile::CommonsDataV1 {
-                        return Err(KnotSyncError::WrongEncryptionProfile);
-                    }
-                    if sealed(&replica, storage_vault, RecordKind::CommunalKeyring, bytes)?.is_none() {
-                        return Ok(StoreForm::Old);
-                    }
-                }
-                *observed_check.lock().unwrap() = Some(previous);
-                Ok(StoreForm::Current)
-            }
-            .await;
-            check.map_err(|error: KnotSyncError| error.to_string())
+            let (form, previous) =
+                check_managed(&entries, space_id, profile, storage_vault, check_recipes)
+                    .map_err(|error| error.to_string())?;
+            *observed_check.lock().unwrap() = Some(previous);
+            Ok(form)
         })
         .await
         .map_err(|error| match error {
@@ -139,7 +150,7 @@ impl KnotSyncStore<RedbBackend> {
         };
         Ok((
             Self::from_backend(
-                backend,
+                Arc::new(backend),
                 space_id,
                 writers,
                 profile,

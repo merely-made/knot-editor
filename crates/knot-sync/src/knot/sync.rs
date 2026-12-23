@@ -4,12 +4,15 @@ mod checkpoint_history;
 #[path = "checkpoint_repair.rs"]
 mod checkpoint_repair;
 
+#[path = "held.rs"]
+mod held;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::OpenOptions;
 use std::path::Path;
 use std::sync::{Arc, RwLock};
 
-use muniment::{Backend, MemoryBackend, RedbBackend, StoreError, WriteOp};
+use muniment::{Backend, MemoryBackend, StoreError, WriteOp};
 use p2panda_core::cbor::{decode_cbor_strict, encode_cbor};
 use p2panda_core::{Body, Hash, Header, Operation, Topic, VerifyingKey};
 #[cfg(test)]
@@ -25,12 +28,11 @@ use stickleback::{
     OperationProcessor, PendingCausalOperation, ProcessError, Reject, StoreTarget, author_head,
     causal_projection, observed_frontier, propose_epoch_pruning, validate_causal_metadata,
 };
-use tokio::sync::Mutex;
 use zeroize::{Zeroize, Zeroizing};
 
 use crate::generic::storage::{self, RecordKind};
 use crate::generic::{
-    AsSigner, AssertedTime as KnotAssertedTime, EncryptionProfile as KnotEncryptionProfile, LOG_ID,
+    AsSigner, AssertedTime as KnotAssertedTime, EncryptionProfile as KnotEncryptionProfile, KeptBackend, LOG_ID,
     CAUSAL_LIMITS as KNOT_CAUSAL_LIMITS, LocalCheck, StoredOperation as StoredKnotOperation, SyncCipher as KnotSyncCipher, SyncDomain,
     SyncError, SyncExt as KnotSyncExt, SyncStore, Vocabulary, causal_entries,
 };
@@ -420,7 +422,7 @@ impl SyncDomain for KnotDomain {
 
 pub type KnotSyncStore<B> = SyncStore<B, KnotDomain>;
 
-pub type KnotSyncFileStore = KnotSyncStore<RedbBackend>;
+pub type KnotSyncFileStore = KnotSyncStore<KeptBackend>;
 
 impl From<SyncError> for KnotSyncError {
     fn from(error: SyncError) -> Self {
@@ -487,7 +489,7 @@ impl KnotSyncStore<MemoryBackend> {
     }
 }
 
-impl KnotSyncStore<RedbBackend> {
+impl KnotSyncFileStore {
     pub fn open_validated(
         path: impl AsRef<Path>,
         space_id: [u8; 32],
@@ -960,7 +962,7 @@ where
         cipher: KnotSyncCipher<'_>,
         revision: &KnotFileRevisionV1,
     ) -> Result<([u8; 32], bool), KnotSyncError> {
-        let _gate = self.mutation_gate.lock().await;
+        let _gate = self.mutation_gate.enter().await?;
         self.require_cipher(cipher)?;
         let writer = signing_seed.signer().public_key();
         self.require_admitted_writer(writer)?;
@@ -1109,7 +1111,7 @@ where
         max_items: usize,
         max_bytes: usize,
     ) -> Result<([u8; 32], bool), KnotSyncError> {
-        let _gate = self.mutation_gate.lock().await;
+        let _gate = self.mutation_gate.enter().await?;
         self.require_cipher(cipher)?;
         self.require_admitted_writer(
             signing_seed.signer().public_key(),
@@ -1160,7 +1162,7 @@ where
         max_items: usize,
         max_bytes: usize,
     ) -> Result<([u8; 32], bool), KnotSyncError> {
-        let _gate = self.mutation_gate.lock().await;
+        let _gate = self.mutation_gate.enter().await?;
         self.require_cipher(cipher)?;
         let writer = signing_seed.signer().public_key();
         self.require_admitted_writer(writer)?;
@@ -1247,7 +1249,7 @@ where
         cipher: KnotSyncCipher<'_>,
         storage_vault: &dyn SyncSealer,
     ) -> Result<KnotProjectionCheckpoint, KnotSyncError> {
-        let _gate = self.mutation_gate.lock().await;
+        let _gate = self.mutation_gate.enter().await?;
         self.require_cipher(cipher)?;
         self.load_checkpoint(storage_vault).await?;
         let checkpoint = self.build_checkpoint_with_cipher(cipher).await?;
@@ -1525,7 +1527,7 @@ where
         authority_reevaluation_epochs: &[GroupSecretId],
         offline_members: &[KnotOfflineMemberEpochHold],
     ) -> Result<KnotEpochExecutionReceipt, KnotSyncError> {
-        let _gate = self.mutation_gate.lock().await;
+        let _gate = self.mutation_gate.enter().await?;
         let current = self
             .communal_epoch_pruning_proposal(
                 keys,

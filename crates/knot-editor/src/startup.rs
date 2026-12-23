@@ -12,6 +12,7 @@ use personae::PersonaId;
 use zeroize::Zeroizing;
 
 use crate::listed::KnotDevice;
+use crate::shared_history::SharedHistory;
 
 use crate::{
     KnotCheckpointRepairReceipt, KnotEndpoint, KnotResidentSource, KnotSyncCipher, KnotSyncEvent,
@@ -29,6 +30,7 @@ const KNOT_SYNC_FILE: &str = "knot/sync.redb";
 pub struct PersonalVaultKeys {
     vault_key: Zeroizing<[u8; 32]>,
     device: KnotDevice,
+    history: Option<SharedHistory>,
 }
 
 impl PersonalVaultKeys {
@@ -46,6 +48,7 @@ impl PersonalVaultKeys {
         Ok(Self {
             vault_key: Zeroizing::new(vault),
             device,
+            history: None,
         })
     }
 
@@ -61,7 +64,7 @@ impl PersonalVaultKeys {
             )
             .map_err(custody_error)?;
         let device = KnotDevice::from_djinn(persona, device_label.map(str::to_owned))?;
-        Self::from_released(&keys, device)
+        Ok(Self::from_released(&keys, device)?.with_history(SharedHistory::open(persona)?))
     }
 
     pub async fn from_djinn_async(
@@ -80,10 +83,20 @@ impl PersonalVaultKeys {
             .await
             .map_err(custody_error)?;
         let label = device_label.map(str::to_owned);
-        let device = tokio::task::spawn_blocking(move || KnotDevice::from_djinn(persona, label))
-            .await
-            .map_err(|error| format!("custody's device keys were not answered: {error}"))??;
-        Self::from_released(&keys, device)
+        let (device, history) = tokio::task::spawn_blocking(move || {
+            Ok::<_, String>((
+                KnotDevice::from_djinn(persona, label)?,
+                SharedHistory::open(persona)?,
+            ))
+        })
+        .await
+        .map_err(|error| format!("djinn's device keys were not answered: {error}"))??;
+        Ok(Self::from_released(&keys, device)?.with_history(history))
+    }
+
+    pub fn with_history(mut self, history: SharedHistory) -> Self {
+        self.history = Some(history);
+        self
     }
 
     pub fn writer(&self) -> [u8; 32] {
@@ -126,10 +139,14 @@ impl StartupUnlockedPersonalVault {
         let data_root = data_root.as_ref();
         let vault_root = persona_vault_root(data_root, persona);
         let store_path = vault_root.join(KNOT_SYNC_FILE);
-        if !store_path.is_file() {
-            return Err("the selected persona has no existing Knot mere operation store".into());
+        let missing = "the selected persona has no existing Knot mere operation store";
+        if !store_path.parent().is_some_and(Path::is_dir) {
+            return Err(missing.into());
         }
         let keys = keys()?;
+        if keys.history.is_none() && !store_path.is_file() {
+            return Err(missing.into());
+        }
         let settings = crate::KnotSettings::load(&crate::knot_settings_path(data_root, persona))
             .map_err(|error| error.to_string())?;
         let admitted = settings
@@ -142,22 +159,17 @@ impl StartupUnlockedPersonalVault {
         let space_id = blake3::derive_key(SPACE_ID_CONTEXT, persona.as_uuid().as_bytes());
         let vault = KnotVault::open(&vault_root, *keys.vault_key)?;
         let (store, checkpoint_repair) =
-            pollster::block_on(KnotSyncFileStore::open_with_checkpoint_repair(
-                &store_path,
-                space_id,
-                writers,
-                KnotSyncCipher::Personal(&vault),
-                &vault,
-            ))
-            .map_err(|error| {
-                format!("could not attach Knot mere; another resident may own it: {error}")
-            })?;
+            open_store(&store_path, false, &keys, space_id, writers, &vault)?;
         let projection = pollster::block_on(store.projection(&vault))
             .map_err(|error| format!("could not inspect existing Knot history: {error}"))?;
-        if vault
-            .documents()
-            .any(|document| !projection.documents.contains(document))
-        {
+        let recorded = match &keys.history {
+            Some(_) => pollster::block_on(store.recorded_document_ids(&vault))
+                .map_err(|error| format!("could not inspect existing Knot history: {error}"))?,
+            None => Default::default(),
+        };
+        if vault.documents().any(|document| {
+            !projection.documents.contains(document) && !recorded.contains(&document.id)
+        }) {
             return Err("existing vault material differs from recorded history; reconcile it through its owner before attaching composition retention".into());
         }
         Ok(Self {
@@ -182,20 +194,14 @@ impl StartupUnlockedPersonalVault {
         let vault = KnotVault::open(&vault_root, *keys.vault_key)?;
         let space_id = blake3::derive_key(SPACE_ID_CONTEXT, persona.as_uuid().as_bytes());
         let writers = keys.writers(admitted);
-        let (store, checkpoint_repair) = pollster::block_on(
-            KnotSyncFileStore::open_with_checkpoint_repair(
-                vault_root.join(KNOT_SYNC_FILE),
-                space_id,
-                writers,
-                KnotSyncCipher::Personal(&vault),
-                &vault,
-            ),
-        )
-        .map_err(|error| {
-            format!(
-                "could not open Knot persona sync store; another resident may already own this persona: {error}"
-            )
-        })?;
+        let (store, checkpoint_repair) = open_store(
+            &vault_root.join(KNOT_SYNC_FILE),
+            true,
+            &keys,
+            space_id,
+            writers,
+            &vault,
+        )?;
 
         let authority = Self {
             vault,
@@ -293,6 +299,37 @@ impl StartupUnlockedPersonalVault {
         }
         Ok(())
     }
+}
+
+fn open_store(
+    path: &Path,
+    create: bool,
+    keys: &PersonalVaultKeys,
+    space_id: [u8; 32],
+    writers: Vec<[u8; 32]>,
+    vault: &KnotVault,
+) -> Result<(KnotSyncFileStore, KnotCheckpointRepairReceipt), String> {
+    let cipher = KnotSyncCipher::Personal(vault);
+    let opened = match &keys.history {
+        Some(history) => pollster::block_on(KnotSyncFileStore::open_held(
+            history.backend(),
+            history.turns(),
+            path.is_file().then_some(path),
+            create,
+            space_id,
+            writers,
+            cipher,
+            vault,
+        )),
+        None => pollster::block_on(KnotSyncFileStore::open_with_checkpoint_repair(
+            path, space_id, writers, cipher, vault,
+        )),
+    };
+    opened.map_err(|error| {
+        format!(
+            "could not open Knot persona sync store; another resident may already own this persona: {error}"
+        )
+    })
 }
 
 pub fn persona_vault_root(data_root: &Path, persona: PersonaId) -> PathBuf {

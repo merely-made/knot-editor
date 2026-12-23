@@ -12,6 +12,22 @@ fn log_segment() -> Result<String, KnotSyncError> {
 }
 
 impl<B: Backend + Clone> KnotSyncStore<B> {
+    pub async fn recorded_document_ids(
+        &self,
+        vault: &dyn SyncSealer,
+    ) -> Result<BTreeSet<String>, KnotSyncError> {
+        let mut ids = BTreeSet::new();
+        for record in self.load_operations().await? {
+            let event = decode_event(KnotSyncCipher::Personal(vault), &record.operation)?;
+            match &event {
+                KnotSyncEvent::Put(document) => ids.insert(document.id.clone()),
+                KnotSyncEvent::Resolve { id, .. } => ids.insert(id.clone()),
+                _ => false,
+            };
+        }
+        Ok(ids)
+    }
+
     pub(super) async fn checkpoint_records(
         &self,
         cipher: KnotSyncCipher<'_>,
@@ -22,6 +38,7 @@ impl<B: Backend + Clone> KnotSyncStore<B> {
         let mut log_keys = BTreeSet::new();
         let mut operation_keys = BTreeSet::new();
         let mut topic_keys = BTreeSet::new();
+        let mut pointers = Vec::with_capacity(records.len());
         for record in &records {
             let operation = &record.operation;
             if record.log_id != LOG_ID {
@@ -57,18 +74,30 @@ impl<B: Backend + Clone> KnotSyncStore<B> {
             if !log_keys.insert(log_key.clone()) || !operation_keys.insert(operation_key.clone()) {
                 return Err(history_error("contains duplicate storage identities"));
             }
-            topic_keys.insert(topic_key.clone());
-            if self.store.backend().get(&operation_key).await? != Some(log_key.clone().into_bytes())
-            {
-                return Err(history_error(
-                    "operation pointer differs from its signed identity",
-                ));
-            }
-            if self.store.backend().get(&topic_key).await? != Some(Vec::new()) {
+            topic_keys.insert(topic_key);
+            pointers.push((operation_key, log_key));
+        }
+        let (keys, targets): (Vec<_>, Vec<_>) = pointers.into_iter().unzip();
+        let held = self.store.backend().get_many(&keys).await?;
+        if held.len() != targets.len()
+            || held
+                .iter()
+                .zip(&targets)
+                .any(|(held, target)| held.as_deref() != Some(target.as_bytes()))
+        {
+            return Err(history_error(
+                "operation pointer differs from its signed identity",
+            ));
+        }
+        for topic_key in &topic_keys {
+            if self.store.backend().get(topic_key).await? != Some(Vec::new()) {
                 return Err(history_error(
                     "topic association is missing or noncanonical",
                 ));
             }
+        }
+        for record in &records {
+            let operation = &record.operation;
             let indexed = self
                 .store
                 .get_operation(&operation.hash)

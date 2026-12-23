@@ -1,5 +1,5 @@
 use cambium::{Keyed, TextInput, button, el, lens, span, text_field_typed};
-use command_packs::{HeldPack, Level, PackHost, PackRow, RunRecord};
+use command_packs::{HeldPack, Level, PackHost, PackRow, RunRecord, UpdatePolicy};
 
 use super::PackAction;
 use crate::workspace::{DesktopState, DesktopView};
@@ -34,6 +34,60 @@ fn install_buttons(name: &str, root: std::path::PathBuf) -> DesktopView {
     ))
 }
 
+/// What the pack's update is, and the buttons to take it or undo the last one.
+fn update_parts(row: &PackRow) -> Vec<(&'static str, DesktopView)> {
+    let id = &row.id;
+    let mut parts = Vec::new();
+    let signed = match &row.release {
+        Some(release) => format!("Version {}, signed by {}", release.version, release.author),
+        None => "Unsigned: changes to it always ask".into(),
+    };
+    parts.push(("signed", line(signed)));
+    if let Some(update) = &row.update {
+        let version = &update.release.version;
+        parts.push(("waiting", line(format!("Version {version} is waiting: {}", update.why))));
+        let aria = format!("Update {id} to {version}");
+        parts.push(("update", pack_button("Update", aria, id.clone(), PackAction::Update)));
+    }
+    if let Some(previous) = &row.previous {
+        let aria = format!("Take {id} back to {previous}");
+        parts.push(("back", pack_button("Go back", aria, id.clone(), PackAction::GoBack)));
+    }
+    parts
+}
+
+fn policy_row(current: UpdatePolicy) -> DesktopView {
+    let now = format!("Signed updates that ask for nothing new: {}", current.label());
+    let mut parts: Vec<(&str, DesktopView)> = vec![("now", line(now))];
+    for policy in UpdatePolicy::ALL {
+        if policy != current {
+            let label = policy.label();
+            parts.push((
+                label,
+                Box::new(
+                    button(label, move |state: &mut DesktopState, _| {
+                        state.change_packs(|host| host.set_update_policy(policy));
+                    })
+                    .attr("aria-label", format!("Set updates to {label}")),
+                ),
+            ));
+        }
+    }
+    parts.push((
+        "check",
+        Box::new(
+            button("Check now", |state: &mut DesktopState, _| {
+                state.change_packs(|host| {
+                    host.check_updates();
+                    Ok(())
+                });
+            })
+            .attr("aria-label", "Check command packs for updates"),
+        ),
+    ));
+    Box::new(el("div", Keyed::new(parts)).attr("class", "knot-pack-row"))
+}
+
 fn pack_row(row: &PackRow) -> (String, DesktopView) {
     let other = row.level.other();
     let mut parts: Vec<(&str, DesktopView)> = vec![
@@ -51,6 +105,7 @@ fn pack_row(row: &PackRow) -> (String, DesktopView) {
         ("grants", line(format!("Grants: {}", row.grants))),
         ("digest", line(format!("Checksum: {}", row.digest))),
     ];
+    parts.extend(update_parts(row));
     if let Some(failure) = &row.last_failure {
         parts.push(("failure", line(format!("Last failed reload: {failure}"))));
     }
@@ -250,6 +305,7 @@ pub(crate) fn panel(state: &DesktopState) -> DesktopView {
             (
                 el("h3", "Command packs"),
                 install,
+                policy_row(listing.policy),
                 el("div", Keyed::new(rows)),
                 el("div", Keyed::new(held)),
                 el("div", Keyed::new(available)),

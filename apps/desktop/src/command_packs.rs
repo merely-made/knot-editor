@@ -247,8 +247,18 @@ impl DesktopState {
             PackAction::Level(level) => host
                 .set_level(id, level)
                 .map(|()| format!("{id} now runs as {}.", level.label())),
+            PackAction::Update => host.accept_update(id).map(|()| format!("Updated {id}.")),
+            PackAction::GoBack => {
+                host.go_back(id).map(|()| format!("{id} is back on its earlier version."))
+            },
         };
         self.message = Some(result.unwrap_or_else(|error| error));
+    }
+
+    pub(crate) fn change_packs(&mut self, change: impl FnOnce(&PackHost) -> Result<(), String>) {
+        if let Ok(Err(error)) = self.packs.host().map(change) {
+            self.message = Some(error);
+        }
     }
 }
 
@@ -257,6 +267,8 @@ pub(crate) enum PackAction {
     Reload,
     Unload,
     Level(Level),
+    Update,
+    GoBack,
 }
 
 #[cfg(test)]

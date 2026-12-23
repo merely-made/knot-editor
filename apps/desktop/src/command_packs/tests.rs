@@ -323,6 +323,37 @@ fn the_list_survives_a_restart_and_a_missing_data_folder_only_disables_packs() {
     none.session_edit_noop();
 }
 
+#[test]
+fn a_signed_update_that_asks_for_more_waits_for_the_update_button() {
+    let mut f = fixture();
+    let author = command_packs::Ed25519Keypair::from_seed([1; 32]);
+    let publish = |root: &Path, minor, grants: &str, word: &str| {
+        let lua = format!("command(\"knot.source.edit\", \"0 0\\n{word}\")\n");
+        let root = write_pack(root, "signed", grants, &lua);
+        let version = command_packs::Version::new(1, minor, 0);
+        command_packs::sign_pack(&root, version, "MIT", &author).unwrap();
+        root
+    };
+    let root = publish(f.dir.path(), 0, "classes = [\"DomainTruth\"]", "one ");
+    f.install(&root, Level::Conformant);
+    publish(f.dir.path(), 1, "classes = [\"DomainTruth\", \"ExternalEffect\"]", "two ");
+    f.state.change_packs(|host| {
+        host.check_updates();
+        Ok(())
+    });
+    f.state.activate_command("signed:run");
+    assert!(f.text().starts_with("one "), "{}: {}", f.message(), f.text());
+
+    f.state.pack_action("signed", PackAction::Update);
+    assert_eq!(f.message(), "Updated signed.");
+    f.state.activate_command("signed:run");
+    assert!(f.text().starts_with("two "), "{}: {}", f.message(), f.text());
+
+    f.state.pack_action("signed", PackAction::GoBack);
+    let row = f.state.packs.host().unwrap().rows().remove(0);
+    assert_eq!(row.release.unwrap().version, command_packs::Version::new(1, 0, 0));
+}
+
 impl DesktopState {
     fn session_edit_noop(&mut self) {
         self.document_mut()

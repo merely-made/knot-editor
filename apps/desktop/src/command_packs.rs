@@ -243,10 +243,14 @@ impl DesktopState {
         };
         let result = match action {
             PackAction::Reload => host.reload(id).map(|()| format!("Reloaded {id}.")),
-            PackAction::Unload => host.unload(id).map(|()| format!("Unloaded {id}.")),
+            PackAction::Unload => host.unload(id).map(|()| format!("Removed {id}.")),
             PackAction::Level(level) => host
                 .set_level(id, level)
                 .map(|()| format!("{id} now runs as {}.", level.label())),
+            PackAction::Pause(paused) => host.set_paused(id, paused).map(|()| {
+                let done = if paused { "Paused" } else { "Resumed" };
+                format!("{done} {id}.")
+            }),
             PackAction::Update => host.accept_update(id).map(|()| format!("Updated {id}.")),
             PackAction::GoBack => {
                 host.go_back(id).map(|()| format!("{id} is back on its earlier version."))
@@ -267,6 +271,7 @@ pub(crate) enum PackAction {
     Reload,
     Unload,
     Level(Level),
+    Pause(bool),
     Update,
     GoBack,
 }

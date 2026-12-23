@@ -90,6 +90,7 @@ fn policy_row(current: UpdatePolicy) -> DesktopView {
 
 fn pack_row(row: &PackRow) -> (String, DesktopView) {
     let other = row.level.other();
+    let pause = if row.paused { "Resume" } else { "Pause" };
     let mut parts: Vec<(&str, DesktopView)> = vec![
         (
             "name",
@@ -98,7 +99,7 @@ fn pack_row(row: &PackRow) -> (String, DesktopView) {
                 row.name,
                 row.id,
                 row.level.label(),
-                row.status
+                if row.paused { "Paused" } else { row.status.as_str() }
             )),
         ),
         ("commands", line(format!("Commands: {}", row.commands.join("; ")))),
@@ -121,8 +122,14 @@ fn pack_row(row: &PackRow) -> (String, DesktopView) {
                     PackAction::Reload,
                 ),
                 pack_button(
-                    "Unload",
-                    format!("Unload {}", row.id),
+                    pause,
+                    format!("{pause} {}", row.id),
+                    row.id.clone(),
+                    PackAction::Pause(!row.paused),
+                ),
+                pack_button(
+                    "Remove",
+                    format!("Remove {}", row.id),
                     row.id.clone(),
                     PackAction::Unload,
                 ),

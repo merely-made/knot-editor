@@ -361,3 +361,20 @@ impl DesktopState {
             .unwrap();
     }
 }
+
+#[test]
+fn a_paused_pack_leaves_the_menu_until_it_is_resumed() {
+    let mut f = fixture();
+    let root = copy_fixture("typographer", f.dir.path());
+    f.install(&root, Level::Conformant);
+    f.state.pack_action("typographer", PackAction::Pause(true));
+    assert_eq!(f.message(), "Paused typographer.");
+    assert!(f.packs_group().is_none_or(|group| group.children.is_empty()));
+    f.state.run_pack_command("typographer:quotes");
+    assert!(f.message().contains("paused"), "{}", f.message());
+    assert_eq!(f.text(), SOURCE);
+
+    f.state.pack_action("typographer", PackAction::Pause(false));
+    f.state.activate_command("typographer:quotes");
+    assert_eq!(f.text(), CURLY);
+}

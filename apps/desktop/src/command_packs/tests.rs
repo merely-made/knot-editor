@@ -115,16 +115,25 @@ fn the_provenance_log_names_pack_command_script_level_and_document() {
     f.install(&root, Level::Conformant);
     let stamp = f.state.document().session().source_stamp();
     f.state.activate_command("typographer:quotes");
-    let applied = f.state.packs.applications().next().unwrap().clone();
-    assert_eq!(applied.pack, "typographer");
+    let applied = f.state.packs.applications().remove(0);
+    assert_eq!(applied.name, "typographer");
     assert_eq!(applied.command, "typographer:quotes");
-    assert_eq!(applied.level, Level::Conformant);
-    assert_eq!(applied.document, stamp.document);
-    assert_eq!(applied.receipt.base, stamp);
-    assert_eq!(applied.receipt.ranges.len(), 6);
+    assert_eq!(applied.level, Some(Level::Conformant));
+    assert_eq!(applied.target.as_deref(), Some(stamp.document.as_str()));
+    let receipt = applied.receipt.unwrap();
+    assert_eq!(receipt["base"], serde_json::to_value(&stamp).unwrap());
+    assert_eq!(receipt["ranges"].as_array().unwrap().len(), 6);
     let script = fs::read(root.join("quotes.lua")).unwrap();
-    use sha2_digest::hex;
-    assert_eq!(applied.source_sha256, hex(&script));
+    // Another session finds the edit, and the script that made it, after the
+    // script on disk has changed.
+    fs::write(root.join("quotes.lua"), "-- edited\n").unwrap();
+    let again = PackState::open(&f.dir.path().join("data"));
+    let found = again.applications().remove(0);
+    assert_eq!(found.digest, applied.digest);
+    let host = again.host().unwrap();
+    assert_eq!(host.kept_pack(&found.digest).unwrap().files()["quotes.lua"], script);
+    assert_eq!(host.listing().held.len(), 1);
+    assert!(again.commands().is_empty());
 }
 
 #[test]
@@ -149,7 +158,7 @@ fn ungranted_and_curation_only_packs_are_refused_and_change_nothing() {
     assert!(message.contains("DomainTruth"), "{message}");
     assert_eq!(f.text(), SOURCE);
     assert!(!f.state.document().session().input().can_undo());
-    assert!(f.state.packs.applications().next().is_none());
+    assert!(f.state.packs.applications().is_empty());
     let refusals = f.state.packs.host().unwrap().refusals();
     assert!(refusals[0].starts_with("overreach:edit refused"), "{refusals:?}");
 }
@@ -261,8 +270,8 @@ fn dev_mode_reads_live_while_conformant_runs_the_admitted_text() {
     f.state.activate_command("live:run");
     assert!(f.text().starts_with("Two said"), "{}", f.text());
     assert_eq!(
-        f.state.packs.applications().next().unwrap().level,
-        Level::Dev
+        f.state.packs.applications()[0].level,
+        Some(Level::Dev)
     );
 }
 
@@ -319,15 +328,5 @@ impl DesktopState {
         self.document_mut()
             .apply(KnotDocumentIntentV1::Edit(TextCommand::Insert("!".into())))
             .unwrap();
-    }
-}
-
-mod sha2_digest {
-    pub(super) fn hex(bytes: &[u8]) -> String {
-        use sha2::{Digest, Sha256};
-        Sha256::digest(bytes)
-            .iter()
-            .map(|byte| format!("{byte:02x}"))
-            .collect()
     }
 }

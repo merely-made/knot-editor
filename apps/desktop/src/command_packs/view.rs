@@ -1,5 +1,5 @@
 use cambium::{Keyed, TextInput, button, el, lens, span, text_field_typed};
-use command_packs::{Level, PackHost, PackRow};
+use command_packs::{HeldPack, Level, PackHost, PackRow, RunRecord};
 
 use super::PackAction;
 use crate::workspace::{DesktopState, DesktopView};
@@ -49,6 +49,7 @@ fn pack_row(row: &PackRow) -> (String, DesktopView) {
         ),
         ("commands", line(format!("Commands: {}", row.commands.join("; ")))),
         ("grants", line(format!("Grants: {}", row.grants))),
+        ("digest", line(format!("Checksum: {}", row.digest))),
     ];
     if let Some(failure) = &row.last_failure {
         parts.push(("failure", line(format!("Last failed reload: {failure}"))));
@@ -94,24 +95,68 @@ fn pack_row(row: &PackRow) -> (String, DesktopView) {
     )
 }
 
+fn applied_line(applied: &RunRecord) -> String {
+    let receipt = applied.receipt.as_ref();
+    let revision = |side: &str| {
+        receipt
+            .and_then(|receipt| receipt[side]["revision"].as_u64())
+            .map_or_else(|| "?".into(), |revision| revision.to_string())
+    };
+    format!(
+        "Applied {} to {}: {} edits, revision {} to {} ({}, pack {})",
+        applied.command,
+        applied.target.as_deref().unwrap_or("a document"),
+        receipt
+            .and_then(|receipt| receipt["ranges"].as_array())
+            .map_or(0, Vec::len),
+        revision("base"),
+        revision("result"),
+        applied.level.map_or("unknown level", Level::label),
+        applied.digest,
+    )
+}
+
+/// A pack that did not load: its files changed, or they cannot be read.
+fn held_row(pack: &HeldPack) -> (String, DesktopView) {
+    let name = pack
+        .root
+        .file_name()
+        .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+    let (admit, forget, level) = (pack.root.clone(), pack.root.clone(), pack.level);
+    (
+        pack.root.to_string_lossy().into_owned(),
+        Box::new(
+            el(
+                "div",
+                (
+                    line(format!("Not loaded: {name} \u{2014} {}", pack.why)),
+                    button("Admit again", move |state: &mut DesktopState, _| {
+                        state.install_command_pack_from(&admit, level);
+                    })
+                    .attr("aria-label", format!("Admit {name} again")),
+                    button("Forget", move |state: &mut DesktopState, _| {
+                        if let Ok(host) = state.packs.host() {
+                            host.forget_held(&forget);
+                        }
+                    })
+                    .attr("aria-label", format!("Forget {name}")),
+                ),
+            )
+            .attr("class", "knot-pack-row"),
+        ),
+    )
+}
+
 fn history(state: &DesktopState, host: &PackHost) -> Vec<(String, DesktopView)> {
     let mut history: Vec<(String, DesktopView)> = state
         .packs
         .applications()
+        .into_iter()
         .enumerate()
         .map(|(index, applied)| {
             (
                 format!("applied-{index}"),
-                line(format!(
-                    "Applied {} to {}: {} edits, revision {} to {} ({}, script {})",
-                    applied.command,
-                    applied.document,
-                    applied.receipt.ranges.len(),
-                    applied.receipt.base.revision,
-                    applied.receipt.result.revision,
-                    applied.level.label(),
-                    &applied.source_sha256[..applied.source_sha256.len().min(12)],
-                )),
+                line(applied_line(&applied)),
             )
         })
         .collect();
@@ -196,6 +241,7 @@ pub(crate) fn panel(state: &DesktopState) -> DesktopView {
             )
         })
         .collect::<Vec<_>>();
+    let held = listing.held.iter().map(held_row).collect::<Vec<_>>();
     let history = history(state, host);
     let install = install_controls();
     Box::new(
@@ -205,6 +251,7 @@ pub(crate) fn panel(state: &DesktopState) -> DesktopView {
                 el("h3", "Command packs"),
                 install,
                 el("div", Keyed::new(rows)),
+                el("div", Keyed::new(held)),
                 el("div", Keyed::new(available)),
                 el("h4", "History"),
                 el("div", Keyed::new(history)).attr("aria-label", "Command pack history"),

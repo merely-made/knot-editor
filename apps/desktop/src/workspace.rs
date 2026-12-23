@@ -1080,7 +1080,7 @@ impl DesktopState {
             .with_field("pack_commands", self.packs.commands().len().to_string())
             .with_field(
                 "pack_applications",
-                self.packs.applications().count().to_string(),
+                self.packs.applications().len().to_string(),
             )
             .with_field("viewport_width", format!("{:.0}", self.viewport.0))
             .with_field("viewport_height", format!("{:.0}", self.viewport.1))

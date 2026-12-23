@@ -1,9 +1,11 @@
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::BTreeMap;
 use std::path::Path;
 
 use cambium::{Command, CommandSet, EffectClass, Invocation, TextInput};
-use command_packs::{CommandContext, Level, PackHost, PackLimits, ScriptValue};
-use knot_document::{EditReceipt, KnotDocumentWritePostureV1, TextEdit};
+use command_packs::{
+    CommandContext, Level, PackHost, PackLimits, RunOutcome, RunRecord, ScriptValue,
+};
+use knot_document::{KnotDocumentWritePostureV1, TextEdit};
 
 use crate::workspace::DesktopState;
 
@@ -13,24 +15,13 @@ pub(crate) use view::panel;
 pub(crate) const KNOT_TARGET: &str = "knot";
 pub(crate) const SCHEMA: &str = "knot.pack/v1";
 pub(crate) const SOURCE_EDIT: &str = "knot.source.edit";
-const LOG: usize = 32;
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct PackApplication {
-    pub pack: String,
-    pub command: String,
-    pub source_sha256: String,
-    pub level: Level,
-    pub document: String,
-    pub receipt: EditReceipt,
-}
+const HISTORY: usize = 32;
 
 pub(crate) struct PackState {
     host: Option<PackHost>,
     unavailable: String,
     pub(crate) panel_open: bool,
     pub(crate) install_path: TextInput,
-    log: VecDeque<PackApplication>,
 }
 
 impl Default for PackState {
@@ -40,7 +31,6 @@ impl Default for PackState {
             unavailable: "Command packs need a local data folder; none is configured.".into(),
             panel_open: false,
             install_path: TextInput::default(),
-            log: VecDeque::new(),
         }
     }
 }
@@ -77,13 +67,11 @@ impl PackState {
             .unwrap_or_default()
     }
 
-    pub(crate) fn applications(&self) -> impl Iterator<Item = &PackApplication> {
-        self.log.iter()
-    }
-
-    fn record(&mut self, application: PackApplication) {
-        self.log.push_front(application);
-        self.log.truncate(LOG);
+    /// Edits packs made, newest first, earlier sessions included.
+    pub(crate) fn applications(&self) -> Vec<RunRecord> {
+        let mut runs = self.host.as_ref().map(PackHost::runs).unwrap_or_default();
+        runs.truncate(HISTORY);
+        runs
     }
 }
 
@@ -209,14 +197,12 @@ impl DesktopState {
             .document_mut()
             .session_mut()
             .apply_source_batch(&proposal)?;
-        self.packs.record(PackApplication {
-            pack: run.pack,
-            command: id.to_owned(),
-            source_sha256: run.source_sha256,
-            level: run.level,
-            document,
-            receipt,
-        });
+        let outcome = RunOutcome {
+            target: Some(document.clone()),
+            changed: vec![document],
+            receipt: serde_json::to_value(&receipt).ok(),
+        };
+        self.packs.host()?.record_run(&run, outcome);
         let edits = if count == 1 { "edit" } else { "edits" };
         self.message = Some(format!("{label}: {count} {edits}. Undo reverts them."));
         Ok(())

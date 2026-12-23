@@ -7,8 +7,7 @@ Workbench tree, with stacks and collapsing. Readings follow the focused
 document or stay pinned to one; opening an already open file activates its
 existing copy. Each document supports source editing, New, Open, Save,
 Save As, Reload, Compare, and an unsaved-change prompt. Each embedded
-`knot-document` surface presents one document. Enter a `.djot` or
-`.knot` path in the toolbar for Open or Save As; Save As requires a new target.
+`knot-document` surface presents one document. Enter a `.djot` or `.md` path in the toolbar for Open or Save As; Save As requires a new target.
 Saving checks the opened file's identity and bytes for external changes.
 Compare displays read-only snapshots of your buffer and the disk text. Refresh
 comparison rereads the disk; it does not reload the document or authorize an
@@ -146,3 +145,31 @@ keep the editor runtime dependency disabled.
 Collection retention requires explicitly attaching an existing personal mere
 and choosing its destination in the Collection panel. Ordinary file-only launch
 does not create or select an identity. See [attachment and legacy import](../design_docs/archive_docs/2026-11-02/2026-09-30_composition_mere_retention.md).
+## Native writing files, includes, and version history
+
+Open `.djot` or `.md` files directly. Save writes the edited source text rather
+than serializing from the preview, preserving author metadata and syntax the
+preview does not model. Save As creates a separate file with its own catalog
+identity recording the parent document and working revision. The retired
+`.knot` format is refused and left untouched.
+
+With a file catalog configured, the first accepted edit enrolls the file. Knot
+follows verified file moves automatically; for uncertain moves, open the moved
+file and use **Link history from** in the Catalog panel to bind the intended
+history.
+
+- **Includes and evaluation fences:** place `{include="https://example.org/part.md"}`
+  before an unlabelled Djot fence (or `include https://example.org/part.md` as
+  Markdown fence info), using the fence body as fallback. Mark executable Lua
+  fences with `{eval="true"}` / `lua eval`, or guest intent with `{guest="true"}`
+  / `lua guest`; plain `lua` fences remain passive examples. Resolve and Run
+  execute only when granted by the host, and hosted runs can attach the result
+  and inputs to the authored revision's evidence profile.
+- **Kept versions and export:** in hosts with version retention, **Keep
+  version** snapshots working text without writing to disk, and **Version
+  history** opens kept text and context read-only (**Compare with live** diffs
+  against the buffer; **Restore to draft** restores working text and owned
+  facets as one undoable edit while leaving the file on disk until **Save**).
+  **Export reviewed version** writes reviewed native source, TriG, N-Quads,
+  context, or reduced portable selections to a new path without binding the
+  export to the document's history.

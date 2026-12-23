@@ -49,4 +49,8 @@ README screenshots on a Windows 11 x86_64 MSVC host.
   `archive_docs/receipts/2026-12-01_windows_launch_stack_plan_receipts.md`.
 - 2026-12-23: the native title row's toggle reads "Show Preview" and "Hide
   Preview", as the toolbar's does, so the scenarios that click it can pass in
-  a headed window of 1150 px or wider. No headed run was made.
+  a headed window of 1150 px or wider.
+- 2026-12-23: `scenarios/source_beside_preview.scn` ends `RESULT ok` in a
+  headed Linux window at 1200 by 800 (`KNOT_TEST_WIDTH=1200`, T-PC, Mutter
+  without a screen), and the button then reads "Hide Preview". The default
+  width and Windows were not run.

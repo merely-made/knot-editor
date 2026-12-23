@@ -140,7 +140,7 @@ impl Drop for Keeper {
 impl Root for castellan_client::custody_identity::CustodyIdentity {
     fn principal(&self) -> Option<[u8; 32]> {
         self.profile()?;
-        Some(self.master_public_key().to_bytes())
+        Some(self.persona_public_key().to_bytes())
     }
 }
 
@@ -163,7 +163,7 @@ impl BindingAuthority for castellan_client::custody_identity::CustodyIdentity {
             && status.custody_epoch == opened.custody_epoch
             && self.profile().is_some()
             && status.profile.as_ref() == self.profile()
-            && status.persona_public_key == Some(self.master_public_key().to_bytes())
+            && status.persona_public_key == Some(self.persona_public_key().to_bytes())
             && self.custody_epoch() == Some(before)
     }
 }

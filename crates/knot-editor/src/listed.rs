@@ -86,7 +86,7 @@ impl KnotDevice {
         persona: PersonaId,
         device_name: Option<String>,
     ) -> Result<Self, String> {
-        let master = identity.master_public_key().to_bytes();
+        let master = identity.persona_public_key().to_bytes();
         let label = KNOT_DEVICE_LABEL.as_bytes();
         let keys = identity.device_keys(device_name.clone());
         let author = keys

@@ -102,7 +102,7 @@ impl Projection {
             .iter()
             .flat_map(|(address, nodes)| nodes.iter().map(move |node| (address, node)))
             .filter(|(address, (node, resource))| {
-                address.as_str() == name
+                &***address == name
                     || resource.as_deref() == Some(name)
                     || name == format!("urn:uuid:{node}")
             })

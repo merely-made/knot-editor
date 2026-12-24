@@ -1,23 +1,127 @@
 use super::*;
+use kernel::{
+    graph::Graph,
+    rdf::{HeldIndex, StatementsKey},
+};
+use mere::{ProjectionSource, RdfSource, dataset::Refresh};
+use std::ops::Bound;
 
+/// What a graph says about documents. It follows the graph from edit to edit.
 pub(super) struct Projection {
     pub(super) session: Uuid,
-    pub(super) revision: std::sync::OnceLock<String>,
-    pub(super) index: IndexedDataset,
     pub(super) author: String,
     pub(super) profiles: BTreeMap<Uuid, serde_json::Value>,
     pub(super) inherited: BTreeMap<Uuid, Option<serde_json::Value>>,
-    pub(super) showings: BTreeMap<String, Vec<(Uuid, Option<String>)>>,
+    /// The tiles at each address in the order of their ids, with the resource each one shows.
+    pub(super) showings: BTreeMap<Arc<str>, Vec<(Uuid, Option<String>)>>,
+    addresses: HashMap<Uuid, Arc<str>>,
+    facets: periplus::FacetStore<Uuid>,
+    index: HeldIndex,
+    read: StatementsKey,
+    revision: std::sync::OnceLock<String>,
 }
 
 impl Projection {
+    pub(super) fn new(session: Uuid, graph: &Graph) -> Self {
+        let mut shown = Self {
+            session,
+            author: graph.write_author().asserter_iri(),
+            profiles: BTreeMap::new(),
+            inherited: BTreeMap::new(),
+            showings: BTreeMap::new(),
+            addresses: HashMap::new(),
+            facets: Default::default(),
+            index: HeldIndex::new(graph),
+            read: graph.statements_key(),
+            revision: Default::default(),
+        };
+        shown.read_profiles(graph);
+        shown.show_all(graph);
+        shown
+    }
+
+    /// Reads what changed since the last time, and says whether anything did.
+    pub(super) fn follow(&mut self, session: Uuid, graph: &Graph) -> bool {
+        let pages = graph.sources_since(self.read);
+        let statements = self.index.follow(graph) != Refresh::Current;
+        let profiles = self.read_profiles(graph);
+        if !statements && !profiles && self.session == session {
+            return false;
+        }
+        match pages {
+            Some(pages) => {
+                for page in pages {
+                    if let ProjectionSource::Node(tile) = page {
+                        self.show(graph, tile);
+                    }
+                }
+            },
+            None => self.show_all(graph),
+        }
+        self.read = graph.statements_key();
+        self.session = session;
+        self.author = graph.write_author().asserter_iri();
+        self.revision = Default::default();
+        true
+    }
+
+    fn read_profiles(&mut self, graph: &Graph) -> bool {
+        let note = periplus::FacetId::new(crate::note::FACET);
+        let facets = graph.facets();
+        let mut changed = false;
+        for node in facets.unshared_nodes(&self.facets) {
+            let profile = facets.get(node, &note);
+            if self.profiles.get(node) == profile {
+                continue;
+            }
+            changed = true;
+            match profile {
+                Some(profile) => self.profiles.insert(*node, profile.clone()),
+                None => self.profiles.remove(node),
+            };
+        }
+        self.facets = facets.clone();
+        changed
+    }
+
+    fn show_all(&mut self, graph: &Graph) {
+        self.showings.clear();
+        self.addresses.clear();
+        for (_, node) in graph.nodes() {
+            self.show(graph, node.id);
+        }
+    }
+
+    fn show(&mut self, graph: &Graph, tile: Uuid) {
+        if let Some(address) = self.addresses.remove(&tile)
+            && let Some(tiles) = self.showings.get_mut(&address)
+        {
+            tiles.retain(|(other, _)| *other != tile);
+            if tiles.is_empty() {
+                self.showings.remove(&address);
+            }
+        }
+        let Some((key, node)) = graph.get_node_by_id(tile) else {
+            return;
+        };
+        let resource = graph
+            .shown_resource_id(key)
+            .and_then(|id| graph.resource_graph().resource(id))
+            .map(|resource| resource.canonical_iri().to_owned());
+        let address: Arc<str> = node.primary_address().as_url_str().into();
+        let tiles = self.showings.entry(address.clone()).or_default();
+        let at = tiles.partition_point(|(other, _)| *other < tile);
+        tiles.insert(at, (tile, resource));
+        self.addresses.insert(tile, address);
+    }
+
     /// The session and a digest of its statements, note profiles and tiles.
     pub(super) fn revision(&self) -> String {
         self.revision
             .get_or_init(|| {
                 let mut rows: Vec<_> = [View::Live, View::History]
                     .into_iter()
-                    .flat_map(|view| self.index.quads(view).map(move |q| (view, q)))
+                    .flat_map(|view| self.index.dataset().quads(view).map(move |q| (view, q)))
                     .map(|(view, q)| *Hash::of(format!("{view:?} {q}").as_bytes()).as_bytes())
                     .chain(
                         self.profiles
@@ -56,10 +160,10 @@ impl Projection {
     pub(super) fn passages(&self, address: &str) -> Vec<String> {
         let prefix = format!("{address}#");
         self.showings
-            .range(prefix.clone()..)
+            .range::<str, _>((Bound::Included(prefix.as_str()), Bound::Unbounded))
             .take_while(|(shown, _)| shown.starts_with(&prefix))
             .flat_map(|(shown, nodes)| {
-                std::iter::once(shown.clone()).chain(nodes.iter().flat_map(|(node, resource)| {
+                std::iter::once(shown.to_string()).chain(nodes.iter().flat_map(|(node, resource)| {
                     std::iter::once(format!("urn:uuid:{node}")).chain(resource.clone())
                 }))
             })
@@ -127,7 +231,7 @@ impl Projection {
             history: false,
             vocabularies: BTreeSet::new(),
         };
-        let context = selection.capture(&graph.index, scope, |_| keys.live())?;
+        let context = selection.capture(graph.index.dataset(), scope, |_| keys.live())?;
         let format = source.format.media_type();
         let schema = schema(format);
         let result = Hash::of(&source.working);
@@ -202,6 +306,85 @@ mod tests {
         add_node(&mut graph, Some(Uuid::from_u128(10)), "file:///b.md".into(), Default::default());
         bridge.project(session, &graph);
         assert_ne!(revision(&bridge), first);
+    }
+
+    #[test]
+    fn a_projection_that_follows_its_graph_equals_a_new_one() {
+        use kernel::graph::apply::{
+            GraphDelta, apply_graph_delta, assert_semantic_predicate_in_scope,
+        };
+        let session = Uuid::from_u128(7);
+        let (mut shared, mut resources, mut notes, mut quiet) = (0, 0, 0, 0);
+        for seed in 1..=16_u64 {
+            let mut state = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15);
+            let mut pick = move |below: u64| {
+                state ^= state << 13;
+                state ^= state >> 7;
+                state ^= state << 17;
+                state % below
+            };
+            let mut graph = Graph::new();
+            let mut held = Projection::new(session, &graph);
+            for step in 0..60 {
+                for _ in 0..pick(4) {
+                    let node_id = Uuid::from_u128(1 + u128::from(pick(12)));
+                    let address = match pick(3) {
+                        0 => format!("file:///{}.md#{}", pick(3), pick(3)),
+                        _ => format!("file:///{}.md", pick(6)),
+                    };
+                    let facet = [crate::note::FACET, "test.other"][pick(2) as usize].to_owned();
+                    let delta = match pick(9) {
+                        0 => GraphDelta::ReplayRemoveNodeById { node_id },
+                        1 | 2 => GraphDelta::ReplaySetNodeUrlById {
+                            node_id,
+                            new_url: address,
+                        },
+                        3 => GraphDelta::ReplaySetNodeTitleById {
+                            node_id,
+                            title: address,
+                        },
+                        4 => GraphDelta::ReplaySetNodeFacetById {
+                            node_id,
+                            facet,
+                            value: serde_json::json!({ "version": pick(3) }),
+                        },
+                        5 => GraphDelta::ReplayRemoveNodeFacetById { node_id, facet },
+                        6 => {
+                            let other = Uuid::from_u128(1 + u128::from(pick(12)));
+                            let ends = [node_id, other].map(|id| graph.get_node_key_by_id(id));
+                            if let [Some(from), Some(to)] = ends {
+                                let next = "https://example.test/vocab#next".to_owned();
+                                let at = Default::default();
+                                assert_semantic_predicate_in_scope(&mut graph, from, to, next, at);
+                            }
+                            continue;
+                        },
+                        _ => GraphDelta::ReplayAddNodeWithIdIfMissing {
+                            id: node_id,
+                            url: address,
+                            position: Default::default(),
+                        },
+                    };
+                    apply_graph_delta(&mut graph, delta);
+                }
+                let before = held.revision();
+                let changed = held.follow(session, &graph);
+                let fresh = Projection::new(session, &graph);
+                let at = format!("seed {seed} step {step}");
+                assert_eq!(held.showings, fresh.showings, "{at}");
+                assert_eq!(held.addresses, fresh.addresses, "{at}");
+                assert_eq!(held.profiles, fresh.profiles, "{at}");
+                assert_eq!(held.revision(), fresh.revision(), "{at}");
+                assert!(changed || held.revision() == before, "{at}");
+                quiet += usize::from(!changed);
+                let tiles = || held.showings.values();
+                shared += tiles().filter(|tiles| tiles.len() > 1).count();
+                resources += tiles().flatten().filter(|tile| tile.1.is_some()).count();
+                notes += held.profiles.len();
+            }
+        }
+        println!("{shared} shared addresses, {resources} resources, {notes} notes, {quiet} quiet");
+        assert!(shared > 100 && resources > 100 && notes > 100 && quiet > 100);
     }
 
     #[test]

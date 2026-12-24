@@ -8,7 +8,7 @@ use knot_document::{
 };
 use mere::{
     checkpoint::{Scope, Selection, Syntax},
-    dataset::{IndexedDataset, View},
+    dataset::View,
 };
 use muniment::DirectoryBackend;
 use pandect::document::{
@@ -18,7 +18,7 @@ use pandect::document::{
 };
 use pollster::block_on;
 use std::{
-    collections::{BTreeMap, BTreeSet, HashSet},
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
 };
@@ -148,49 +148,14 @@ impl Versions {
         if state.keys.is_none() {
             return;
         }
-        let note = periplus::FacetId::new(crate::note::FACET);
-        let profiles: BTreeMap<_, _> = graph
-            .facets()
-            .iter()
-            .filter_map(|(node, _)| {
-                graph
-                    .facets()
-                    .get(node, &note)
-                    .map(|value| (*node, value.clone()))
-            })
-            .collect();
-        if state.graph.as_ref().is_some_and(|g| {
-            g.session == session && g.index.is_current(graph) && g.profiles == profiles
-        }) {
-            return;
-        }
-        use mere::RdfSource;
-        let mut showings = BTreeMap::<_, Vec<_>>::new();
-        for (key, node) in graph.nodes() {
-            let resource = graph
-                .shown_resource_id(key)
-                .and_then(|id| graph.resource_graph().resource(id))
-                .map(|r| r.canonical_iri().to_owned());
-            showings
-                .entry(node.primary_address().as_url_str().to_owned())
-                .or_default()
-                .push((node.id, resource));
-        }
-        state.reproject = true;
-        let inherited = state
-            .graph
-            .take()
-            .map(|old| old.inherited)
-            .unwrap_or_default();
-        state.graph = Some(Projection {
-            profiles,
-            inherited,
-            showings,
-            session,
-            revision: Default::default(),
-            index: IndexedDataset::for_graph(graph),
-            author: graph.write_author().asserter_iri(),
-        });
+        let changed = match &mut state.graph {
+            Some(shown) => shown.follow(session, graph),
+            None => {
+                state.graph = Some(Projection::new(session, graph));
+                true
+            },
+        };
+        state.reproject |= changed;
     }
 
     /// Whether a version settled since the last call.

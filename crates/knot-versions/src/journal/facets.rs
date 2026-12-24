@@ -326,21 +326,23 @@ impl Versions {
             .map(|head| (head.edit.address.as_str(), head))
             .collect();
         let mut changes = Vec::new();
-        for (_, node) in graph.nodes() {
-            let primary = node.primary_address();
-            let address = primary.as_url_str();
-            let Some(head) = by_address
-                .get(address)
-                .filter(|h| h.edit.showing == node.id || h.edit.showing == h.edit.document)
-            else {
-                continue;
-            };
-            if log.lookup(&head.edit.path)? != Some(head.edit.document) {
+        for (address, head) in by_address {
+            let edit = &head.edit;
+            let mut tiles = graph.get_nodes_by_url(address);
+            tiles.retain(|key| {
+                graph.get_node(*key).is_some_and(|node| {
+                    node.primary_address().as_url_str() == address
+                        && (edit.showing == node.id || edit.showing == edit.document)
+                })
+            });
+            if tiles.is_empty() || log.lookup(&edit.path)? != Some(edit.document) {
                 continue;
             }
-            let value = head.edit.value()?;
-            if graph.facets().get(&node.id, &facet) != value.as_ref() {
-                changes.push((node.id, value));
+            let value = edit.value()?;
+            for tile in tiles.into_iter().filter_map(|key| graph.get_node(key)) {
+                if graph.facets().get(&tile.id, &facet) != value.as_ref() {
+                    changes.push((tile.id, value.clone()));
+                }
             }
         }
         Ok(Some(changes))

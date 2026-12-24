@@ -1,4 +1,4 @@
-use fleece::TextAnchor;
+use fleece::{TextAnchor, TextPositionSelector, TextQuoteSelector, w3c};
 use serde::Serialize;
 
 use crate::relations::KnotRelationEndpointV1;
@@ -12,17 +12,10 @@ pub struct SpecificResource {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-#[serde(tag = "type")]
+#[serde(untagged)]
 pub enum SpecificResourceSelector {
-    TextQuoteSelector {
-        exact: String,
-        prefix: String,
-        suffix: String,
-    },
-    TextPositionSelector {
-        start: u64,
-        end: u64,
-    },
+    TextQuote(w3c::TextQuoteSelector),
+    TextPosition(w3c::TextPositionSelector),
 }
 
 impl SpecificResource {
@@ -31,15 +24,8 @@ impl SpecificResource {
             resource_type: "SpecificResource",
             source: source.into(),
             selector: vec![
-                SpecificResourceSelector::TextQuoteSelector {
-                    exact: anchor.quote.exact.clone(),
-                    prefix: anchor.quote.prefix.clone(),
-                    suffix: anchor.quote.suffix.clone(),
-                },
-                SpecificResourceSelector::TextPositionSelector {
-                    start: anchor.position.start,
-                    end: anchor.position.end,
-                },
+                SpecificResourceSelector::TextQuote(anchor.quote.clone().into()),
+                SpecificResourceSelector::TextPosition(anchor.position.into()),
             ],
         }
     }
@@ -55,23 +41,18 @@ impl SpecificResource {
         if !source_text.is_char_boundary(start) || !source_text.is_char_boundary(end) {
             return None;
         }
-        let character_start = source_text.get(..start)?.chars().count() as u64;
-        let character_end = source_text.get(..end)?.chars().count() as u64;
-        Some(Self {
-            resource_type: "SpecificResource",
-            source: source.into(),
-            selector: vec![
-                SpecificResourceSelector::TextQuoteSelector {
-                    exact: endpoint.quote.clone(),
-                    prefix: endpoint.prefix.clone(),
-                    suffix: endpoint.suffix.clone(),
-                },
-                SpecificResourceSelector::TextPositionSelector {
-                    start: character_start,
-                    end: character_end,
-                },
-            ],
-        })
+        let anchor = TextAnchor {
+            position: TextPositionSelector {
+                start: source_text.get(..start)?.chars().count() as u64,
+                end: source_text.get(..end)?.chars().count() as u64,
+            },
+            quote: TextQuoteSelector {
+                exact: endpoint.quote.clone(),
+                prefix: endpoint.prefix.clone(),
+                suffix: endpoint.suffix.clone(),
+            },
+        };
+        Some(Self::from_fleece_anchor(source, &anchor))
     }
 }
 
@@ -134,7 +115,18 @@ mod tests {
         let serialized = serde_json::to_value(&target).unwrap();
         assert_eq!(serialized["type"], "SpecificResource");
         assert_eq!(serialized["source"], "https://example.test/article");
-        assert_eq!(serialized["selector"].as_array().unwrap().len(), 2);
+        assert_eq!(
+            serialized["selector"],
+            serde_json::json!([
+                {
+                    "type": "TextQuoteSelector",
+                    "exact": exact,
+                    "prefix": "Middle. ",
+                    "suffix": " End.",
+                },
+                { "type": "TextPositionSelector", "start": 37, "end": 58 },
+            ])
+        );
         assert!(serialized.get("refinedBy").is_none());
 
         assert_eq!(

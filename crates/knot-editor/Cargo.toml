@@ -75,7 +75,7 @@ blake3.workspace = true
 periplus.workspace = true
 eidetic = { workspace = true, features = ["json-schema"] }
 fetch = { workspace = true, optional = true }
-fleece.workspace = true
+fleece = { workspace = true, features = ["wire"] }
 graphshell-endpoint = { workspace = true, features = ["projection", "stdio"] }
 graphshell-door = { workspace = true, features = ["projection-door", "log-door"] }
 ostiary = { workspace = true, features = ["native"] }

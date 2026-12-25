@@ -524,6 +524,7 @@ impl GraphState {
             sessions: Vec::new(),
             can_mint: false,
             hide_graph: false,
+            hide_fit: false,
             archive: None,
             merge: None,
             placement: SessionPlacement::Tier,

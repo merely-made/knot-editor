@@ -331,11 +331,16 @@ fn palette_css(
             color("surface", p.surface), color("text", p.text), color("surface-hover", p.surface_hover), color("surface", p.surface), color("text", p.text),
             color("text-dim", p.text_dim), color("primary", p.primary),
         ));
-    css.push_str(&format!(
-        "{scope} .knot-command-palette .command-item.selected {{ background:{};color:{}; }}",
-        color("primary", p.primary),
-        color("on-primary", p.on_primary),
-    ));
+    for current in [
+        ".knot-command-palette .command-item.selected",
+        ".select-option.highlighted",
+    ] {
+        css.push_str(&format!(
+            "{scope} {current} {{ background:{};color:{}; }}",
+            color("primary", p.primary),
+            color("on-primary", p.on_primary),
+        ));
+    }
     if authored {
         let syntax = tinct::derive_syntax_palette_with(seeds, mode);
         for role in tinct::SyntaxRole::ALL {

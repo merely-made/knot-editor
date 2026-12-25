@@ -4761,6 +4761,17 @@ mod tests {
         assert!(host.click_on(&Selector::role("button").containing("Appearance")));
         host.update(|state| state.site_popover_event(PopoverEvent::Toggle));
         host.relayout();
+        // The open popover takes the focus and keeps it.
+        host.move_to(0.0, 0.0);
+        let folder = {
+            let dom = host.runner().dom();
+            let dom = dom.borrow();
+            let field = node_with_id(&dom, dom.document(), "knot-scroll-folder").unwrap();
+            input_node(&dom, field).unwrap()
+        };
+        assert_eq!(host.focus(), Some(folder));
+        assert!(host.painted_rect(folder).expect("paints").3 > 122.5);
+        host.update(|state| state.site_popover_event(PopoverEvent::Toggle));
 
         let controls = {
             let dom = host.runner().dom();
@@ -4768,7 +4779,6 @@ mod tests {
             let button = |label: &str| {
                 taproot::matching_with_projection(&dom, &Selector::role("button").containing(label), &host.a11y_projection())[0]
             };
-            let folder_field = node_with_id(&dom, dom.document(), "knot-scroll-folder").unwrap();
             vec![
                 (
                     "fold toggle",
@@ -4776,22 +4786,21 @@ mod tests {
                 ),
                 ("ordinary button", button("Show Outline")),
                 ("pressed toggle", button("Light")),
-                ("text input", input_node(&dom, folder_field).unwrap()),
             ]
         };
-        let mut controls = controls
-            .into_iter()
-            .chain([(
-                "in-page link",
-                in_page_link(&host, "jump to the heading below"),
-            )])
-            .collect::<Vec<_>>();
+        let link = in_page_link(&host, "jump to the heading below");
+        let controls = controls.into_iter().chain([("in-page link", link)]);
+        tab_through(&mut host, controls.collect());
+    }
+
+    /// Reaches each control with Tab and checks that the focus rule holds there and only there.
+    fn tab_through(host: &mut DesktopHarness, mut controls: Vec<(&str, genet_scripted_dom::NodeId)>) {
         let order = host.runner().focusables();
         controls.sort_by_key(|(_, node)| order.iter().position(|each| each == node));
         let height = |host: &DesktopHarness, node| host.painted_rect(node).expect("paints").3;
         let mut previous = None;
         for (what, node) in controls {
-            assert!(height(&host, node) < 100.0, "{what} unfocused");
+            assert!(height(host, node) < 100.0, "{what} unfocused");
             for _ in 0..order.len() {
                 if host.focus() == Some(node) {
                     break;
@@ -4800,18 +4809,18 @@ mod tests {
             }
             assert_eq!(host.focus(), Some(node), "Tab reaches the {what}");
             assert!(
-                height(&host, node) > 122.5,
+                height(host, node) > 122.5,
                 "the focus rule matches the focused {what}: {}",
-                height(&host, node)
+                height(host, node)
             );
             if let Some((what, node)) = previous {
-                assert!(height(&host, node) < 100.0, "{what} after focus leaves");
+                assert!(height(host, node) < 100.0, "{what} after focus leaves");
             }
             previous = Some((what, node));
         }
         let (what, node) = previous.unwrap();
         host.tab(true);
-        assert!(height(&host, node) < 100.0, "{what} after focus leaves");
+        assert!(height(host, node) < 100.0, "{what} after focus leaves");
     }
 
     #[test]

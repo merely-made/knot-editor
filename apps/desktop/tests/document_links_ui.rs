@@ -5,6 +5,7 @@ use knot_desktop::{
     workspace::{DesktopState, DesktopView, desktop_view},
 };
 use knot_document::{KnotDocumentIntentV1, KnotDocumentSession};
+use layout_dom_api::LayoutDom;
 use std::path::PathBuf;
 use taproot::Selector;
 use tempfile::{TempDir, tempdir};
@@ -94,8 +95,27 @@ fn fixture() -> Fixture {
     }
 }
 
+/// Reaches the text with Tab. A click would move the caret and lose what is selected.
+fn focus_document(harness: &mut DesktopHarness) {
+    let text = Selector::role("textbox").with_attr("aria-label", "Document text");
+    let text = harness.with_dom(|dom| {
+        taproot::matching_with_projection(dom, &text, &harness.a11y_projection())[0]
+    });
+    for _ in 0..=harness.runner().focusables().len() {
+        let mut around = harness.focus();
+        while let Some(node) = around {
+            if node == text {
+                return;
+            }
+            around = harness.with_dom(|dom| dom.parent(node));
+        }
+        harness.tab(true);
+    }
+    panic!("Tab doesn't reach the document");
+}
+
 fn open_link_form(harness: &mut DesktopHarness) {
-    assert!(harness.click_on(&Selector::role("textbox").with_attr("aria-label", "Document text")));
+    focus_document(harness);
     harness.press_key(&palette_shortcut());
     harness.key_char("Link to document");
     harness.press_key(&KeyPress::named(NamedKey::Enter));

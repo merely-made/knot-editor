@@ -5570,7 +5570,7 @@ fn command_palette_view(state: &DesktopState) -> DesktopView {
             |state: &mut DesktopState| &mut state.command_palette,
         ),
         move |state: &mut DesktopState, event: CommandEvent| match event {
-            CommandEvent::Activate(path) => {
+            CommandEvent::Activate(path) | CommandEvent::Toggle(path) => {
                 let id = shown
                     .get(path.first().copied().unwrap_or(usize::MAX))
                     .map(|item| item.id.clone());

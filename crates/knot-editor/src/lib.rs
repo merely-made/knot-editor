@@ -75,7 +75,9 @@ pub use knot_document::{
     KnotOutlineSnapshotV1, knot_document_descriptor, knot_document_surface, knot_document_view,
 };
 pub use knot_file_catalog::KnotFileRevisionV1;
-pub use knot_file_catalog::{KnotFileCatalog, KnotFileCatalogAvailability, KnotFileCatalogRecord};
+pub use knot_file_catalog::{
+    KnotFileCatalog, KnotFileCatalogAvailability, KnotFileCatalogRecord, KnotFileRelinkPlan,
+};
 #[cfg(feature = "peers")]
 pub use mark::{
     MARK_ALPN, MARK_DEFAULT_PORT, MARK_MAX_DOCUMENT_BYTES, MARK_MAX_METADATA_BYTES,

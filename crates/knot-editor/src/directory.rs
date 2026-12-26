@@ -4,7 +4,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
-use knot_file_catalog::media_type_for_extension;
+use knot_file_catalog::{KnotFileRelinkPlan, media_type_for_extension};
 use periplus::{CLASS_FACET, Container, FacetId, FacetStore};
 use serde_json::json;
 
@@ -134,6 +134,13 @@ impl Default for IgnorePolicy {
     }
 }
 
+fn no_catalog() -> io::Error {
+    io::Error::new(
+        io::ErrorKind::Unsupported,
+        "durable rebind requires a catalog-backed directory source",
+    )
+}
+
 pub struct DirectorySource {
     root: PathBuf,
     ignore: IgnorePolicy,
@@ -203,13 +210,7 @@ impl DirectorySource {
         id: impl AsRef<str>,
         new_path: impl AsRef<Path>,
     ) -> io::Result<()> {
-        let catalog = self.catalog.as_mut().ok_or_else(|| {
-            io::Error::new(
-                io::ErrorKind::Unsupported,
-                "durable rebind requires a catalog-backed directory source",
-            )
-        })?;
-        catalog
+        self.catalog_mut()?
             .rebind(id.as_ref(), new_path.as_ref())
             .map_err(io::Error::other)?;
         self.refresh().map(|_| ()).map_err(|error| {
@@ -220,6 +221,32 @@ impl DirectorySource {
                 ),
             )
         })
+    }
+
+    /// Call after Knot itself has written `path`: a save replaces the file, and the document keeps its identity.
+    pub fn record_guarded_write(&mut self, path: impl AsRef<Path>) -> io::Result<()> {
+        self.catalog_mut()?
+            .record_guarded_write(path)
+            .map_err(io::Error::other)
+    }
+
+    /// Documents that the file at `path` may continue, for the owner to choose from.
+    pub fn relink_candidates(&self, path: impl AsRef<Path>) -> io::Result<KnotFileRelinkPlan> {
+        self.catalog
+            .as_ref()
+            .ok_or_else(no_catalog)?
+            .relink_candidates(path.as_ref())
+            .map_err(io::Error::other)
+    }
+
+    pub fn confirm_relink(&mut self, id: &str, plan: &KnotFileRelinkPlan) -> io::Result<()> {
+        self.catalog_mut()?
+            .confirm_relink(id, plan)
+            .map_err(io::Error::other)
+    }
+
+    fn catalog_mut(&mut self) -> io::Result<&mut KnotFileCatalog> {
+        self.catalog.as_mut().ok_or_else(no_catalog)
     }
 
     pub fn has_catalog(&self) -> bool {

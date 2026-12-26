@@ -20,7 +20,7 @@ fn catalog_for(root: &Path, catalog_root: &Path) -> KnotFileCatalog {
 }
 
 #[test]
-fn opt_in_catalog_preserves_replacements_and_restart_but_copies_get_new_ids() {
+fn a_catalog_keeps_identity_through_our_saves_and_confirmed_replacements_but_copies_get_new_ids() {
     let temp = tempdir().unwrap();
     let root = temp.path().join("documents");
     let catalog_root = temp.path().join("catalog");
@@ -49,6 +49,7 @@ fn opt_in_catalog_preserves_replacements_and_restart_but_copies_get_new_ids() {
     session
         .apply(knot_editor::KnotDocumentIntentV1::Save)
         .unwrap();
+    source.record_guarded_write(&path).unwrap();
     assert!(source.refresh().unwrap());
     assert_eq!(document_id_at(&source, &path), original_id);
     drop(session);
@@ -57,6 +58,10 @@ fn opt_in_catalog_preserves_replacements_and_restart_but_copies_get_new_ids() {
     fs::write(&replacement, "replacement").unwrap();
     fs::remove_file(&path).unwrap();
     fs::rename(&replacement, &path).unwrap();
+    let refused = source.refresh().unwrap_err();
+    assert!(refused.to_string().contains("Confirm a relink"));
+    let plan = source.relink_candidates(&path).unwrap();
+    source.confirm_relink(&original_id, &plan).unwrap();
     assert!(source.refresh().unwrap());
     assert_eq!(document_id_at(&source, &path), original_id);
     assert_eq!(
@@ -87,12 +92,14 @@ fn opt_in_catalog_preserves_replacements_and_restart_but_copies_get_new_ids() {
 
     let hardlink = root.join("essay-hardlink.md");
     fs::hard_link(&path, &hardlink).unwrap();
-    assert!(restarted.refresh().unwrap());
-    let hardlink_id = document_id_at(&restarted, &hardlink);
-    assert_ne!(hardlink_id, original_id);
-    assert_ne!(hardlink_id, copied_id);
+    assert!(
+        restarted.refresh().is_err(),
+        "after a restart, a file with a second hard link cannot be verified"
+    );
+    fs::remove_file(&hardlink).unwrap();
     let revision = restarted.revision();
     assert!(!restarted.refresh().unwrap());
+    assert_eq!(document_id_at(&restarted, &path), original_id);
     assert_eq!(restarted.revision(), revision);
 }
 

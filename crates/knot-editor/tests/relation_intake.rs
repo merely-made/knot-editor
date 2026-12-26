@@ -317,7 +317,7 @@ fn directory_bytes(root: &Path) -> Vec<(PathBuf, Vec<u8>)> {
             let path = entry.unwrap().path();
             if path.is_dir() {
                 pending.push(path);
-            } else {
+            } else if path.file_name() != Some(".muniment-lock".as_ref()) {
                 paths.push(path);
             }
         }

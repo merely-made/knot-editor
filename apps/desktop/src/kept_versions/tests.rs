@@ -162,7 +162,11 @@ fn a_failed_store_says_so_and_offers_nothing() {
 
 #[cfg(feature = "mere-retention")]
 #[test]
-fn knot_declares_the_key_that_signs_versions() {
+fn knot_declares_the_keys_that_sign_versions() {
+    assert_eq!(
+        knot_editor::declaration::VERSION_SIGNING_LABEL,
+        knot_versions::SIGNING_LABEL
+    );
     assert_eq!(
         knot_editor::declaration::VERSION_SIGNING_SALT,
         knot_versions::SIGNING_SALT

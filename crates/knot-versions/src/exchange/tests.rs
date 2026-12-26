@@ -1,10 +1,10 @@
 use super::*;
-use crate::fixture::{connect_as, plain};
+use crate::fixture::{Household, connect_as, connect_at, plain};
 use pandect::document::history::{Ledger, Record};
 
 /// Two devices' views of one shared log, without the network between them.
 #[derive(Default)]
-struct Shared {
+pub(crate) struct Shared {
     records: Vec<Record>,
     bodies: BTreeMap<Piece, Vec<u8>>,
 }
@@ -68,7 +68,7 @@ impl Lane for Device<'_> {
     }
 }
 
-fn sync(keys: &Keys, shared: &mut Shared, id: u8, reachable: bool) -> Exchange {
+pub(crate) fn sync(keys: &Keys, shared: &mut Shared, id: u8, reachable: bool) -> Exchange {
     let mut device = Device {
         shared,
         person: *match keys.scope() {
@@ -81,7 +81,7 @@ fn sync(keys: &Keys, shared: &mut Shared, id: u8, reachable: bool) -> Exchange {
     block_on(exchange(keys, &mut device)).unwrap()
 }
 
-fn keep(bridge: &Versions, keys: &Keys, path: &Path, text: &[u8]) -> Uuid {
+pub(crate) fn keep(bridge: &Versions, keys: &Keys, path: &Path, text: &[u8]) -> Uuid {
     let (id, _) = bridge.prepare(path, plain(path, text), Trigger::Manual).unwrap();
     keys.complete(id).unwrap();
     id
@@ -255,4 +255,108 @@ fn a_kept_result_outlives_its_extractor_on_another_device() {
         assert_eq!(evidence(keys, changed)["knot.run"].version, "v2");
         assert!(evidence(keys, removed).is_empty());
     }
+}
+
+#[test]
+fn a_machine_without_the_main_key_keeps_versions_and_reads_the_others() {
+    let (home, away) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let person = Household::new([14; 32], [1, 2]);
+    let path = home.path().join("note.md");
+    let copy = away.path().join("note.md");
+    std::fs::write(&path, b"one").unwrap();
+    std::fs::write(&copy, b"two").unwrap();
+
+    // One kept before this machine signed for itself is under the main key, and still opens.
+    let (before, main_only) = connect_at(home.path(), &person, None, true);
+    let old = keep(&before, &main_only, &path, b"one");
+    let main_signed = main_only.journal().unwrap().held().unwrap().remove(0);
+    assert_eq!(main_signed.signature.len(), 64);
+    drop((before, main_only));
+    let (first, a) = connect_at(home.path(), &person, Some(1), true);
+    assert_eq!(a.open(old).unwrap().0, b"one");
+    let new = keep(&first, &a, &path, b"one, again");
+
+    let (second, b) = connect_at(away.path(), &person, Some(2), false);
+    assert!(b.root.sign_derived(SIGNING_SALT.as_bytes(), b"any").is_err());
+    let list = b.machines().unwrap();
+    assert!(b.check_kept(&list, &main_signed).is_err(), "only the main key's holder can check it");
+    let joined = keep(&second, &b, &copy, b"two");
+
+    // Save signs twice: the version, and the facets saved beside the file.
+    let mut source = plain(&copy, b"two, saved");
+    source.draft_facets_dirty = true;
+    source.draft_facets = Some(crate::fixture::note_facets(&second, &copy, None));
+    let ticket = second.prepare_save(&copy, source).unwrap();
+    std::fs::write(&copy, b"two, saved").unwrap();
+    second.finish_save(&ticket, true).unwrap();
+    let started = std::time::Instant::now();
+    while second.version_status(&copy).as_deref() != Some("Version kept") {
+        assert!(started.elapsed() < Duration::from_secs(30), "{:?}", second.version_status(&copy));
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert_eq!(second.versions(&copy).unwrap().len(), 2);
+
+    let mut shared = Shared::default();
+    assert_eq!(sync(&a, &mut shared, 1, true).sent, 2);
+    let met = sync(&b, &mut shared, 2, true);
+    assert_eq!((met.received, met.sent, met.waiting), (2, 2, 0));
+    assert_eq!(b.open(old).unwrap().0, b"one");
+    assert_eq!(b.open(new).unwrap().0, b"one, again");
+    assert_eq!(sync(&a, &mut shared, 1, true).received, 2);
+    assert_eq!(a.open(joined).unwrap().0, b"two");
+
+    // Each keeps the signature of the machine that made the version.
+    let signatures = |keys: &Keys| {
+        let held = keys.journal().unwrap().held().unwrap();
+        let sign = |k: Kept| (k.event.request.id, k.signature);
+        held.into_iter().map(sign).collect::<BTreeMap<_, _>>()
+    };
+    let (at_a, at_b) = (signatures(&a), signatures(&b));
+    assert_eq!(at_a[&joined], at_b[&joined]);
+    assert_eq!(at_a[&new], at_b[&new]);
+
+    second.release_version(&joined.to_string()).unwrap();
+    sync(&b, &mut shared, 2, true);
+    sync(&a, &mut shared, 1, true);
+    assert!(a.open(joined).is_err(), "a joined machine's release is taken too");
+}
+
+#[test]
+fn a_removed_machine_adds_and_releases_nothing_and_what_it_kept_before_stays() {
+    let (home, away) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let person = Household::new([14; 32], [1, 2]);
+    let path = home.path().join("note.md");
+    let copy = away.path().join("other.md");
+    std::fs::write(&path, b"one").unwrap();
+    std::fs::write(&copy, b"two").unwrap();
+    let (first, a) = connect_at(home.path(), &person, Some(1), true);
+    let (second, b) = connect_at(away.path(), &person, Some(2), false);
+    let mut shared = Shared::default();
+    let mine = keep(&first, &a, &path, b"one");
+    let before = keep(&second, &b, &copy, b"two");
+    let dropped = keep(&second, &b, &copy, b"two, released");
+    sync(&a, &mut shared, 1, true);
+    sync(&b, &mut shared, 2, true);
+    sync(&a, &mut shared, 1, true);
+    second.release_version(&dropped.to_string()).unwrap();
+    sync(&b, &mut shared, 2, true);
+    sync(&a, &mut shared, 1, true);
+
+    // It goes on keeping and releasing before it hears, and its records still reach the log.
+    let after = keep(&second, &b, &copy, b"three");
+    second.release_version(&mine.to_string()).unwrap();
+    sync(&b, &mut shared, 2, true);
+    person.remove(2);
+
+    assert_eq!(sync(&a, &mut shared, 1, true).received, 0);
+    assert!(a.open(after).is_err());
+    assert_eq!(a.open(mine).unwrap().0, b"one", "its release is refused");
+    assert_eq!(a.open(before).unwrap().0, b"two");
+    assert!(a.open(dropped).is_err(), "what it released while listed stays released");
+    assert_eq!(sync(&a, &mut shared, 1, true), Exchange::default(), "nothing is sent again");
+
+    // Once its own custody hears, it can't keep one at all.
+    std::fs::write(&copy, b"four").unwrap();
+    let (id, _) = second.prepare(&copy, plain(&copy, b"four"), Trigger::Manual).unwrap();
+    assert!(b.complete(id).is_err());
 }

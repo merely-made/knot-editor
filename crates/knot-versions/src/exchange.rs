@@ -68,17 +68,39 @@ impl Lane for Resident {
 /// One pass. Safe to repeat or interrupt: every record is named by its signed event.
 pub(super) async fn exchange(keys: &Keys, lane: &mut impl Lane) -> Result<Exchange, String> {
     let listed = lane.list().await?;
+    let machines = keys.machines()?;
+    let held = keys.journal()?.held()?;
+    // What was taken while its machine was listed stays taken once that machine is gone.
+    let mut taken = BTreeMap::new();
+    for kept in &held {
+        let released = keys.journal()?.release_of(kept)?.is_some();
+        taken.insert(kept.event.request.id, (kept.event.event()?, released));
+    }
     let mut releases: BTreeMap<Uuid, Vec<Released>> = BTreeMap::new();
     let mut known: BTreeMap<Uuid, (&Kept, &Contents, bool)> = BTreeMap::new();
     for row in &listed {
-        match &row.entry {
-            Entry::Released(release) if keys.check_release(release).is_ok() => {
+        let checked = match &row.entry {
+            Entry::Released(release) => {
+                match taken.get(&release.request) == Some(&(release.retained, true)) {
+                    true => Ok(()),
+                    false => keys.check_release(&machines, release),
+                }
+            },
+            Entry::Kept { kept, .. } => match taken.get(&kept.event.request.id) {
+                Some((event, _)) if kept.event.event().as_ref() == Ok(event) => Ok(()),
+                _ => keys.check_kept(&machines, kept),
+            },
+        };
+        match (&row.entry, checked) {
+            (Entry::Released(release), Ok(())) => {
                 releases.entry(release.request).or_default().push(release.clone());
             },
-            Entry::Kept { kept, contents } if keys.check_kept(kept).is_ok() => {
+            (Entry::Kept { kept, contents }, Ok(())) => {
                 known.insert(kept.event.request.id, (kept, contents, row.held_here));
             },
-            _ => tracing::warn!("a history record without the owner's signature was ignored"),
+            (_, Err(reason)) => {
+                tracing::warn!(%reason, "a history record no listed machine signed was ignored");
+            },
         }
     }
     let gone = |kept: &Kept| {
@@ -89,7 +111,6 @@ pub(super) async fn exchange(keys: &Keys, lane: &mut impl Lane) -> Result<Exchan
     };
 
     let mut done = Exchange::default();
-    let held = keys.journal()?.held()?;
     let mut offers = Vec::new();
     let mut retired = Vec::new();
     for kept in &held {
@@ -104,13 +125,12 @@ pub(super) async fn exchange(keys: &Keys, lane: &mut impl Lane) -> Result<Exchan
         }
     }
     for release in retired {
-        lane.send(Command::Release(release)).await?;
+        lane.send(Command::Release(keys.portable_release(release)?)).await?;
         done.sent += 1;
     }
 
-    let local: BTreeSet<_> = held.iter().map(|k| k.event.request.id).collect();
     for (id, (kept, contents, _)) in &known {
-        if local.contains(id) || gone(kept) {
+        if taken.contains_key(id) || gone(kept) {
             continue;
         }
         match receive(keys, lane, kept, contents).await {
@@ -131,7 +151,7 @@ pub(super) async fn exchange(keys: &Keys, lane: &mut impl Lane) -> Result<Exchan
             lane.send(Command::Body(bytes.to_vec())).await?;
         }
         lane.send(Command::Keep {
-            kept: kept.clone(),
+            kept: keys.portable_kept(kept)?,
             contents,
         })
         .await?;
@@ -213,4 +233,4 @@ impl Versions {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

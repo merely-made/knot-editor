@@ -1,27 +1,114 @@
 //! An unlocked person in memory, for tests of applications that keep versions.
 use super::*;
-use crate::custody::BindingAuthority;
+use crate::{
+    custody::BindingAuthority,
+    machine::{MachineSignature, device_document},
+};
 use identity::{Ed25519Keypair, Ed25519PublicKey, IdentityError, IdentityProvider, InMemoryProvider};
-use std::sync::atomic::AtomicU64;
+use insigne::document::{Role, device::DeviceDocument, persona::PersonaDocument};
+use std::{convert::Infallible, sync::atomic::AtomicU64};
 
-struct Person(InMemoryProvider);
+const SIGNED_AT: &str = "2026-12-25T00:00:00Z";
+
+/// One person's machines, and the main key that lists them.
+pub(crate) struct Household {
+    main: InMemoryProvider,
+    listed: Mutex<BTreeSet<u8>>,
+}
+
+fn sign_with(key: Ed25519Keypair) -> impl FnOnce(&[u8; 64]) -> Result<[u8; 64], Infallible> {
+    move |hash| Ok(key.sign(hash).to_bytes())
+}
+fn tag(machine: u8) -> String {
+    char::from(b'a' + machine).to_string().repeat(16)
+}
+fn document_key(machine: u8) -> Ed25519Keypair {
+    Ed25519Keypair::from_seed([machine; 32])
+}
+fn version_key(machine: u8) -> Ed25519Keypair {
+    Ed25519Keypair::from_seed([machine | 0x80; 32])
+}
+
+impl Household {
+    pub(crate) fn new(seed: [u8; 32], machines: impl IntoIterator<Item = u8>) -> Arc<Self> {
+        Arc::new(Self {
+            main: InMemoryProvider::from_seed(seed),
+            listed: Mutex::new(machines.into_iter().collect()),
+        })
+    }
+    #[cfg(test)]
+    pub(crate) fn remove(&self, machine: u8) {
+        self.listed.lock().unwrap().remove(&machine);
+    }
+    fn list(&self) -> PersonaDocument {
+        let person = PersonaDocument::new(self.main.master_public_key().to_bytes());
+        self.listed.lock().unwrap().iter().fold(person, |list, machine| {
+            let key = document_key(*machine).public_key().to_bytes();
+            list.with_device(&tag(*machine), key).unwrap()
+        })
+    }
+    fn text(&self) -> String {
+        let key = Ed25519Keypair::from_seed(self.main.master_keypair().to_seed());
+        serde_json::Value::Object(self.list().sign(SIGNED_AT, sign_with(key)).unwrap()).to_string()
+    }
+}
+
+/// The person at one machine. Only the main one holds the main key.
+struct Person {
+    home: Arc<Household>,
+    machine: Option<u8>,
+    main: bool,
+}
+impl Person {
+    fn at_main(seed: [u8; 32]) -> Self {
+        Self {
+            home: Household::new(seed, [1]),
+            machine: Some(1),
+            main: true,
+        }
+    }
+    fn main_key(&self) -> Result<&InMemoryProvider, IdentityError> {
+        let refused = || IdentityError::DerivationFailed("no-master".into());
+        self.main.then_some(&self.home.main).ok_or_else(refused)
+    }
+}
 impl IdentityProvider for Person {
     fn master_public_key(&self) -> Ed25519PublicKey {
-        self.0.master_public_key()
+        self.home.main.master_public_key()
     }
     fn derive_keypair(&self, salt: &[u8]) -> Result<Ed25519Keypair, IdentityError> {
-        self.0.derive_keypair(salt)
+        self.main_key()?.derive_keypair(salt)
     }
     fn attest_derived_key(&self, salt: &[u8]) -> Result<insigne::DerivedKeyAttestation, IdentityError> {
-        self.0.attest_derived_key(salt)
+        self.main_key()?.attest_derived_key(salt)
     }
     fn derive_secret(&self, salt: &[u8]) -> Result<zeroize::Zeroizing<[u8; 32]>, IdentityError> {
-        self.0.derive_secret(salt)
+        self.main_key()?.derive_secret(salt)
     }
 }
 impl Root for Person {
     fn principal(&self) -> Option<[u8; 32]> {
-        Some(self.0.master_public_key().to_bytes())
+        Some(self.master_public_key().to_bytes())
+    }
+    fn sign_as_machine(&self, message: &[u8]) -> Result<MachineSignature, String> {
+        let machine = self.machine.ok_or("not granted: device label")?;
+        let key = version_key(machine);
+        let signer = key.public_key().to_bytes();
+        let device = DeviceDocument::new(&self.home.list(), &tag(machine))
+            .map_err(err)?
+            .with_key(Role::Author, SIGNING_LABEL, signer)
+            .map_err(err)?
+            .sign(SIGNED_AT, sign_with(document_key(machine)))
+            .map_err(err)?;
+        let device = serde_json::Value::Object(device).to_string();
+        Ok(MachineSignature {
+            signer,
+            signature: key.sign(message).to_bytes().to_vec(),
+            device: device_document(&self.home.text(), &[device], &signer).ok_or("unlisted")?,
+        })
+    }
+    fn persona_document(&self) -> Result<String, String> {
+        Ok(self.home.text())
     }
 }
 
@@ -58,8 +145,24 @@ pub(crate) fn connect(dir: &Path) -> (Versions, Keys) {
 }
 
 pub(crate) fn connect_as(dir: &Path, seed: [u8; 32]) -> (Versions, Keys) {
-    let root = Arc::new(Person(InMemoryProvider::from_seed(seed)));
-    let principal = root.0.master_public_key().to_bytes();
+    connect_person(dir, Person::at_main(seed))
+}
+
+/// `machine` is `None` where custody has granted no machine key.
+#[cfg(test)]
+pub(crate) fn connect_at(
+    dir: &Path,
+    home: &Arc<Household>,
+    machine: Option<u8>,
+    main: bool,
+) -> (Versions, Keys) {
+    let home = home.clone();
+    connect_person(dir, Person { home, machine, main })
+}
+
+fn connect_person(dir: &Path, person: Person) -> (Versions, Keys) {
+    let root = Arc::new(person);
+    let principal = root.master_public_key().to_bytes();
     let bound = BoundSealer::bind(Arc::new(Epoch(wallet())), Arc::new(AtomicU64::new(1))).unwrap();
     let keys = Keys::new(dir, root, bound, principal).unwrap();
     let bridge = Versions::default();
@@ -92,7 +195,7 @@ pub(crate) struct Unlockable {
 impl Unlockable {
     pub(crate) fn new(seed: [u8; 32]) -> Self {
         Self {
-            person: Person(InMemoryProvider::from_seed(seed)),
+            person: Person::at_main(seed),
             wallet: Epoch(wallet()),
             open: false.into(),
         }
@@ -123,6 +226,12 @@ impl IdentityProvider for Unlockable {
 impl Root for Unlockable {
     fn principal(&self) -> Option<[u8; 32]> {
         self.unlocked().then(|| self.person.principal()).flatten()
+    }
+    fn sign_as_machine(&self, message: &[u8]) -> Result<MachineSignature, String> {
+        self.person.sign_as_machine(message)
+    }
+    fn persona_document(&self) -> Result<String, String> {
+        self.person.persona_document()
     }
 }
 #[cfg(test)]

@@ -12,17 +12,14 @@ impl Journal<'_> {
         }
         if !self.released(&event)? {
             let retained = event.event()?;
-            let (_, sig) = self
-                .keys
-                .root
-                .sign_derived(SALT, &Released::message(retained)?)
-                .map_err(err)?;
+            let signature =
+                machine::sign(self.keys.root.as_ref(), &Released::message(retained)?)?;
             self.write(
                 &format!("release/{id}"),
                 &Released {
                     request: id,
                     retained,
-                    signature: sig.to_vec(),
+                    signature,
                 },
             )?;
         }
@@ -57,16 +54,8 @@ impl Journal<'_> {
         {
             return Err("release outside claim authority".into());
         }
-        let key = self
-            .keys
-            .root
-            .derived_public_key(SALT)
-            .map_err(err)?
-            .to_bytes();
-        let key = ed25519_dalek::VerifyingKey::from_bytes(&key).map_err(err)?;
-        let sig = ed25519_dalek::Signature::from_slice(&release.signature).map_err(err)?;
-        let bytes = Released::message(release.retained)?;
-        key.verify_strict(&bytes, &sig).map_err(err)?;
+        let message = Released::message(release.retained)?;
+        machine::check(self.keys.root.as_ref(), &message, &release.signature)?;
         Ok(true)
     }
     pub(super) fn thin(&self, doc: Uuid, at: u64, policy: &Thinning) -> Result<(), String> {

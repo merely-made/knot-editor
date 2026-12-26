@@ -1,6 +1,13 @@
 //! Keeps versions connected to personal custody for an application without its own custody loop.
-use crate::{Versions, custody::*, resident::App};
-use identity::IdentityProvider;
+use crate::{
+    SIGNING_LABEL, Versions,
+    custody::*,
+    err,
+    machine::{MachineSignature, device_document},
+    resident::App,
+};
+use castellan_client::custody::{DeviceEntry, PersonaDocuments};
+use identity::{DeviceKeyProvider, IdentityProvider, PersonaId};
 use std::{
     path::PathBuf,
     sync::{Arc, Mutex, atomic::AtomicU64, mpsc},
@@ -142,6 +149,45 @@ impl Root for castellan_client::custody_identity::CustodyIdentity {
         self.profile()?;
         Some(self.persona_public_key().to_bytes())
     }
+
+    fn sign_as_machine(&self, message: &[u8]) -> Result<MachineSignature, String> {
+        let persona = PersonaId::for_master(&self.persona_public_key().to_bytes());
+        let (uuid, name) = (*persona.as_uuid(), self.device_label());
+        let keys = self.device_keys(name.clone());
+        let label = SIGNING_LABEL.as_bytes();
+        let signer = keys.author_public_key(persona, label).map_err(err)?.to_bytes();
+        let find = |held: PersonaDocuments| {
+            device_document(held.persona.as_deref()?, &held.devices, &signer)
+        };
+        let device = match find(self.documents(Some(uuid)).map_err(err)?) {
+            Some(device) => device,
+            None => {
+                let entry = DeviceEntry {
+                    label: SIGNING_LABEL.into(),
+                    author: true,
+                    carrier: false,
+                    agree: false,
+                    services: Vec::new(),
+                };
+                find(self.publish_device_entries(uuid, name, vec![entry]).map_err(err)?)
+                    .ok_or("custody's documents do not list this machine's key for versions")?
+            },
+        };
+        let signature = keys.author_sign(persona, label, message).map_err(err)?;
+        Ok(MachineSignature {
+            signer,
+            signature: signature.to_bytes().to_vec(),
+            device,
+        })
+    }
+
+    fn persona_document(&self) -> Result<String, String> {
+        let persona = PersonaId::for_master(&self.persona_public_key().to_bytes());
+        self.documents(Some(*persona.as_uuid()))
+            .map_err(err)?
+            .persona
+            .ok_or_else(|| "custody holds no list of this person's machines".into())
+    }
 }
 
 impl BindingAuthority for castellan_client::custody_identity::CustodyIdentity {
@@ -167,6 +213,9 @@ impl BindingAuthority for castellan_client::custody_identity::CustodyIdentity {
             && self.custody_epoch() == Some(before)
     }
 }
+
+#[cfg(test)]
+mod custody_tests;
 
 #[cfg(test)]
 mod tests {

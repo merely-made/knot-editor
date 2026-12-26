@@ -3,6 +3,7 @@ use std::sync::{
     atomic::{AtomicBool, AtomicU64, Ordering},
     mpsc,
 };
+use crate::machine::MachineSignature;
 use identity::IdentityProvider;
 use std::time::Duration;
 
@@ -11,10 +12,14 @@ pub trait BindingAuthority: eidetic::PayloadSealer + Send + Sync {
     fn check_bound_status(&self) -> bool;
 }
 
-/// The person whose versions are kept. Signs with keys derived from their root.
+/// The person whose versions are kept, on this one of their machines.
 pub trait Root: IdentityProvider + Send + Sync {
     /// Their public key while custody is unlocked.
     fn principal(&self) -> Option<[u8; 32]>;
+    /// Signs with this machine's own key for kept versions, listing the key first if it has to.
+    fn sign_as_machine(&self, message: &[u8]) -> Result<MachineSignature, String>;
+    /// The newest signed list of their machines that custody holds.
+    fn persona_document(&self) -> Result<String, String>;
 }
 
 pub fn advance_generation(host: &AtomicU64) -> u64 {

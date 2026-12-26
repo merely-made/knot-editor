@@ -49,22 +49,12 @@ impl Edit {
 impl Journal<'_> {
     fn ledger(&self) -> Result<Ledger, String> {
         let table = self.read::<Ledger>(TABLE)?.unwrap_or_default();
-        if !table.heads.is_empty() {
-            let key = self
-                .keys
-                .root
-                .derived_public_key(SALT)
-                .map_err(err)?
-                .to_bytes();
-            let key = ed25519_dalek::VerifyingKey::from_bytes(&key).map_err(err)?;
-            for (document, h) in &table.heads {
-                if h.edit.document != *document || h.edit.author != self.keys.author() {
-                    return Err(STALE.into());
-                }
-                let sig = ed25519_dalek::Signature::from_slice(&h.signature).map_err(err)?;
-                key.verify_strict(digest(&h.edit)?.as_bytes(), &sig)
-                    .map_err(err)?;
+        for (document, h) in &table.heads {
+            if h.edit.document != *document || h.edit.author != self.keys.author() {
+                return Err(STALE.into());
             }
+            let digest = digest(&h.edit)?;
+            machine::check(self.keys.root.as_ref(), digest.as_bytes(), &h.signature)?;
         }
         Ok(table)
     }
@@ -90,14 +80,9 @@ impl Journal<'_> {
             return Err(STALE.into());
         }
         self.associate(&edit.path, edit.document, true)?;
-        let (_, signature) = self
-            .keys
-            .root
-            .sign_derived(SALT, digest(&edit)?.as_bytes())
-            .map_err(err)?;
         let head = Head {
+            signature: machine::sign(self.keys.root.as_ref(), digest(&edit)?.as_bytes())?,
             edit: edit.clone(),
-            signature: signature.to_vec(),
         };
         self.write(&format!("document-facets/events/{id}"), &head)?;
         table.heads.insert(edit.document, head);

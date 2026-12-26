@@ -1,5 +1,6 @@
 //! Versions kept on the person's other devices, admitted here under the same signed event.
 use super::*;
+use insigne::document::persona::PersonaDocument;
 use pandect::document::history::{Contents, Kept, Released, file_name};
 
 pub(super) const RECEIVED: &str = "bindings/received";
@@ -13,26 +14,40 @@ pub(super) struct Received {
 }
 
 impl Keys {
-    fn signed_by_owner(&self, message: &[u8], signature: &[u8]) -> Result<(), String> {
-        let key = self.root.derived_public_key(SALT).map_err(err)?.to_bytes();
-        let key = ed25519_dalek::VerifyingKey::from_bytes(&key).map_err(err)?;
-        let signature = ed25519_dalek::Signature::from_slice(signature).map_err(err)?;
-        key.verify_strict(message, &signature).map_err(err)
+    /// The person's machines, as this one's custody lists them now.
+    pub fn machines(&self) -> Result<PersonaDocument, String> {
+        machine::list(self.root.as_ref(), &self.principal)
     }
 
-    pub fn check_kept(&self, kept: &Kept) -> Result<Hash, String> {
+    pub fn check_kept(&self, list: &PersonaDocument, kept: &Kept) -> Result<(), String> {
         let event = kept.event.event()?;
-        self.signed_by_owner(event.as_bytes(), &kept.signature)?;
-        Ok(event)
+        machine::check_arrival(self.root.as_ref(), list, event.as_bytes(), &kept.signature)
     }
 
-    pub fn check_release(&self, release: &Released) -> Result<(), String> {
-        self.signed_by_owner(&Released::message(release.retained)?, &release.signature)
+    pub fn check_release(&self, list: &PersonaDocument, release: &Released) -> Result<(), String> {
+        let message = Released::message(release.retained)?;
+        machine::check_arrival(self.root.as_ref(), list, &message, &release.signature)
+    }
+
+    /// `kept` as another machine can check it.
+    pub fn portable_kept(&self, kept: &Kept) -> Result<Kept, String> {
+        let event = kept.event.event()?;
+        let signature = kept.signature.clone();
+        Ok(Kept {
+            event: kept.event.clone(),
+            signature: machine::portable(self.root.as_ref(), event.as_bytes(), signature),
+        })
+    }
+
+    pub fn portable_release(&self, mut release: Released) -> Result<Released, String> {
+        let message = Released::message(release.retained)?;
+        release.signature = machine::portable(self.root.as_ref(), &message, release.signature);
+        Ok(release)
     }
 
     /// Admits a complete version kept on another device.
     pub fn adopt(&self, kept: &Kept, contents: &Contents, parts: Parts) -> Result<(), String> {
-        self.check_kept(kept)?;
+        self.check_kept(&self.machines()?, kept)?;
         let log = self.journal()?;
         let binding = &kept.event.binding;
         let mut db = &log.storage.db;
@@ -40,7 +55,7 @@ impl Keys {
             &kept.event,
             parts,
             contents.dependencies.clone(),
-            &mut Gate(&log),
+            &mut Gate(&log, Some(&kept.signature)),
         ))?;
         let key = format!("generations/{}", binding.document);
         let held = log.read::<u64>(&key)?.unwrap_or_default();
@@ -89,7 +104,7 @@ impl Journal<'_> {
         self.write(RECEIVED, &received)
     }
 
-    /// Every complete version held here, with its owner's signature.
+    /// Every complete version held here, with the signature of the machine that kept it.
     pub fn held(&self) -> Result<Vec<Kept>, String> {
         let mut db = &self.storage.db;
         let owner = self.keys.owner(&mut db);

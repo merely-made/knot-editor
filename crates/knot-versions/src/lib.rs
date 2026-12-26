@@ -38,6 +38,7 @@ pub mod note;
 pub mod resident;
 pub mod vault;
 mod journal;
+pub mod machine;
 mod projection;
 pub mod relations;
 pub mod signatures;
@@ -51,8 +52,10 @@ use projection::Projection;
 pub use effects::Offered;
 pub use journal::continuity::Candidate;
 
-/// The derived key that signs retention. Applications declare it to custody.
-/// The name is recorded in every history, so it keeps its first application's prefix.
+/// The machine key that signs retention. Applications declare it to custody.
+pub const SIGNING_LABEL: &str = "document-versions";
+/// The main key's derived key, which signed retention before machines signed for themselves.
+/// Applications declare it so that those histories still open.
 pub const SIGNING_SALT: &str = "turnstone.document-retention.v1";
 const LOCKED: &str = "Personal custody is locked";
 const PARTIAL: &str = "Saved, version not kept";

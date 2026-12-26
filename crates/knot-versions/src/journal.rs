@@ -39,7 +39,6 @@ pub(super) struct Journal<'a> {
     storage: MutexGuard<'a, Storage>,
 }
 
-const SALT: &[u8] = SIGNING_SALT.as_bytes();
 fn check(_: &eidetic::BlobManifest) -> eidetic::Result<()> {
     Ok(())
 }
@@ -120,7 +119,7 @@ impl Keys {
     pub fn complete(&self, id: Uuid) -> Result<Retained, String> {
         let log = self.journal()?;
         let db = &log.storage.db;
-        let mut gate = Gate(&log);
+        let mut gate = Gate(&log, None);
         let doc = log
             .read::<Pending>(&format!("paths/{id}"))?
             .ok_or("missing owner intent")?
@@ -334,16 +333,11 @@ impl Journal<'_> {
         let Some(s) = self.read::<Signed>(&format!("events/{id}"))? else {
             return Ok(None);
         };
-        let key = self
-            .keys
-            .root
-            .derived_public_key(SALT)
-            .map_err(err)?
-            .to_bytes();
-        let key = ed25519_dalek::VerifyingKey::from_bytes(&key).map_err(err)?;
-        let signature = ed25519_dalek::Signature::from_slice(&s.signature).map_err(err)?;
-        key.verify_strict(s.event.event()?.as_bytes(), &signature)
-            .map_err(err)?;
+        machine::check(
+            self.keys.root.as_ref(),
+            s.event.event()?.as_bytes(),
+            &s.signature,
+        )?;
         if s.event.request.id != id
             || s.event.request.claimant != self.keys.scope()
             || s.event.request.author != self.keys.author()
@@ -385,7 +379,8 @@ impl Journal<'_> {
     }
 }
 
-struct Gate<'a, 'b>(&'a Journal<'b>);
+/// Admits a version kept here, or one that arrived under another machine's checked signature.
+struct Gate<'a, 'b>(&'a Journal<'b>, Option<&'a [u8]>);
 impl Admission for Gate<'_, '_> {
     fn admit_once(&mut self, event: &Retained) -> Result<(), String> {
         let j = self.0;
@@ -404,16 +399,15 @@ impl Admission for Gate<'_, '_> {
                 return Err("conflicting retention event".into());
             }
         } else {
-            let (_, sig) = j
-                .keys
-                .root
-                .sign_derived(SALT, hash.as_bytes())
-                .map_err(err)?;
+            let signature = match self.1 {
+                Some(arrived) => arrived.to_vec(),
+                None => machine::sign(j.keys.root.as_ref(), hash.as_bytes())?,
+            };
             j.write(
                 &format!("events/{id}"),
                 &Signed {
                     event: event.clone(),
-                    signature: sig.to_vec(),
+                    signature,
                 },
             )?;
             j.verified(id)?.ok_or("retention event missing")?;

@@ -13,8 +13,14 @@ pub const PUBLISHED_SITE_ROUTE: &str = "published-site-v1";
 pub const PROJECTION_PROVIDER_ROUTE: &str = "mere.projection-provider";
 pub const BLOB_CUSTODY_ROUTE: &str = "blob-custody-v1";
 
-/// The derived key that signs kept document versions. `knot-versions` names the same one.
+/// The machine key that signs kept document versions. `knot-versions` names the same one.
+pub const VERSION_SIGNING_LABEL: &str = "document-versions";
+
+/// The main key's derived key that signed versions kept before that, which must still open.
 pub const VERSION_SIGNING_SALT: &str = "turnstone.document-retention.v1";
+
+/// The scope custody seals kept versions under. Without one it refuses to seal them.
+const SEAL_SCOPE: &str = "knot-editor.retained-content/custody-v1";
 
 pub fn claim_launch() {
     let _ = ostiary::launch::claim();
@@ -47,7 +53,10 @@ pub fn app_declaration() -> AppDeclaration {
                 CustodyOperation::Payload,
             ]
             .into(),
-            device_labels: vec![NamePattern::exact(crate::KNOT_DEVICE_LABEL)],
+            device_labels: vec![
+                NamePattern::exact(crate::KNOT_DEVICE_LABEL),
+                NamePattern::exact(VERSION_SIGNING_LABEL),
+            ],
             epoch: PersonalVaultKeys::requests()
                 .into_iter()
                 .map(|request| EpochUse {
@@ -57,6 +66,7 @@ pub fn app_declaration() -> AppDeclaration {
                 })
                 .collect(),
             acts: vec![SaltUse::persona(SaltPattern::Exact(VERSION_SIGNING_SALT.into()))],
+            payload_scope: Some(SEAL_SCOPE.into()),
             ..CustodyUse::default()
         },
     }
@@ -102,9 +112,11 @@ mod tests {
         assert_eq!(
             declaration.custody.acts,
             [SaltUse::persona(SaltPattern::Exact(VERSION_SIGNING_SALT.into()))],
-            "Knot signs only kept versions with the persona key"
+            "Knot uses the persona key only for kept versions"
         );
-        assert!(declaration.custody.device_labels.iter().any(|label| label.matches("knot")));
+        for label in ["knot", VERSION_SIGNING_LABEL] {
+            assert!(declaration.custody.device_labels.iter().any(|named| named.matches(label)));
+        }
         assert!(declaration.declares_route(&AppRouteId::new("mere/notes").unwrap()));
         assert!(declaration.declares_route(&AppRouteId::new(RESERVOIR_ROUTE).unwrap()));
         assert!(!declaration.declares_route(&AppRouteId::new("identity").unwrap()));

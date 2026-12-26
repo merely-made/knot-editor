@@ -12,9 +12,9 @@ mod catalog_folds;
 #[path = "context_navigation.rs"]
 mod context_navigation;
 use cambium::{
-    AnyView, CommandEvent, CommandMenuBarState, CommandState, GenetCtx, GenetElement, Keyed,
+    AnyView, CommandEvent, CommandMenuBarState, CommandPalette, GenetCtx, GenetElement, Keyed,
     Popover, PopoverEvent, PopoverPlacement, PopoverState, Slot, TextInput, WorkspaceModel, button,
-    el, lens, map_action, on_click, on_key, on_wheel, span, text_field_typed,
+    el, lens, map_action, on_key, on_wheel, span, text_field_typed,
     workspace_view_presented_with_marks,
 };
 use cambium::scope_navigation::{
@@ -318,15 +318,10 @@ pub struct DesktopState {
     pub scroll: crate::scroll_site::ScrollWorkspace,
     pub path: TextInput,
     pub save_as_path: TextInput,
-    pub(crate) command_palette: CommandState,
+    pub(crate) command_palette: CommandPalette,
     pub(crate) command_menu_bar: CommandMenuBarState,
     pub(crate) command_menu_compact: bool,
-    pub(crate) command_query: TextInput,
     pub(crate) command_palette_open: bool,
-    palette_last_revealed: Option<(String, String)>,
-    palette_focus_query: bool,
-    palette_restore_focus: bool,
-    palette_return_focus: Option<NodeId>,
     menu_return_focus: Option<NodeId>,
     menu_restore_focus: bool,
     last_content_focus: Option<NodeId>,
@@ -440,19 +435,12 @@ impl DesktopState {
             scroll: Default::default(),
             path,
             save_as_path: TextInput::default(),
-            command_palette: CommandState::default()
-                .with_label("Commands")
-                .with_id("knot-command-list"),
+            command_palette: empty_palette(),
             command_menu_bar: CommandMenuBarState::default()
                 .with_label("Knot commands")
                 .with_id("knot-command-menu-bar"),
             command_menu_compact: false,
-            command_query: TextInput::default(),
             command_palette_open: false,
-            palette_last_revealed: None,
-            palette_focus_query: false,
-            palette_restore_focus: false,
-            palette_return_focus: None,
             menu_return_focus: None,
             menu_restore_focus: false,
             last_content_focus: None,
@@ -1309,62 +1297,12 @@ impl DesktopState {
     }
 
     fn open_command_palette(&mut self) {
-        self.command_palette = CommandState::default()
-            .with_label("Commands")
-            .with_id("knot-command-list");
-        self.command_query = TextInput::default();
+        self.command_palette = empty_palette();
         self.command_palette_open = true;
-        self.palette_last_revealed = None;
-        self.palette_focus_query = true;
-        self.palette_restore_focus = false;
     }
 
     fn dismiss_command_palette(&mut self) {
         self.command_palette_open = false;
-        self.palette_last_revealed = None;
-        self.palette_focus_query = false;
-        self.palette_restore_focus = true;
-    }
-
-    fn move_palette_selection(&mut self, forward: bool) {
-        let query = self.command_query.text().to_lowercase();
-        let choices = commands::palette_items(&commands::groups(self));
-        let enabled: Vec<usize> = choices
-            .iter()
-            .filter(|item| item.label.to_lowercase().contains(&query))
-            .enumerate()
-            .filter_map(|(position, item)| (!item.disabled).then_some(position))
-            .collect();
-        let Some(first) = enabled.first().copied() else {
-            return;
-        };
-        let current = enabled
-            .iter()
-            .position(|position| *position == self.command_palette.selected);
-        self.command_palette.selected = match (current, forward) {
-            (Some(index), true) => enabled[(index + 1) % enabled.len()],
-            (Some(0), false) => *enabled.last().unwrap(),
-            (Some(index), false) => enabled[index - 1],
-            (None, _) => first,
-        };
-    }
-
-    fn activate_palette_selection(&mut self) {
-        let query = self.command_query.text().to_lowercase();
-        let filtered: Vec<_> = commands::palette_items(&commands::groups(self))
-            .into_iter()
-            .filter(|item| item.label.to_lowercase().contains(&query))
-            .collect();
-        let id = filtered
-            .iter()
-            .enumerate()
-            .find(|(position, item)| *position >= self.command_palette.selected && !item.disabled)
-            .or_else(|| filtered.iter().enumerate().find(|(_, item)| !item.disabled))
-            .map(|(_, item)| item.id.clone());
-        if let Some(id) = id {
-            self.dismiss_command_palette();
-            self.activate_command(&id);
-        }
     }
 
     pub(crate) fn path_popover_event(&mut self, command: PathCommand, event: PopoverEvent) {
@@ -5558,65 +5496,32 @@ fn path_popover(state: &DesktopState, command: PathCommand, hidden_trigger: bool
     )
 }
 
+fn empty_palette() -> CommandPalette {
+    CommandPalette::new("Commands").with_placeholder("Search commands")
+}
+
 fn command_palette_view(state: &DesktopState) -> DesktopView {
-    if !state.command_palette_open {
-        return Box::new(el("div", ()));
-    }
     let items = commands::palette_items(&commands::groups(state));
     let shown = items.clone();
-    let list: DesktopView = Box::new(map_action(
+    let palette = map_action(
         lens(
-            move |palette: &mut CommandState| cambium::command_palette(palette, &items),
+            move |palette: &mut CommandPalette| cambium::command_palette(palette, &items),
             |state: &mut DesktopState| &mut state.command_palette,
         ),
-        move |state: &mut DesktopState, event: CommandEvent| match event {
-            CommandEvent::Activate(path) | CommandEvent::Toggle(path) => {
-                let id = shown
-                    .get(path.first().copied().unwrap_or(usize::MAX))
-                    .map(|item| item.id.clone());
-                state.dismiss_command_palette();
-                if let Some(id) = id {
-                    state.activate_command(&id);
-                }
-            },
-            CommandEvent::Dismiss => state.dismiss_command_palette(),
+        move |state: &mut DesktopState, event: CommandEvent| {
+            state.dismiss_command_palette();
+            if let CommandEvent::Activate(path) | CommandEvent::Toggle(path) = event
+                && let Some(item) = path.first().and_then(|at| shown.get(*at))
+            {
+                state.activate_command(&item.id);
+            }
         },
-    ));
-    let dialog = el(
-        "div",
-        (
-            el(
-                "label",
-                (
-                    span("Search commands"),
-                    lens(
-                        |input: &mut TextInput| text_field_typed(input),
-                        |state: &mut DesktopState| &mut state.command_query,
-                    ),
-                ),
-            )
-            .attr("id", "knot-command-query")
-            .attr("class", "knot-command-query"),
-            list,
-        ),
+    );
+    Box::new(
+        el("div", palette)
+            .attr("id", "knot-command-palette")
+            .attr("class", "knot-command-palette"),
     )
-    .attr("id", "knot-command-palette")
-    .attr("class", "knot-command-palette")
-    .attr("role", "dialog")
-    .attr("aria-modal", "true")
-    .attr("aria-label", "Commands");
-    Box::new(el(
-        "div",
-        (
-            on_click(
-                el("div", ())
-                    .attr("class", "knot-command-backdrop")
-                    .attr("aria-hidden", "true"),
-                |state: &mut DesktopState, _| state.dismiss_command_palette(),
-            ),
-            dialog,
-        ),
-    ))
 }
 
 fn command_menu_bar_view(state: &DesktopState) -> DesktopView {
@@ -6267,61 +6172,6 @@ pub fn key_intercept(runner: &mut DesktopRunner, press: &KeyPress) -> bool {
         runner.update(crate::link_workflow::dismiss);
         return true;
     }
-    if runner.state().command_palette_open {
-        let query_focused = runner.focus().is_some_and(|focused| {
-            let dom = runner.dom();
-            ancestor_has_id(&*dom.borrow(), focused, "knot-command-query")
-        });
-        match press.key {
-            Key::Named(cambium_genet_winit_host::NamedKey::Escape) => {
-                runner.update(DesktopState::dismiss_command_palette);
-                return true;
-            },
-            Key::Named(cambium_genet_winit_host::NamedKey::Tab) => {
-                let target_id = if query_focused {
-                    "knot-command-list"
-                } else {
-                    "knot-command-query"
-                };
-                if let Some(target) = runner.focusables().into_iter().find(|node| {
-                    let dom = runner.dom();
-                    ancestor_has_id(&*dom.borrow(), *node, target_id)
-                }) {
-                    runner.set_focus(Some(target));
-                }
-                return true;
-            },
-            Key::Named(cambium_genet_winit_host::NamedKey::ArrowDown) if query_focused => {
-                runner.update(|state| state.move_palette_selection(true));
-                return true;
-            },
-            Key::Named(cambium_genet_winit_host::NamedKey::ArrowUp) if query_focused => {
-                runner.update(|state| state.move_palette_selection(false));
-                return true;
-            },
-            Key::Named(cambium_genet_winit_host::NamedKey::Enter) if query_focused => {
-                runner.update(DesktopState::activate_palette_selection);
-                return true;
-            },
-            _ => {},
-        }
-        if !query_focused
-            && ((matches!(press.key, Key::Character(_)) && !press.modifiers.is_command_chord())
-                || matches!(
-                    press.key,
-                    Key::Named(cambium_genet_winit_host::NamedKey::Backspace)
-                )
-                || (commands::shortcut_id(press).is_none() && press.modifiers.is_command_chord()))
-        {
-            if let Some(query) = runner.focusables().into_iter().find(|node| {
-                let dom = runner.dom();
-                ancestor_has_id(&*dom.borrow(), *node, "knot-command-query")
-            }) {
-                runner.set_focus(Some(query));
-            }
-            return false;
-        }
-    }
     if runner.state().command_chrome == CommandChrome::ClientTitlebar
         && !runner.state().command_palette_open
         && matches!(
@@ -6346,16 +6196,10 @@ pub fn key_intercept(runner: &mut DesktopRunner, press: &KeyPress) -> bool {
     let Some(id) = commands::shortcut_id(press) else {
         return false;
     };
-    if id == commands::PALETTE && !runner.state().command_palette_open {
-        let previous = runner.focus();
-        runner.update(|state| {
-            state.palette_return_focus = previous;
-            state.activate_command(id);
-        });
+    if !runner.state().command_palette_open {
+        runner.update(|state| state.activate_command(id));
     } else if id == commands::PALETTE {
         runner.update(DesktopState::dismiss_command_palette);
-    } else if !runner.state().command_palette_open {
-        runner.update(|state| state.activate_command(id));
     } else {
         return false;
     }
@@ -6389,10 +6233,7 @@ pub fn after_dispatch(
         ctx.runner.update(DesktopState::prune_tile_state);
     }
     crate::scroll_site::scroll_to_micron_jump(ctx);
-    sync_command_query(ctx);
-    reveal_palette_selection(ctx);
     focus_command_menu(ctx);
-    focus_command_palette(ctx);
     focus_path_field(ctx);
     if ctx.runner.state().link_form_focus_requested {
         ctx.runner
@@ -6497,121 +6338,6 @@ fn focus_path_field(
     };
     if let Some(target) = target {
         ctx.runner.set_focus(Some(target));
-    }
-}
-
-fn sync_command_query(
-    ctx: &mut AppCtx<'_, DesktopState, fn(&DesktopState) -> DesktopView, DesktopView>,
-) {
-    if !ctx.runner.state().command_palette_open {
-        return;
-    }
-    let query_focused = ctx.runner.focus().is_some_and(|focused| {
-        let dom = ctx.runner.dom();
-        ancestor_has_id(&*dom.borrow(), focused, "knot-command-query")
-    });
-    let text = ctx.runner.state().command_query.text();
-    let query = &ctx.runner.state().command_palette.query;
-    if text == query {
-        return;
-    }
-    if query_focused {
-        let text = text.to_owned();
-        ctx.runner.update(|state| {
-            state.command_palette.query = text;
-            state.command_palette.selected = 0;
-        });
-    } else {
-        let query = query.clone();
-        ctx.runner
-            .update(|state| state.command_query = TextInput::new(query));
-    }
-}
-
-fn reveal_palette_selection(
-    ctx: &mut AppCtx<'_, DesktopState, fn(&DesktopState) -> DesktopView, DesktopView>,
-) {
-    if !ctx.runner.state().command_palette_open {
-        return;
-    }
-    fn node_with_id<D: LayoutDom>(dom: &D, node: D::NodeId, id: &str) -> Option<D::NodeId> {
-        if dom.attribute(node, &Namespace::from(""), &LocalName::from("id")) == Some(id) {
-            return Some(node);
-        }
-        dom.dom_children(node)
-            .find_map(|child| node_with_id(dom, child, id))
-    }
-    let active_id = {
-        let dom = ctx.runner.dom();
-        let dom = dom.borrow();
-        node_with_id(&*dom, dom.document(), "knot-command-list")
-            .and_then(|list| {
-                dom.attribute(
-                    list,
-                    &Namespace::from(""),
-                    &LocalName::from("aria-activedescendant"),
-                )
-            })
-            .filter(|id| !id.is_empty())
-            .map(str::to_owned)
-    };
-    let Some(active_id) = active_id else {
-        return;
-    };
-    let marker = (ctx.runner.state().command_palette.query.clone(), active_id);
-    if ctx.runner.state().palette_last_revealed.as_ref() == Some(&marker) {
-        return;
-    }
-    ctx.runner
-        .update(|state| state.palette_last_revealed = Some(marker.clone()));
-    let selected = {
-        let dom = ctx.runner.dom();
-        let dom = dom.borrow();
-        node_with_id(&*dom, dom.document(), "knot-command-list")
-            .and_then(|list| node_with_id(&*dom, list, &marker.1))
-    };
-    if let Some(node) = selected {
-        ctx.scroll_into_view(node, ScrollAlign::Nearest);
-    }
-}
-
-fn focus_command_palette(
-    ctx: &mut AppCtx<'_, DesktopState, fn(&DesktopState) -> DesktopView, DesktopView>,
-) {
-    if ctx.runner.state().palette_focus_query {
-        let previous = ctx.runner.focus();
-        ctx.runner.update(|state| {
-            state.palette_focus_query = false;
-            if state.palette_return_focus.is_none() {
-                state.palette_return_focus = previous;
-            }
-        });
-        let target = ctx.runner.focusables().into_iter().find(|node| {
-            let dom = ctx.runner.dom();
-            let dom = dom.borrow();
-            is_text_control(&*dom, *node) && ancestor_has_id(&*dom, *node, "knot-command-query")
-        });
-        if let Some(target) = target {
-            ctx.runner.set_focus(Some(target));
-        }
-    } else if ctx.runner.state().palette_restore_focus {
-        let previous = ctx.runner.state().palette_return_focus;
-        ctx.runner.update(|state| {
-            state.palette_restore_focus = false;
-            state.palette_return_focus = None;
-        });
-        let focusables = ctx.runner.focusables();
-        let target = previous
-            .filter(|node| focusables.contains(node))
-            .or_else(|| {
-                focusables.iter().copied().find(|node| {
-                    let dom = ctx.runner.dom();
-                    ancestor_has_id(&*dom.borrow(), *node, "knot-command-palette-trigger")
-                })
-            });
-        if let Some(target) = target {
-            ctx.runner.set_focus(Some(target));
-        }
     }
 }
 
@@ -7423,12 +7149,14 @@ pub const DESKTOP_CSS: &str = concat!(
     "@media (max-width:700px) { .knot-title-context > .knot-context-navigation { flex-basis:120px; width:120px; max-width:120px; } }",
     "@media (max-width:760px) { .knot-client-titlebar .title-bar-ornament { display:none; } .knot-client-titlebar .title-bar-captions { margin-right:0; } .knot-client-titlebar .cambium-title-bar { gap:2px; } }",
     "    .knot-client-command-popovers { position:relative; height:0; width:0; overflow:visible; }",
-    ".knot-command-backdrop { position:fixed; left:0; top:0; right:0; bottom:0; z-index:199; background:#0004; }",
-    ".knot-command-palette { position:fixed; top:58px; left:0; right:0; margin:0 auto; z-index:200; display:flex; flex-direction:column; gap:8px; width:560px; max-width:88vw; max-height:72vh; box-sizing:border-box; overflow:visible; padding:12px; border:1px solid; border-radius:8px; box-shadow:0 12px 30px #0004; }",
-    ".knot-command-query { display:flex; flex-direction:column; gap:4px; }",
-    ".knot-command-query [role=\"textbox\"][data-cambium-text-value] { width:100%; box-sizing:border-box; }",
-    ".knot-command-palette .command-surface { display:flex; flex-direction:column; min-height:0; outline:none; }",
-    ".knot-command-palette .command-items { display:flex; flex-direction:column; max-height:56vh; overflow:auto; }",
+    ".knot-command-palette, .knot-command-palette .dialog-layer, .knot-command-palette .dialog-backdrop { position:fixed; left:0; top:0; right:0; bottom:0; }",
+    ".knot-command-palette { z-index:199; } .knot-command-palette .dialog-backdrop { background:#0004; }",
+    ".knot-command-palette .dialog-layer { display:flex; justify-content:center; align-items:flex-start; }",
+    ".knot-command-palette .command-palette { position:relative; margin-top:58px; display:flex; flex-direction:column; gap:8px; width:560px; max-width:88vw; max-height:72vh; box-sizing:border-box; padding:12px; border:1px solid; border-radius:8px; box-shadow:0 12px 30px #0004; }",
+    ".knot-command-palette .command-query { width:100%; box-sizing:border-box; flex:none; }",
+    ".knot-command-palette .command-items { display:flex; flex-direction:column; flex:1 1 auto; min-height:0; overflow:auto; }",
+    ".knot-command-palette .list-empty { padding:5px 8px; opacity:0.7; }",
+    ".knot-command-palette .only-spoken { position:absolute; width:1px; height:1px; overflow:hidden; white-space:nowrap; }",
     ".knot-command-palette .command-item { display:flex; align-items:center; gap:8px; min-height:28px; padding:5px 8px; border-radius:4px; }",
     ".knot-command-palette .command-label { flex:1; }",
     ".knot-command-palette .command-shortcut { opacity:0.7; }",

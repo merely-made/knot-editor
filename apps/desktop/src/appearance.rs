@@ -311,7 +311,7 @@ fn palette_css(
             "{scope} {{ background:{};color:{}; }} \
              {scope} button,{scope} input,{scope} [role=\"textbox\"][data-cambium-text-value] {{ background:{};color:{};border-color:{}; }} \
              {scope} button:hover {{ background:{}; }} \
-             {scope} .knot-writing-area,{scope} .knot-document-body textarea,{scope} .knot-document-body [data-cambium-text-value],{scope} .knot-document-read-only,{scope} .knot-path-popover,{scope} .knot-command-palette,{scope} .knot-folded-source,{scope} .knot-status-detail,{scope} .status-overflow-content,{scope} .mere-view-card,{scope} .mere-view-popover-layer .overlay-surface-panel {{ background:{};color:{};border-color:{}; }} \
+             {scope} .knot-writing-area,{scope} .knot-document-body textarea,{scope} .knot-document-body [data-cambium-text-value],{scope} .knot-document-read-only,{scope} .knot-path-popover,{scope} .command-palette,{scope} .knot-folded-source,{scope} .knot-status-detail,{scope} .status-overflow-content,{scope} .mere-view-card,{scope} .mere-view-popover-layer .overlay-surface-panel {{ background:{};color:{};border-color:{}; }} \
              {scope} .status-bar {{ border-color:{}; }} \
              {scope} .knot-catalog-error,{scope} .knot-review-error,{scope} .knot-retention-error,{scope} .knot-outline-error,{scope} .knot-preferences-error,{scope} .status-chip[data-severity=warning] {{ color:{}; }} \
              {scope} .status-chip[data-severity=refused] {{ color:{};border-color:{}; }} \

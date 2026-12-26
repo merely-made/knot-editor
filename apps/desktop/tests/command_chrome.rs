@@ -341,7 +341,7 @@ fn palette_arrow_selection_reveals_long_list_without_scrolling_workspace() {
 
     let (list_x, list_y, list_width, list_height) = h.painted_rect(list).expect("list rect");
     let (dialog_x, dialog_y, dialog_width, dialog_height) = h
-        .painted_rect(node(&h, &Selector::class("knot-command-palette")))
+        .painted_rect(node(&h, &Selector::class("command-palette")))
         .expect("dialog rect");
     assert!(dialog_x >= 0.0 && dialog_x + dialog_width <= 640.0);
     assert!(dialog_y >= 0.0 && dialog_y + dialog_height <= 340.0);

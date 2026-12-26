@@ -2813,6 +2813,7 @@ impl DesktopState {
             },
         }
         self.appearance = store.preferences().appearance.known.clone();
+        self.theme_session.looks.choices = store.preferences().own_preferences;
         self.theme_session.load_font_preferences(&self.appearance);
         self.collapse = store.preferences().collapse.clone();
         self.graph.layout = store.preferences().graph_layout.clone();
@@ -3229,6 +3230,22 @@ impl DesktopState {
         }
     }
 
+    /// Whether the theme that is shown is a dark one, which the system can decide.
+    pub fn is_dark(&self) -> bool {
+        self.theme_session.resolve(&self.appearance).mode.dark()
+    }
+
+    pub(crate) fn save_own_preferences(&mut self) {
+        let choices = self.theme_session.looks.choices;
+        if let Some(Err(error)) = self
+            .preferences
+            .as_mut()
+            .map(|store| store.save_own_preferences(choices))
+        {
+            self.message = Some(format!("Appearance not saved: {error}"));
+        }
+    }
+
     pub(crate) fn update_appearance(&mut self, change: impl FnOnce(&mut Appearance)) {
         let previous = self.appearance.clone();
         change(&mut self.appearance);
@@ -3260,10 +3277,11 @@ impl DesktopState {
         &mut self,
         choice: Result<tabard::theme::choice::ThemeChoice, String>,
     ) {
-        let result = choice.and_then(|choice| {
+        let result = choice.and_then(|asked| {
             let mut choice = self
                 .theme_session
-                .choice(&choice.theme_id, choice.theme_mode)?;
+                .choice(&asked.theme_id, asked.theme_mode)?;
+            choice.scheme_by_system = asked.scheme_by_system;
             choice.fonts = crate::theme_session::appearance_choice(&self.appearance).fonts;
             let mut candidate = self.appearance.clone();
             candidate.dark = choice
@@ -3285,9 +3303,9 @@ impl DesktopState {
     }
 
     pub fn apply_font_preferences(&mut self, fonts: tabard::typography::FontPreferences) {
-        let presentation = self.theme_session.resolve(&self.appearance);
         let mut candidate = self.appearance.clone();
         let mut choice = crate::theme_session::appearance_choice(&candidate);
+        let theme = self.theme_session.definition(&choice);
         choice.fonts = fonts.clone();
         candidate.theme_choice = Some(choice);
         let result = self.preferences.as_mut().map_or(Ok(()), |store| store.save_appearance(&candidate).map(|_| ()));
@@ -3302,7 +3320,7 @@ impl DesktopState {
                     }
                 }
                 self.theme_session.font_editor.applied(fonts);
-                self.theme_session.record_font_choice(&self.appearance, presentation);
+                self.theme_session.record_font_choice(&self.appearance, theme);
                 self.theme_session.notice = Some("Font roles applied to Knot.".into());
             },
             Err(error) => {
@@ -3329,7 +3347,8 @@ impl DesktopState {
         let Some(store) = self.preferences.as_mut() else {
             return;
         };
-        self.message = Some(match store.reset(&self.appearance) {
+        let own_preferences = self.theme_session.looks.choices;
+        self.message = Some(match store.reset(&self.appearance, own_preferences) {
             Ok(()) => format!("Preferences file reset: {}.", store.path().display()),
             Err(error) => format!("Preferences reset failed: {error}"),
         });
@@ -4716,6 +4735,8 @@ pub fn desktop_view(state: &DesktopState) -> DesktopView {
         } else {
             Box::new(el("div", ()))
         };
+        let by_system =
+            crate::theme_session::appearance_choice(&state.appearance).scheme_by_system;
         let preferences_note: DesktopView = match state
             .preferences
             .as_ref()
@@ -4755,14 +4776,25 @@ pub fn desktop_view(state: &DesktopState) -> DesktopView {
                                     appearance.theme_choice = None;
                                 });
                             })
-                            .attr("aria-pressed", (!appearance.dark).to_string()),
+                            .attr("aria-pressed", (!by_system && !appearance.dark).to_string()),
                             button("Dark", |state: &mut DesktopState, _| {
                                 state.update_appearance(|appearance| {
                                     appearance.dark = true;
                                     appearance.theme_choice = None;
                                 });
                             })
-                            .attr("aria-pressed", appearance.dark.to_string()),
+                            .attr("aria-pressed", (!by_system && appearance.dark).to_string()),
+                            button(
+                                crate::theme_session::system_scheme_label(state),
+                                |state: &mut DesktopState, _| {
+                                    let mut choice =
+                                        crate::theme_session::appearance_choice(&state.appearance);
+                                    choice.scheme_by_system = true;
+                                    state.select_theme_choice(Ok(choice));
+                                },
+                            )
+                            .attr("data-action", "scheme-by-system")
+                            .attr("aria-pressed", by_system.to_string()),
                             button("Highlight", |state: &mut DesktopState, _| {
                                 state.update_appearance(|appearance| {
                                     appearance.highlight = !appearance.highlight;
@@ -5244,7 +5276,7 @@ pub fn desktop_view(state: &DesktopState) -> DesktopView {
             "class",
             format!(
                 "{}{}",
-                state.appearance.root_class(),
+                crate::appearance::root_class(state.is_dark()),
                 if state.document().snapshot().format.native_source() {
                     " knot-native-site-mode"
                 } else {

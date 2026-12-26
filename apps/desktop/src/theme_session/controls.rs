@@ -20,8 +20,12 @@ pub fn appearance_controls(state: &DesktopState) -> DesktopView {
             let id = theme.id.clone();
             Box::new(
                 button(theme.name, move |state: &mut DesktopState, _| {
+                    let by_system = appearance_choice(&state.appearance).scheme_by_system;
                     let choice = state.theme_session.choice(&id, None);
-                    state.select_theme_choice(choice);
+                    state.select_theme_choice(choice.map(|choice| ThemeChoice {
+                        scheme_by_system: by_system,
+                        ..choice
+                    }));
                 })
                 .attr("data-theme-id", theme.id)
                 .attr("aria-pressed", selected.to_string()),
@@ -34,10 +38,16 @@ pub fn appearance_controls(state: &DesktopState) -> DesktopView {
             modes.push(mode);
         }
     }
+    // The one that was chosen, whatever the system makes of it.
+    let choice = appearance_choice(&state.appearance);
+    let chosen = choice
+        .theme_mode
+        .filter(|mode| modes.contains(mode))
+        .unwrap_or(resolved.mode);
     let mode_buttons: Vec<DesktopView> = modes
         .into_iter()
         .map(|mode| {
-            let active = mode == resolved.mode;
+            let active = !choice.scheme_by_system && mode == chosen;
             let id = resolved.theme.id.clone();
             let key = mode.as_key();
             Box::new(
@@ -56,6 +66,7 @@ pub fn appearance_controls(state: &DesktopState) -> DesktopView {
     let mut rows: Vec<DesktopView> = vec![
         Box::new(el("div", buttons).attr("class", "knot-theme-options")),
         Box::new(el("div", mode_buttons).attr("class", "knot-theme-options")),
+        preferences::rows(state),
     ];
     rows.push(Box::new(lens(
         |editor: &mut tabard_workshop::fonts::FontRoleEditor| {

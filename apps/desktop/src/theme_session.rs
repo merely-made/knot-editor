@@ -13,7 +13,7 @@ use tabard::theme::{
     registry::{Mode, ThemeSource},
     seed::default_mode_for_def,
 };
-use tabard::{Theme, ThemePresentation, resolve_theme_choice};
+use tabard::{Theme, ThemePresentation, resolve_theme_in};
 use tabard_workshop::{
     GRAPH_LEAF_KEY, PreviewScene, READER_LEAF_KEY, ReaderSpecimen, STYLESHEET_LEAF_KEY,
     StylesheetSpecimen, WorkshopState, embedded_workshop_view, workshop_stylesheet,
@@ -25,8 +25,10 @@ pub struct ThemeSession {
     pub workshop_open: bool,
     pub close_app: bool,
     pub notice: Option<String>,
+    pub looks: cambium::preferences::AppPreferences,
     library_path: Option<PathBuf>,
-    applied: Option<(ThemeChoice, Presentation)>,
+    /// The theme as it was when this choice was applied, or none if there was none to find.
+    applied: Option<(ThemeChoice, Option<Theme>)>,
     stylesheet_update: bool,
     pub font_editor: tabard_workshop::fonts::FontRoleEditor,
     pub available_fonts: Vec<String>,
@@ -42,6 +44,7 @@ impl Default for ThemeSession {
             workshop_open: false,
             close_app: false,
             notice: None,
+            looks: Default::default(),
             library_path: None,
             applied: None,
             stylesheet_update: false,
@@ -94,76 +97,51 @@ impl ThemeSession {
     }
     pub fn resolve(&self, appearance: &Appearance) -> Presentation {
         let choice = appearance_choice(appearance);
-        if let Some((applied, presentation)) = &self.applied {
-            if applied == &choice {
-                return presentation.clone();
-            }
-        }
-        if choice.theme_id != DEFAULT_THEME {
-            if let Some(workshop) = &self.workshop {
-                if workshop.registry().theme_def(&choice.theme_id).is_some() {
-                    if let Ok(resolved) = resolve_theme_choice(workshop.registry(), &choice) {
-                        let mut notice = (!resolved.diagnostics.is_empty()).then(|| {
-                            resolved
-                                .diagnostics
-                                .iter()
-                                .map(ToString::to_string)
-                                .collect::<Vec<_>>()
-                                .join(" ")
-                        });
-                        if matches!(
-                            &resolved.presentation,
-                            ThemePresentation::AuthoredStylesheet(_)
-                        ) {
-                            let graph_notice = "Authored CSS controls Knot's appearance. Graph nodes retain Knot's default palette because a stylesheet has no typed graph colors.";
-                            notice = Some(match notice {
-                                Some(previous) => format!("{previous} {graph_notice}"),
-                                None => graph_notice.into(),
-                            });
-                        }
-                        return Presentation {
-                            theme: resolved.theme,
-                            mode: resolved
-                                .resolved
-                                .theme_mode
-                                .expect("resolved mode is explicit"),
-                            presentation: resolved.presentation,
-                            notice,
-                        };
-                    }
-                }
-            }
-        }
-        let theme = default_theme();
+        let look = tabard_workshop::system_look(self.looks.now());
         let mut notices = Vec::new();
-        if choice.theme_id != DEFAULT_THEME {
-            notices.push(format!(
-                "Theme {} is unavailable; showing Knot's default. Your saved choice is retained.",
-                choice.theme_id
-            ));
+        let resolved = self
+            .definition(&choice)
+            .and_then(|theme| resolve_theme_in(theme, &choice, look).ok())
+            .unwrap_or_else(|| {
+                notices.push(format!(
+                    "Theme {} is unavailable; showing Knot's default. Your saved choice is retained.",
+                    choice.theme_id
+                ));
+                resolve_theme_in(default_theme(), &choice, look)
+                    .expect("Knot's built-in seeds are valid")
+            });
+        notices.extend(resolved.diagnostics.iter().map(ToString::to_string));
+        if let ThemePresentation::AuthoredStylesheet(_) = &resolved.presentation {
+            notices.push("Authored CSS controls Knot's appearance. Graph nodes retain Knot's default palette because a stylesheet has no typed graph colors.".into());
         }
-        if let Some(mode @ Mode::Custom(_)) = &choice.theme_mode {
-            notices.push(format!(
-                "Mode {} is unavailable; showing Light. Your requested mode is retained.",
-                mode.label()
-            ));
-        }
-        let mode = choice
-            .theme_mode
-            .filter(|mode| !matches!(mode, Mode::Custom(_)))
-            .unwrap_or(Mode::Light);
         Presentation {
-            presentation: theme
-                .presentation_for_mode(&mode)
-                .expect("Knot's built-in seeds are valid"),
-            theme,
-            mode,
+            theme: resolved.theme,
+            mode: resolved
+                .resolved
+                .theme_mode
+                .expect("resolved mode is explicit"),
+            presentation: resolved.presentation,
             notice: (!notices.is_empty()).then(|| notices.join(" ")),
         }
     }
+    /// The theme that a choice names, as it was when the choice was applied.
+    pub(crate) fn definition(&self, choice: &ThemeChoice) -> Option<Theme> {
+        if let Some((applied, theme)) = &self.applied
+            && applied == choice
+        {
+            return theme.clone();
+        }
+        if choice.theme_id == DEFAULT_THEME {
+            return Some(default_theme());
+        }
+        let registry = self.workshop.as_ref()?.registry();
+        registry.theme_def(&choice.theme_id).cloned()
+    }
     pub fn begin_edit(&mut self, appearance: &Appearance) -> Result<(), String> {
         let resolved = self.resolve(appearance);
-        self.applied = Some((appearance_choice(appearance), resolved.clone()));
+        let choice = appearance_choice(appearance);
+        let theme = self.definition(&choice);
+        self.applied = Some((choice, theme));
         let workshop = self
             .workshop
             .as_mut()
@@ -180,16 +158,14 @@ impl ThemeSession {
     }
     pub fn record_applied_choice(&mut self, appearance: &Appearance) {
         self.applied = None;
-        let presentation = self.resolve(appearance);
-        self.applied = Some((appearance_choice(appearance), presentation));
+        let choice = appearance_choice(appearance);
+        let theme = self.definition(&choice);
+        self.applied = Some((choice, theme));
         self.request_stylesheet_update();
     }
-    pub(crate) fn record_font_choice(
-        &mut self,
-        appearance: &Appearance,
-        presentation: Presentation,
-    ) {
-        self.applied = Some((appearance_choice(appearance), presentation));
+    /// Other fonts for the theme that is applied, which stays the one it was.
+    pub(crate) fn record_font_choice(&mut self, appearance: &Appearance, theme: Option<Theme>) {
+        self.applied = Some((appearance_choice(appearance), theme));
         self.request_stylesheet_update();
     }
     pub fn choice(&self, id: &str, mode: Option<Mode>) -> Result<ThemeChoice, String> {
@@ -247,7 +223,6 @@ pub fn stylesheet(state: &DesktopState) -> String {
         );
     }
     let resolved = state.theme_session.resolve(&state.appearance);
-    let theme_fonts = resolved.theme.typography.css_custom_properties();
     let app_fonts = appearance_choice(&state.appearance)
         .fonts
         .css_custom_properties(
@@ -255,8 +230,13 @@ pub fn stylesheet(state: &DesktopState) -> String {
             &crate::font_roles::defaults(),
         );
     let selected = match &resolved.presentation {
-        ThemePresentation::Derived(mode) => crate::appearance::selected_palette_css(&mode),
+        ThemePresentation::Derived(mode) => format!(
+            "{}{app_fonts}{}",
+            mode.css_custom_properties(),
+            crate::appearance::selected_palette_css(mode)
+        ),
         ThemePresentation::AuthoredStylesheet(rules) => {
+            let theme_fonts = resolved.theme.typography.css_custom_properties();
             let fallback = default_theme()
                 .palette_for_mode(&Mode::from_flags(
                     resolved.mode.dark(),
@@ -264,7 +244,8 @@ pub fn stylesheet(state: &DesktopState) -> String {
                 ))
                 .expect("canonical Knot fallback");
             format!(
-                "{}\n{}\n{}\n{}",
+                "{}{}\n{}\n{}\n{}",
+                fallback.css_custom_properties(),
                 crate::appearance::authored_role_css(&fallback),
                 theme_fonts,
                 app_fonts,
@@ -278,19 +259,13 @@ pub fn stylesheet(state: &DesktopState) -> String {
             )
         },
     };
-    let font_properties = if matches!(&resolved.presentation, ThemePresentation::Derived(_)) {
-        format!("{theme_fonts}{app_fonts}")
-    } else {
-        String::new()
-    };
     format!(
-        "{}{}{}{}{}{}",
+        "{}{}{}{}{}",
         crate::desktop_sheet(),
         UI_CSS,
         tabard_workshop::fonts::FONT_ROLE_CSS,
         crate::font_roles::ROLE_CSS,
-        selected,
-        font_properties
+        selected
     )
 }
 
@@ -402,6 +377,7 @@ pub fn after_dispatch_with_exporter(
     }
 }
 pub(crate) fn update_stylesheet(ctx: &mut Ctx<'_>) {
+    preferences::follow(ctx);
     if !ctx.runner.state().theme_session.stylesheet_update {
         return;
     }
@@ -511,5 +487,7 @@ pub(crate) fn caption_labels() -> cambium_genet_winit_host::CaptionLabels {
 }
 
 mod controls;
+pub(crate) mod preferences;
 
 pub use controls::appearance_controls;
+pub(crate) use preferences::system_scheme_label;

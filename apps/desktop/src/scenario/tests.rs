@@ -153,6 +153,7 @@ fn capture_projection_reads_current_bounded_facts_without_document_material() {
             .to_string()
     );
     state.appearance.dark = true;
+    state.appearance.theme_choice = None;
     state.appearance.measure = crate::appearance::Measure::Full;
     assert_eq!(capture_fields(&state)["theme_dark"], "true");
     assert_eq!(capture_fields(&state)["measure"], "full");

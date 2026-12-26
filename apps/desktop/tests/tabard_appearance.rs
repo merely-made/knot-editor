@@ -555,3 +555,5 @@ fn rendered_color(host: &Host, class: &str, property: &str, expected: tinct::Srg
 
 #[path = "tabard_appearance/theme_identity.rs"]
 mod theme_identity;
+#[path = "tabard_appearance/system_preferences.rs"]
+mod system_preferences;

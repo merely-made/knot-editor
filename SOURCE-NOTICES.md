@@ -253,6 +253,7 @@ SPDX-License-Identifier: MPL-2.0
 - `apps/desktop/src/scenario_startup.rs`
 - `apps/desktop/src/theme_session.rs`
 - `apps/desktop/src/theme_session/controls.rs`
+- `apps/desktop/src/theme_session/preferences.rs`
 - `apps/desktop/src/workspace_commands.rs`
 - `apps/desktop/src/workspace_commands/forme_command_tests.rs`
 - `apps/desktop/src/workspace_commands/tests.rs`
@@ -268,6 +269,7 @@ SPDX-License-Identifier: MPL-2.0
 - `apps/desktop/tests/scenario_lane.rs`
 - `apps/desktop/tests/scenario_lane/signed_history.rs`
 - `apps/desktop/tests/tabard_appearance.rs`
+- `apps/desktop/tests/tabard_appearance/system_preferences.rs`
 - `apps/desktop/tests/tabard_appearance/theme_identity.rs`
 - `apps/desktop/tests/typography_fonts.rs`
 - `apps/desktop/tests/workspace_forme.rs`

@@ -1,5 +1,6 @@
 use crate::appearance::Appearance;
 use crate::collapse::CollapsePreferences;
+use cambium::preferences::PreferenceChoices;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::io::Write;
@@ -8,11 +9,13 @@ use std::path::{Path, PathBuf};
 pub const PREFERENCES_FILE: &str = "preferences.json";
 pub const PREFERENCES_VERSION: u32 = 1;
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct DesktopPreferences {
     pub version: u32,
     pub appearance: StoredAppearance,
+    /// Contrast, text size and motion where a person wants them other than the system has them.
+    pub own_preferences: PreferenceChoices,
     pub collapse: CollapsePreferences,
     pub graph_layout: String,
     pub graph_folds: std::collections::BTreeMap<String, Vec<incipit::curation::FoldRecord>>,
@@ -38,6 +41,7 @@ impl Default for DesktopPreferences {
         Self {
             version: PREFERENCES_VERSION,
             appearance: StoredAppearance::default(),
+            own_preferences: PreferenceChoices::default(),
             collapse: CollapsePreferences::default(),
             graph_layout: mere_view::DEFAULT_LAYOUT.to_owned(),
             graph_folds: Default::default(),
@@ -223,6 +227,22 @@ impl PreferencesStore {
         Ok(true)
     }
 
+    pub fn save_own_preferences(&mut self, choices: PreferenceChoices) -> Result<bool, String> {
+        if self.saved.own_preferences == choices {
+            return Ok(false);
+        }
+        if let Some(why) = &self.unreadable {
+            return Err(format!(
+                "the preferences file could not be read ({why}); reset it in Appearance to save again"
+            ));
+        }
+        let mut next = self.saved.clone();
+        next.own_preferences = choices;
+        next.save(&self.path)?;
+        self.saved = next;
+        Ok(true)
+    }
+
     pub fn save_graph_folds(
         &mut self,
         scope: &str,
@@ -297,8 +317,15 @@ impl PreferencesStore {
         Ok(true)
     }
 
-    pub fn reset(&mut self, appearance: &Appearance) -> Result<(), String> {
-        let mut next = DesktopPreferences::default();
+    pub fn reset(
+        &mut self,
+        appearance: &Appearance,
+        own_preferences: PreferenceChoices,
+    ) -> Result<(), String> {
+        let mut next = DesktopPreferences {
+            own_preferences,
+            ..DesktopPreferences::default()
+        };
         next.appearance.known = appearance.clone();
         next.save(&self.path)?;
         self.saved = next;

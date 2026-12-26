@@ -158,12 +158,15 @@ fn a_malformed_file_yields_defaults_and_refuses_to_save_until_reset() {
     let refused = store.save_appearance(&changed()).unwrap_err();
     assert!(refused.contains("could not be read"), "{refused}");
     assert_eq!(std::fs::read_to_string(&path).unwrap(), malformed);
-    store.reset(&changed()).unwrap();
+    let larger = PreferenceChoices {
+        text_scale: Some(1.5),
+        ..PreferenceChoices::default()
+    };
+    store.reset(&changed(), larger).unwrap();
     assert_eq!(store.unreadable(), None);
-    assert_eq!(
-        DesktopPreferences::load(&path).unwrap().appearance.known,
-        changed()
-    );
+    let written = DesktopPreferences::load(&path).unwrap();
+    assert_eq!(written.appearance.known, changed());
+    assert_eq!(written.own_preferences, larger);
 }
 
 #[test]

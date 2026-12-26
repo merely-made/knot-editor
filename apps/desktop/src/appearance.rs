@@ -72,14 +72,6 @@ impl Appearance {
     pub const MIN_FONT_SIZE: u8 = 12;
     pub const MAX_FONT_SIZE: u8 = 24;
 
-    pub fn root_class(&self) -> &'static str {
-        if self.dark {
-            "knot-workspace knot-theme-dark"
-        } else {
-            "knot-workspace knot-theme-light"
-        }
-    }
-
     pub fn source_columns(&self, text: &str) -> Option<usize> {
         if self.follow_hard_wrap
             && let Some(column) = knot_document::hard_wrap_column(text)
@@ -113,6 +105,14 @@ impl Appearance {
                 .clamp(Self::MIN_FONT_SIZE, Self::MAX_FONT_SIZE),
             if self.relaxed { "1.7" } else { "1.35" },
         )
+    }
+}
+
+pub fn root_class(dark: bool) -> &'static str {
+    if dark {
+        "knot-workspace knot-theme-dark"
+    } else {
+        "knot-workspace knot-theme-light"
     }
 }
 

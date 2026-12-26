@@ -1891,7 +1891,7 @@ mod tests {
     fn workspace_composition(state: &DesktopState) -> DesktopView {
         Box::new(
             el("div", view(state, state.focused_key().unwrap()))
-                .attr("class", state.appearance.root_class()),
+                .attr("class", crate::appearance::root_class(state.is_dark())),
         )
     }
 

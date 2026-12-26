@@ -220,7 +220,7 @@ fn capture_fields(state: &DesktopState) -> std::collections::BTreeMap<String, St
             "source_blake3",
             blake3::hash(source.as_bytes()).to_hex().to_string(),
         ),
-        ("theme_dark", state.appearance.dark.to_string()),
+        ("theme_dark", state.is_dark().to_string()),
         ("theme_id", choice.theme_id),
         ("theme_mode", theme_mode),
         ("font_size", state.appearance.font_size.to_string()),

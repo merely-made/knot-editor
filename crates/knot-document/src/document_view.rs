@@ -399,6 +399,7 @@ pub fn knot_document_view_with_status(
                     lens(
                         move |input: &mut TextInput| {
                             editable_document_textarea(input, highlight_note, &markdown)
+                                .attr("aria-label", "Document text")
                         },
                         move |state: &mut KnotDocumentSurfaceState| {
                             let input = state.session.input();
@@ -419,9 +420,7 @@ pub fn knot_document_view_with_status(
                     },
                 )
             })
-            .attr("class", "knot-document-body")
-            .attr("role", "textbox")
-            .attr("aria-label", "Document text"),
+            .attr("class", "knot-document-body"),
         )
     };
     let section = match status {

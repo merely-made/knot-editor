@@ -162,6 +162,29 @@ fn read_only_view_has_no_editable_textbox_or_save_button() {
 }
 
 #[test]
+fn the_name_of_the_text_is_on_the_field_that_takes_the_keys() {
+    let dom: DomHandle = Rc::new(RefCell::new(ScriptedDom::new()));
+    let state = KnotDocumentSurfaceState::new(KnotDocumentSession::scratch("memory:name", "Text"));
+    let runner = GenetAppRunner::new(dom.clone(), knot_document_view, state);
+    let rendered = dom.borrow();
+    let field = editable_field(&rendered, runner.root()).expect("the text");
+    let said = |node, name| {
+        let mut attributes = rendered.attributes(node);
+        let attribute = attributes.find(|attribute| &*attribute.name.local == name);
+        attribute.map(|attribute| attribute.value.to_owned())
+    };
+    assert_eq!(said(field, "role").as_deref(), Some("textbox"));
+    assert_eq!(said(field, "aria-label").as_deref(), Some("Document text"));
+    assert!(runner.focusables().contains(&field));
+    let around = rendered.parent(field).expect("the body");
+    assert_eq!(
+        said(around, "role"),
+        None,
+        "one text field, and not one in another"
+    );
+}
+
+#[test]
 fn host_owned_status_leaves_the_row_and_save_to_the_host() {
     for (status, shown) in [
         (KnotDocumentStatus::Embedded, true),

@@ -10342,6 +10342,11 @@ mod tests {
         ));
         host.layout_at(900.0, 640.0);
         assert!(host.click_on(&Selector::role("button").containing("Show Outline")));
+        let row =
+            Selector::class("knot-outline-row").with_attr("aria-label", "Heading level 1: First");
+        let (x, y) = host.resolve(&row).expect("the first heading's row");
+        host.press_at(x, y);
+        // The text changes while the button is held, so the click comes to a row of the old one.
         host.update(|state| {
             state
                 .document_mut()
@@ -10351,9 +10356,7 @@ mod tests {
                 .insert_str("changed");
         });
         let before = host.state().document().snapshot();
-        assert!(host.click_on(
-            &Selector::class("knot-outline-row").with_attr("aria-label", "Heading level 1: First")
-        ));
+        host.release_at(x, y);
         assert_eq!(host.state().document().snapshot(), before);
         let dom = host.runner().dom();
         let dom = dom.borrow();

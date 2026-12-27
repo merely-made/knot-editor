@@ -8,6 +8,8 @@ use knot_composition::retention::RecipeScenePresentation;
 use sprigging::{ColorF, GraphViewport};
 use std::collections::{BTreeMap, BTreeSet};
 
+mod viewport;
+
 const SCENE_LEAF_KEY: u64 = 0x4b4e_4f54_5343_454e;
 const SCENE_WIDTH: u32 = 220;
 const SCENE_HEIGHT: u32 = 200;
@@ -36,6 +38,7 @@ enum SceneAction {
     DemoteSelected,
     Pan(f32, f32),
     Zoom(f32),
+    ZoomAt(f32, (f32, f32)),
     Fit,
     Reset,
     MoveOccurrence { id: String, position: (f32, f32) },
@@ -62,13 +65,6 @@ fn color_for_layer(layer: &SceneLayer) -> ColorF {
             a: 1.0,
         },
     }
-}
-
-fn normalized(value: f32, origin: f32, extent: f32) -> f32 {
-    if !value.is_finite() || !origin.is_finite() || !extent.is_finite() || extent <= f32::EPSILON {
-        return 0.5;
-    }
-    ((value - origin) / extent).clamp(0.0, 1.0)
 }
 
 #[cfg(test)]
@@ -107,16 +103,9 @@ fn swatch_with_preview(
         else {
             continue;
         };
-        let Some(item) = scene.items.get(instance.0 as usize) else {
-            continue;
-        };
-        let foot = item.footprint.bounds().unwrap_or_default();
-        let x = item.transform.translate.x + foot.origin.x + foot.size.w / 2.0;
-        let y = item.transform.translate.y + foot.origin.y + foot.size.h / 2.0;
-        let default_position = (
-            normalized(x, scene.bounds.origin.x, scene.bounds.size.w),
-            normalized(y, scene.bounds.origin.y, scene.bounds.size.h),
-        );
+        let Some(at) = scenery::unit::world_centre(scene, *instance) else {continue};
+        let unit = scenery::unit::UnitFrame::new(scene.bounds, 0.0).project(at);
+        let default_position = (unit.x.clamp(0.0,1.0),unit.y.clamp(0.0,1.0));
         let position = drag
             .filter(|drag| drag.before == *material && drag.id == occurrence.occurrence_id)
             .and_then(|drag| drag.preview)
@@ -378,15 +367,16 @@ fn apply_action(
             presentation.pan_y =
                 (f64::from(presentation.pan_y) + f64::from(dy)).clamp(-4.0, 4.0) as f32;
         },
-        SceneAction::Zoom(factor) => {
-            if !factor.is_finite() || factor <= 0.0 {
-                return Err("Scene zoom factor must be finite and positive.".into());
-            }
-            let presentation = candidate
-                .presentation
-                .get_or_insert_with(RecipeScenePresentation::default);
-            presentation.zoom =
-                (f64::from(presentation.zoom) * f64::from(factor)).clamp(0.25, 4.0) as f32;
+        SceneAction::Zoom(factor) | SceneAction::ZoomAt(factor, _) => {
+            let anchor = match action {
+                SceneAction::ZoomAt(_, anchor) => Some(anchor),
+                _ => None,
+            };
+            viewport::zoom(
+                candidate.presentation.get_or_insert_with(RecipeScenePresentation::default),
+                factor,
+                anchor,
+            )?;
         },
         SceneAction::Fit => {
             let presentation = candidate
@@ -461,7 +451,7 @@ fn apply_canvas_event(
             SceneAction::SelectRelationship(id)
         },
         GraphCanvasEvent::Pan { delta } => SceneAction::Pan(delta.0, delta.1),
-        GraphCanvasEvent::Zoom { factor } => SceneAction::Zoom(factor),
+        GraphCanvasEvent::Zoom { factor, anchor } => SceneAction::ZoomAt(factor, anchor),
         GraphCanvasEvent::Drag(drag) => {
             if drag.phase != PointerPhase::Up || !swatch_node_visible(material, compiled, &drag.id)
             {

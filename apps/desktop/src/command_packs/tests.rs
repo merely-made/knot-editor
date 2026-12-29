@@ -1,9 +1,11 @@
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use cambium::{CommandItem, TextCommand};
 use cambium_genet_winit_host::WindowCommands;
-use knot_document::{KnotDocumentIntentV1, KnotDocumentSession};
+use knot_document::{DocumentCheckpointHooks, KnotDocumentIntentV1, KnotDocumentSession};
 
 use super::*;
 
@@ -106,6 +108,116 @@ fn a_granted_pack_edits_three_ranges_as_one_undo_step() {
     assert_eq!(f.text(), CURLY);
     f.state.activate_command("file.save");
     assert_eq!(fs::read_to_string(&f.path).unwrap(), CURLY);
+}
+
+#[test]
+fn a_macro_keeps_the_unsaved_draft_once_before_the_batch_without_writing_the_file() {
+    let mut f = fixture();
+    let root = copy_fixture("typographer", f.dir.path());
+    f.install(&root, Level::Conformant);
+    let path = f.path.canonicalize().unwrap();
+    let hooks = Arc::new(knot_versions::fixture::connected_bridge(
+        &f.dir.path().join("history"),
+    ));
+    f.state
+        .document_mut()
+        .attach_checkpoint_hooks(hooks.clone());
+    f.state
+        .document_mut()
+        .apply(KnotDocumentIntentV1::Edit(TextCommand::Insert(
+            "Draft: ".into(),
+        )))
+        .unwrap();
+    let draft = f.text();
+    assert_ne!(draft, SOURCE);
+
+    f.state.activate_command("typographer:quotes");
+    assert_eq!(f.text(), draft.replace(SOURCE, CURLY));
+    let start = Instant::now();
+    while hooks.version_status(&path).as_deref() != Some("Version kept") {
+        assert!(
+            start.elapsed() < Duration::from_secs(30),
+            "pre-macro version did not settle: {:?}",
+            hooks.version_status(&path)
+        );
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let versions = hooks.versions(&path).unwrap();
+    assert_eq!(versions.len(), 1);
+    assert!(versions[0].1.contains("BeforeMacro"), "{versions:?}");
+    assert_eq!(
+        hooks.open_version(&versions[0].0).unwrap().0,
+        draft.as_bytes()
+    );
+    assert_eq!(fs::read_to_string(&path).unwrap(), SOURCE);
+    f.state.activate_command("edit.undo");
+    assert_eq!(f.text(), draft);
+    f.state.activate_command("edit.undo");
+    assert_eq!(f.text(), SOURCE);
+}
+
+#[test]
+fn only_an_admitted_text_change_requests_automatic_macro_history() {
+    use knot_document::KnotDocumentCheckpointSourceV1 as Snapshot;
+    use std::sync::Mutex;
+
+    #[derive(Default)]
+    struct Observer(Mutex<Vec<String>>);
+    impl DocumentCheckpointHooks for Observer {
+        fn prepare_save(&self, _: &Path, _: Snapshot) -> Result<String, String> {
+            panic!("a macro must not save")
+        }
+        fn finish_save(&self, _: &str, _: bool) -> Result<String, String> {
+            panic!("a macro must not save")
+        }
+        fn keep(&self, _: &Path, _: Snapshot, reason: &str) -> Result<String, String> {
+            self.0.lock().unwrap().push(reason.into());
+            Ok("Automatic capture disabled".into())
+        }
+        fn accepted_edit(&self, _: &Path) -> Result<(), String> {
+            self.0.lock().unwrap().push("edit".into());
+            Ok(())
+        }
+    }
+    let mut f = fixture();
+    let root = copy_fixture("typographer", f.dir.path());
+    f.install(&root, Level::Conformant);
+    let hooks = Arc::new(Observer::default());
+    f.state
+        .document_mut()
+        .attach_checkpoint_hooks(hooks.clone());
+    let same = write_pack(
+        f.dir.path(),
+        "same",
+        "commands = [\"knot.source.edit\"]",
+        "command(\"knot.source.edit\", \"0 3\\nShe\")",
+    );
+    f.install(&same, Level::Conformant);
+    f.state.activate_command("same:run");
+    assert!(f.message().contains("1 edit."), "{}", f.message());
+    assert_eq!(f.text(), SOURCE);
+    f.state
+        .document_mut()
+        .apply(KnotDocumentIntentV1::Edit(TextCommand::SetComposition {
+            text: "未".into(),
+            selection: None,
+        }))
+        .unwrap();
+    f.state.activate_command("typographer:quotes");
+    assert!(f.message().contains("composition"), "{}", f.message());
+    assert!(hooks.0.lock().unwrap().is_empty());
+
+    f.state
+        .document_mut()
+        .apply(KnotDocumentIntentV1::Edit(TextCommand::CancelComposition))
+        .unwrap();
+    f.state.activate_command("typographer:quotes");
+    assert_eq!(f.text(), CURLY);
+    f.state.activate_command("typographer:quotes");
+    assert!(f.message().contains("made no changes"), "{}", f.message());
+    assert_eq!(*hooks.0.lock().unwrap(), ["pre-macro", "edit"]);
+    f.state.activate_command("edit.undo");
+    assert_eq!(f.text(), SOURCE);
 }
 
 #[test]

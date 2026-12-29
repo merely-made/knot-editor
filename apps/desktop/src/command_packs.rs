@@ -193,10 +193,7 @@ impl DesktopState {
         }
         let count = edits.len();
         let proposal = base.propose(edits).map_err(|error| error.to_string())?;
-        let receipt = self
-            .document_mut()
-            .session_mut()
-            .apply_source_batch(&proposal)?;
+        let receipt = self.document_mut().apply_macro_batch(&proposal)?;
         let outcome = RunOutcome {
             target: Some(document.clone()),
             changed: vec![document],

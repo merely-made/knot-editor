@@ -1,8 +1,8 @@
 # Macro packs plan: Knot hosts Lua command packs
 
 **Date:** 2026-12-07
-**Status (2026-12-07):** plan. Nothing built. Written for an implementer (Codex) to work from
-without the chat that produced it.
+**Status (2026-12-29):** landed. MP0–MP3 shipped on December 8. Command packs now use
+the configurable pre-macro checkpoint in [the application workspace plan](2026-11-02_application_workspace_plan.md#native-authoring-and-checkpoints-2026-12-13-open).
 
 **For:** writer-invoked macros in Knot. A Lua command pack installs at runtime, its commands
 show in Knot's palette, and a command the writer runs returns a source-edit proposal that Knot
@@ -22,7 +22,7 @@ Receipts from this plan's runs go to `Code/testing/knot-editor/receipts/` with a
 `archive_docs/receipts/2026-12-07_macro_packs_plan_receipts.md` (DOC_POLICY addendum), never
 into this plan.
 
-## What already exists
+## Starting point (2026-12-07)
 
 - **Graphshell's command packs** (`repos/graphshell/design_docs/graphshell_docs/implementation_strategy/2026-11-24_command_packs_plan.md`,
   landed). A pack is a directory with `mod.toml` (`abi = 1`, `mod_type = "lua"`, `[grants]
@@ -248,6 +248,12 @@ packs" command.
 
 ## Findings
 
+- **Before a macro (2026-12-29, document-checkpoints D21).** The desktop pack runner
+  called the session directly, bypassing history. `KnotDocumentSurfaceState::apply_macro_batch`
+  in `crates/knot-document/src/source_edit.rs` checks the whole proposal before requesting
+  `pre-macro` for a file with history hooks. A rejected, empty or byte-identical batch
+  requests nothing. The history provider applies the trigger setting and reports capture
+  errors separately. The batch remains one undo step and does not save the file.
 - **Undo label (MP2 step 7):** Cambium's undo journal stores snapshots, not named steps, so it
   cannot carry a label. None was added; the pack and command live in the provenance log and the
   status message instead.
@@ -282,3 +288,5 @@ packs" command.
   windowless (`macro_pack_scenario_edits_undoes_refuses_and_reloads`), against Graphshell
   `cff36856a` (receipts: `archive_docs/receipts/2026-12-07_macro_packs_plan_receipts.md`). The
   plan has landed.
+- 2026-12-29: wired pre-macro history into the desktop command path. The command-pack
+  tests reopen the prior unsaved draft and check that the file stays unchanged.

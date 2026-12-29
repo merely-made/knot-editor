@@ -177,11 +177,7 @@ fn the_name_of_the_text_is_on_the_field_that_takes_the_keys() {
     assert_eq!(said(field, "aria-label").as_deref(), Some("Document text"));
     assert!(runner.focusables().contains(&field));
     let around = rendered.parent(field).expect("the body");
-    assert_eq!(
-        said(around, "role"),
-        None,
-        "one text field, and not one in another"
-    );
+    assert_eq!(said(around, "role"), None, "one text field, and not one in another");
 }
 
 #[test]

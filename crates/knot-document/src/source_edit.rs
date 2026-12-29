@@ -1,8 +1,11 @@
-use crate::{KnotDocumentIntentV1, KnotDocumentSession, KnotDocumentWritePostureV1};
+use crate::{
+    KnotDocumentIntentV1, KnotDocumentSession, KnotDocumentSurfaceState, KnotDocumentWritePostureV1,
+};
 use cambium::{CaretSelection, TextCommand};
 use mere_source_edit::{
-    ChangedRange, EditReceipt, Proposal, SourceSnapshot, SourceStamp, TextEdit,
+    Application, ChangedRange, EditReceipt, Proposal, SourceSnapshot, SourceStamp, TextEdit,
 };
+use std::ops::Range;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 static NEXT_INSTANCE: AtomicU64 = AtomicU64::new(1);
@@ -30,6 +33,32 @@ impl SourceVersion {
             .revision
             .checked_add(1)
             .expect("source revision exhausted");
+    }
+}
+
+struct PreparedBatch {
+    application: Application,
+    original: Range<usize>,
+    replacement: Range<usize>,
+}
+
+impl KnotDocumentSurfaceState {
+    /// Checkpoint the current draft only once the pack's edits are ready to apply.
+    ///
+    /// # Errors
+    /// Refuses an invalid or stale proposal, a read-only source or active composition.
+    pub fn apply_macro_batch(&mut self, proposal: &Proposal) -> Result<EditReceipt, String> {
+        let batch = self.session().prepare_source_batch(proposal)?;
+        let changed = batch.application.text != self.session().input().text();
+        if changed && self.has_checkpoint_hooks() && self.session().source_path().is_some() {
+            // Like a pre-reload capture, this reports history errors separately from the edit.
+            let _ = self.keep_version("pre-macro");
+        }
+        let receipt = self.session_mut().commit_source_batch(batch);
+        if changed {
+            self.note_accepted_edit();
+        }
+        Ok(receipt)
     }
 }
 
@@ -101,11 +130,12 @@ impl KnotDocumentSession {
     }
 
     pub fn apply_source_batch(&mut self, proposal: &Proposal) -> Result<EditReceipt, String> {
+        let batch = self.prepare_source_batch(proposal)?;
+        Ok(self.commit_source_batch(batch))
+    }
+
+    fn prepare_source_batch(&self, proposal: &Proposal) -> Result<PreparedBatch, String> {
         self.check_proposal_authority()?;
-        let (Some(first), Some(last)) = (proposal.edits().first(), proposal.edits().last()) else {
-            return Err("the proposal makes no edits".into());
-        };
-        let span = first.start..last.end;
         let application = proposal
             .application(&self.source_stamp(), self.editor.source())
             .map_err(|error| error.to_string())?;
@@ -113,13 +143,24 @@ impl KnotDocumentSession {
         let (Some(head), Some(tail)) = (ranges.first(), ranges.last()) else {
             return Err("the proposal makes no edits".into());
         };
-        let text = &application.text[head.result_start..tail.result_end];
-        let after = map_selection(self.editor.selection(), ranges);
-        self.editor.input_mut().replace_range(span, text, after);
+        Ok(PreparedBatch {
+            original: head.base_start..tail.base_end,
+            replacement: head.result_start..tail.result_end,
+            application,
+        })
+    }
+
+    fn commit_source_batch(&mut self, batch: PreparedBatch) -> EditReceipt {
+        let application = batch.application;
+        let text = &application.text[batch.replacement];
+        let after = map_selection(self.editor.selection(), &application.receipt.ranges);
+        self.editor
+            .input_mut()
+            .replace_range(batch.original, text, after);
         debug_assert_eq!(self.editor.source(), application.text);
         self.refusal = None;
         self.source_version.revision = application.receipt.result.revision;
-        Ok(application.receipt)
+        application.receipt
     }
 
     fn checked_selection_range(

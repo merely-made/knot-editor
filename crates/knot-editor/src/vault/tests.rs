@@ -16,6 +16,7 @@ fn note() -> VaultDocument {
 #[test]
 fn a_late_machine_requests_only_the_generation_on_the_record_or_edit() {
     use std::sync::{Arc, Mutex};
+    use generations::Selection;
     let temp = tempdir().unwrap();
     let old = uuid::Uuid::from_bytes([1; 16]);
     let current = uuid::Uuid::from_bytes([3; 16]);
@@ -27,10 +28,10 @@ fn a_late_machine_requests_only_the_generation_on_the_record_or_edit() {
     let requests = Arc::new(Mutex::new(Vec::new()));
     let observed = Arc::clone(&requests);
     let release: Release = Arc::new(move |generation| {
-        observed.lock().unwrap().push(generation);
+        observed.lock().unwrap().push(generation.clone());
         match generation {
-            Some(id) if id == old => Ok((old, Zeroizing::new([1; 32]))),
-            None => Ok((current, Zeroizing::new([3; 32]))),
+            Selection::Exact(id) if id == old => Ok((old, Zeroizing::new([1; 32]))),
+            Selection::Current => Ok((current, Zeroizing::new([3; 32]))),
             _ => Err("not kept".into()),
         }
     });
@@ -39,7 +40,7 @@ fn a_late_machine_requests_only_the_generation_on_the_record_or_edit() {
     assert_eq!(late.body("field-note"), Some(note().body.as_slice()));
     assert_eq!(late.unseal_sync_payload(b"place", &edit).unwrap(), b"before");
     assert_eq!(late.unseal_local_storage(b"index", &local).unwrap(), b"checkpoint");
-    assert_eq!(&*requests.lock().unwrap(), &[Some(old); 3]);
+    assert_eq!(&*requests.lock().unwrap(), &vec![Selection::Exact(old); 3]);
     late.put(note()).unwrap();
     assert_eq!(SealedRecordStorage::record_epoch(temp.path(), INDEX_PATH).unwrap(), Some(current));
     let newer = late.seal_sync_payload(b"place", b"after").unwrap();
@@ -50,6 +51,7 @@ fn a_late_machine_requests_only_the_generation_on_the_record_or_edit() {
     let p = relabelled.windows(16).position(|bytes| bytes == current.as_bytes()).unwrap();
     relabelled[p..p+16].copy_from_slice(old.as_bytes());
     assert!(late.unseal_sync_payload(b"place", &relabelled).is_err());
+    assert!(requests.lock().unwrap().iter().all(|r| !matches!(r, Selection::Unmarked(_))));
     late.lock();
     assert!(late.unlock([3; 32]).is_err());
     let count = requests.lock().unwrap().len();
@@ -70,6 +72,58 @@ fn an_open_vault_uses_the_new_head_for_every_write_after_rotation() {
     let kept = KnotVault::open_released(temp.path(), new, [2; 32], None).unwrap();
     assert_eq!(kept.unseal_sync_payload(b"app", &message).unwrap(), b"after");
     assert!(KnotVault::open_released(temp.path(), old, [1; 32], None).is_err());
+}
+
+#[test]
+fn unmarked_records_and_edits_request_a_match_without_rewriting_the_original() {
+    use castellan_client::custody::{KeyMatch, UnmarkedKind};
+    use generations::Selection;
+    use std::sync::{Arc, Mutex};
+
+    let temp = tempdir().unwrap();
+    let old = uuid::Uuid::from_bytes([1; 16]);
+    let current = uuid::Uuid::from_bytes([3; 16]);
+    let mut before = KnotVault::open(temp.path(), [1; 32]).unwrap();
+    before.put(note()).unwrap();
+    let sync = before.seal_sync_payload(b"place", b"edit").unwrap();
+    let local = before.seal_local_storage(b"index", b"checkpoint").unwrap();
+    drop(before);
+    let original = fs::read(temp.path().join(INDEX_PATH)).unwrap();
+    assert!(KnotVault::open_released(temp.path(), current, [3; 32], None).is_err());
+    let calls = Arc::new(Mutex::new(Vec::new()));
+    let seen = calls.clone();
+    let release: Release = Arc::new(move |selection| {
+        let Selection::Unmarked(KeyMatch::Item { kind, binding, sealed }) = selection else {
+            return Err("only a match was expected".into());
+        };
+        seen.lock().unwrap().push(kind);
+        let key = [1; 32];
+        let valid = match kind {
+            UnmarkedKind::Record => SealedRecordStorage::authenticates_unmarked(
+                &key, &binding, &sealed,
+            ),
+            _ => {
+                let sync = blake3::derive_key(SYNC_KEY_CONTEXT, &key);
+                let derived = if kind == UnmarkedKind::KnotLocal {
+                    blake3::derive_key(LOCAL_STORAGE_KEY_CONTEXT, &sync)
+                } else {
+                    sync
+                };
+                unseal_bytes(&derived, &binding, &sealed).is_ok()
+            }
+        };
+        valid.then_some((old, Zeroizing::new(key))).ok_or("refused".into())
+    });
+    let late = KnotVault::open_released(temp.path(), current, [3; 32], Some(release)).unwrap();
+    assert_eq!(late.body("field-note"), Some(note().body.as_slice()));
+    assert_eq!(late.unseal_sync_payload(b"place", &sync).unwrap(), b"edit");
+    assert_eq!(late.unseal_local_storage(b"index", &local).unwrap(), b"checkpoint");
+    assert_eq!(&*calls.lock().unwrap(), &[
+        UnmarkedKind::Record, UnmarkedKind::KnotSync, UnmarkedKind::KnotLocal,
+    ]);
+    assert!(late.unseal_sync_payload(b"other", &sync).is_err());
+    assert!(late.unseal_local_storage(b"place", &sync).is_err());
+    assert_eq!(fs::read(temp.path().join(INDEX_PATH)).unwrap(), original);
 }
 
 #[test]

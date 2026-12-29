@@ -1,7 +1,7 @@
 //! A single custody connection for the lifetime of the open vault. A sync
 //! projection can run in Tokio, so the blocking client's runtime lives here.
 use super::{KNOT_APP_ID, VAULT_KEY_CONTEXT, custody_error};
-use crate::vault::generations::Release;
+use crate::vault::generations::{Release, Selection};
 use castellan_client::custody::EpochKeyRequest;
 use castellan_client::custody_client::BlockingCustodyClient;
 use ostiary::app_admission::AppId;
@@ -13,7 +13,7 @@ use zeroize::Zeroizing;
 type Answer = Result<(Uuid, Zeroizing<[u8; 32]>), String>;
 
 pub(super) fn worker(persona: PersonaId, label: Option<String>) -> Result<Release, String> {
-    let (send, receive) = mpsc::sync_channel::<(Option<Uuid>, mpsc::Sender<Answer>)>(0);
+    let (send, receive) = mpsc::sync_channel::<(Selection, mpsc::Sender<Answer>)>(0);
     std::thread::Builder::new()
         .name("knot-vault-key".into())
         .spawn(move || {
@@ -42,7 +42,7 @@ fn request(
     client: &mut Option<BlockingCustodyClient>,
     persona: PersonaId,
     label: Option<String>,
-    generation: Option<Uuid>,
+    selection: Selection,
 ) -> Answer {
     let client = match client {
         Some(client) => client,
@@ -55,7 +55,11 @@ fn request(
         ),
     };
     let mut request = EpochKeyRequest::secret(VAULT_KEY_CONTEXT, false);
-    request.generation = generation;
+    match selection {
+        Selection::Current => {}
+        Selection::Exact(id) => request.generation = Some(id),
+        Selection::Unmarked(item) => request.unmarked = Some(item),
+    }
     let mut keys = client
         .release_epoch_keys(*persona.as_uuid(), label, vec![request])
         .map_err(custody_error)?;

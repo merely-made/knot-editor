@@ -14,6 +14,65 @@ fn note() -> VaultDocument {
 }
 
 #[test]
+fn a_late_machine_requests_only_the_generation_on_the_record_or_edit() {
+    use std::sync::{Arc, Mutex};
+    let temp = tempdir().unwrap();
+    let old = uuid::Uuid::from_bytes([1; 16]);
+    let current = uuid::Uuid::from_bytes([3; 16]);
+    let mut first = KnotVault::open_released(temp.path(), old, [1; 32], None).unwrap();
+    first.put(note()).unwrap();
+    let edit = first.seal_sync_payload(b"place", b"before").unwrap();
+    let local = first.seal_local_storage(b"index", b"checkpoint").unwrap();
+    drop(first);
+    let requests = Arc::new(Mutex::new(Vec::new()));
+    let observed = Arc::clone(&requests);
+    let release: Release = Arc::new(move |generation| {
+        observed.lock().unwrap().push(generation);
+        match generation {
+            Some(id) if id == old => Ok((old, Zeroizing::new([1; 32]))),
+            None => Ok((current, Zeroizing::new([3; 32]))),
+            _ => Err("not kept".into()),
+        }
+    });
+    assert!(KnotVault::open_released(temp.path(), current, [3; 32], None).is_err());
+    let mut late = KnotVault::open_released(temp.path(), current, [3; 32], Some(release)).unwrap();
+    assert_eq!(late.body("field-note"), Some(note().body.as_slice()));
+    assert_eq!(late.unseal_sync_payload(b"place", &edit).unwrap(), b"before");
+    assert_eq!(late.unseal_local_storage(b"index", &local).unwrap(), b"checkpoint");
+    assert_eq!(&*requests.lock().unwrap(), &[Some(old); 3]);
+    late.put(note()).unwrap();
+    assert_eq!(SealedRecordStorage::record_epoch(temp.path(), INDEX_PATH).unwrap(), Some(current));
+    let newer = late.seal_sync_payload(b"place", b"after").unwrap();
+    assert_eq!(late.unseal_sync_payload(b"place", &newer).unwrap(), b"after");
+    assert!(late.unseal_local_storage(b"place", &newer).is_err());
+    assert!(late.unseal_sync_payload(b"other", &newer).is_err());
+    let mut relabelled = newer.clone();
+    let p = relabelled.windows(16).position(|bytes| bytes == current.as_bytes()).unwrap();
+    relabelled[p..p+16].copy_from_slice(old.as_bytes());
+    assert!(late.unseal_sync_payload(b"place", &relabelled).is_err());
+    late.lock();
+    assert!(late.unlock([3; 32]).is_err());
+    let count = requests.lock().unwrap().len();
+    assert!(late.unseal_sync_payload(b"place", &edit).is_err());
+    assert_eq!(count, requests.lock().unwrap().len());
+}
+
+#[test]
+fn an_open_vault_uses_the_new_head_for_every_write_after_rotation() {
+    use std::sync::Arc;
+    let temp = tempdir().unwrap();
+    let old = uuid::Uuid::new_v4();
+    let new = uuid::Uuid::new_v4();
+    let release: Release = Arc::new(move |_| Ok((new, Zeroizing::new([2; 32]))));
+    let mut vault = KnotVault::open_released(temp.path(), old, [1; 32], Some(release)).unwrap();
+    vault.put(note()).unwrap();
+    let message = vault.seal_sync_payload(b"app", b"after").unwrap();
+    let kept = KnotVault::open_released(temp.path(), new, [2; 32], None).unwrap();
+    assert_eq!(kept.unseal_sync_payload(b"app", &message).unwrap(), b"after");
+    assert!(KnotVault::open_released(temp.path(), old, [1; 32], None).is_err());
+}
+
+#[test]
 fn sealed_document_survives_reopen_without_plaintext_on_disk() {
     let temp = tempdir().unwrap();
     let key = [0x71; 32];

@@ -6,7 +6,7 @@ use tempfile::tempdir;
 fn released(seed: u8) -> PersonalVaultKeys {
     let keys = PersonalVaultKeys::requests()
         .into_iter()
-        .map(|request| ReleasedEpochKey { request, key: [seed; 32] })
+        .map(|request| ReleasedEpochKey { request, generation: uuid::Uuid::from_bytes([seed; 16]), key: [seed; 32] })
         .collect::<Vec<_>>();
     PersonalVaultKeys::from_released(&keys, KnotDevice::fixture([seed; 32])).unwrap()
 }

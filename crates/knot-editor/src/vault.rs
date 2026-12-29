@@ -10,6 +10,9 @@ use knot_sync::{SyncSealer, VaultDocument};
 
 use crate::embedding::KnotIndexIdentity;
 
+pub(crate) mod generations;
+use generations::{Records, Release};
+
 pub(crate) const INDEX_PATH: &str = "knot/documents.json";
 pub(crate) const SEARCH_INDEX_PATH: &str = "knot/search-index.json";
 const DERIVED_CACHE_PATH_CONTEXT: &str = "mere.knot.derived-cache-path.v1";
@@ -55,16 +58,34 @@ struct SealedSearchRecordRef<'a> {
 
 pub struct KnotVault {
     root: PathBuf,
-    store: Option<SealedRecordStorage>,
+    store: Option<Records>,
+    released: bool,
     sync_key: Option<Zeroizing<[u8; 32]>>,
     index: VaultIndex,
 }
 
 impl KnotVault {
     pub fn open(root: impl Into<PathBuf>, key: [u8; 32]) -> Result<Self, String> {
-        let root = root.into();
+        Self::load(root.into(), key, None, None)
+    }
+
+    pub(crate) fn open_released(
+        root: &Path,
+        generation: uuid::Uuid,
+        key: [u8; 32],
+        release: Option<Release>,
+    ) -> Result<Self, String> {
+        Self::load(root.to_owned(), key, Some(generation), release)
+    }
+
+    fn load(
+        root: PathBuf,
+        key: [u8; 32],
+        generation: Option<uuid::Uuid>,
+        release: Option<Release>,
+    ) -> Result<Self, String> {
         let sync_key = Zeroizing::new(blake3::derive_key(SYNC_KEY_CONTEXT, &key));
-        let store = SealedRecordStorage::open_with_key(&root, key);
+        let store = Records::new(&root, key, generation, release);
         let index = store
             .load_record::<VaultIndex>(INDEX_PATH)
             .map_err(|error| format!("could not load Knot vault: {error}"))?
@@ -81,6 +102,7 @@ impl KnotVault {
         }
         Ok(Self {
             root,
+            released: generation.is_some(),
             store: Some(store),
             sync_key: Some(sync_key),
             index,
@@ -103,6 +125,7 @@ impl KnotVault {
             .ok_or_else(|| "cannot fork a locked Knot vault".to_string())?;
         Ok(Self {
             root: self.root.clone(),
+            released: self.released,
             store: Some(store.clone()),
             sync_key: Some(sync_key.clone()),
             index: self.index.clone(),
@@ -307,55 +330,33 @@ impl KnotVault {
     pub(crate) fn seal_sync_payload(
         &self,
         aad: &[u8],
-        plaintext: &[u8],
+        bytes: &[u8],
     ) -> Result<Vec<u8>, String> {
-        let key = self
-            .sync_key
-            .as_ref()
-            .ok_or_else(|| "Knot vault is locked".to_string())?;
-        seal_bytes(key, aad, plaintext)
-            .map_err(|error| format!("could not seal Knot sync payload: {error}"))
+        self.store.as_ref().ok_or("Knot vault is locked")?.seal(false, aad, bytes)
     }
 
     pub(crate) fn seal_local_storage(
         &self,
         aad: &[u8],
-        plaintext: &[u8],
+        bytes: &[u8],
     ) -> Result<Vec<u8>, String> {
-        let sync_key = self
-            .sync_key
-            .as_ref()
-            .ok_or_else(|| "Knot vault is locked".to_string())?;
-        let key = Zeroizing::new(blake3::derive_key(LOCAL_STORAGE_KEY_CONTEXT, &**sync_key));
-        seal_bytes(&key, aad, plaintext)
-            .map_err(|_| "could not seal Knot local storage".to_string())
+        self.store.as_ref().ok_or("Knot vault is locked")?.seal(true, aad, bytes)
     }
 
     pub(crate) fn unseal_local_storage(
         &self,
         aad: &[u8],
-        ciphertext: &[u8],
+        bytes: &[u8],
     ) -> Result<Vec<u8>, String> {
-        let sync_key = self
-            .sync_key
-            .as_ref()
-            .ok_or_else(|| "Knot vault is locked".to_string())?;
-        let key = Zeroizing::new(blake3::derive_key(LOCAL_STORAGE_KEY_CONTEXT, &**sync_key));
-        unseal_bytes(&key, aad, ciphertext)
-            .map_err(|_| "could not authenticate Knot local storage".to_string())
+        self.store.as_ref().ok_or("Knot vault is locked")?.unseal(true, aad, bytes)
     }
 
     pub(crate) fn unseal_sync_payload(
         &self,
         aad: &[u8],
-        ciphertext: &[u8],
+        bytes: &[u8],
     ) -> Result<Vec<u8>, String> {
-        let key = self
-            .sync_key
-            .as_ref()
-            .ok_or_else(|| "Knot vault is locked".to_string())?;
-        unseal_bytes(key, aad, ciphertext)
-            .map_err(|error| format!("could not unseal Knot sync payload: {error}"))
+        self.store.as_ref().ok_or("Knot vault is locked")?.unseal(false, aad, bytes)
     }
 
     pub fn lock(&mut self) {
@@ -369,7 +370,10 @@ impl KnotVault {
         if !self.is_locked() {
             return Ok(());
         }
-        let store = SealedRecordStorage::open_with_key(&self.root, key);
+        if self.released {
+            return Err("reopen this vault through Djinn for a fresh release".into());
+        }
+        let store = Records::new(&self.root, key, None, None);
         let index = store
             .load_record::<VaultIndex>(INDEX_PATH)
             .map_err(|error| format!("could not unlock Knot vault: {error}"))?

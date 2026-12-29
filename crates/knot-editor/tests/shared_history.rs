@@ -76,6 +76,7 @@ fn keys() -> PersonalVaultKeys {
         .into_iter()
         .map(|request| ReleasedEpochKey {
             request,
+            generation: uuid::Uuid::from_bytes([7; 16]),
             key: [7; 32],
         })
         .collect();

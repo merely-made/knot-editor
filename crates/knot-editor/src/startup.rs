@@ -1,7 +1,10 @@
 use crate::KnotFileStoreExt as _;
 use std::fs;
 use std::path::{Path, PathBuf};
+#[cfg(feature = "peers")]
 use std::sync::Arc;
+
+mod release;
 
 use ostiary::app_admission::AppId;
 use castellan_client::custody::{EpochKeyRequest, ReleasedEpochKey};
@@ -29,6 +32,8 @@ const KNOT_SYNC_FILE: &str = "knot/sync.redb";
 
 pub struct PersonalVaultKeys {
     vault_key: Zeroizing<[u8; 32]>,
+    generation: uuid::Uuid,
+    release: Option<crate::vault::generations::Release>,
     device: KnotDevice,
     history: Option<SharedHistory>,
 }
@@ -43,10 +48,11 @@ impl PersonalVaultKeys {
         let vault = keys
             .iter()
             .find(|key| key.request == *request)
-            .map(|key| key.key)
             .ok_or_else(|| format!("djinn's release lacks {}", request.context))?;
         Ok(Self {
-            vault_key: Zeroizing::new(vault),
+            vault_key: Zeroizing::new(vault.key),
+            generation: vault.generation,
+            release: None,
             device,
             history: None,
         })
@@ -64,7 +70,7 @@ impl PersonalVaultKeys {
             )
             .map_err(custody_error)?;
         let device = KnotDevice::from_djinn(persona, device_label.map(str::to_owned))?;
-        Ok(Self::from_released(&keys, device)?.with_history(SharedHistory::open(persona)?))
+        Self::live(&keys, device, persona, device_label, SharedHistory::open(persona)?)
     }
 
     pub async fn from_djinn_async(
@@ -91,7 +97,23 @@ impl PersonalVaultKeys {
         })
         .await
         .map_err(|error| format!("djinn's device keys were not answered: {error}"))??;
-        Ok(Self::from_released(&keys, device)?.with_history(history))
+        Self::live(&keys, device, persona, device_label, history)
+    }
+
+    fn live(
+        keys: &[ReleasedEpochKey],
+        device: KnotDevice,
+        persona: PersonaId,
+        device_label: Option<&str>,
+        history: SharedHistory,
+    ) -> Result<Self, String> {
+        let mut live = Self::from_released(keys, device)?.with_history(history);
+        live.release = Some(release::worker(persona, device_label.map(str::to_owned))?);
+        Ok(live)
+    }
+
+    fn open_vault(&self, root: &Path) -> Result<KnotVault, String> {
+        KnotVault::open_released(root, self.generation, *self.vault_key, self.release.clone())
     }
 
     pub fn with_history(mut self, history: SharedHistory) -> Self {
@@ -157,7 +179,7 @@ impl StartupUnlockedPersonalVault {
             .unwrap_or_default();
         let writers = keys.writers(admitted);
         let space_id = blake3::derive_key(SPACE_ID_CONTEXT, persona.as_uuid().as_bytes());
-        let vault = KnotVault::open(&vault_root, *keys.vault_key)?;
+        let vault = keys.open_vault(&vault_root)?;
         let (store, checkpoint_repair) =
             open_store(&store_path, false, &keys, space_id, writers, &vault)?;
         let projection = pollster::block_on(store.projection(&vault))
@@ -191,7 +213,7 @@ impl StartupUnlockedPersonalVault {
         let vault_root = persona_vault_root(data_root, persona);
         fs::create_dir_all(vault_root.join("knot"))
             .map_err(|error| format!("could not create Knot persona vault: {error}"))?;
-        let vault = KnotVault::open(&vault_root, *keys.vault_key)?;
+        let vault = keys.open_vault(&vault_root)?;
         let space_id = blake3::derive_key(SPACE_ID_CONTEXT, persona.as_uuid().as_bytes());
         let writers = keys.writers(admitted);
         let (store, checkpoint_repair) = open_store(
@@ -345,7 +367,7 @@ pub(crate) fn fixture_keys(epoch: u8, device: u8) -> PersonalVaultKeys {
         .into_iter()
         .map(|request| {
             let key = blake3::derive_key(&request.context, &[epoch; 32]);
-            ReleasedEpochKey { request, key }
+            ReleasedEpochKey { request, key, generation: uuid::Uuid::from_bytes([epoch; 16]) }
         })
         .collect::<Vec<_>>();
     PersonalVaultKeys::from_released(&keys, KnotDevice::fixture([device; 32])).unwrap()

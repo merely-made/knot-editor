@@ -314,7 +314,7 @@ pub trait KnotClipEvidenceStore: Send {
 }
 
 mod citations;
-pub use citations::{KnotClipCitationIndex, KnotClipCitationRecordV1, ResolvedClipCitation};
+pub use citations::{KnotClipCitationIndex, KnotClipCitationRecordV1, Passage, ResolvedClipCitation};
 
 pub struct FileClipEvidenceStore {
     root: PathBuf,

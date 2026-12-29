@@ -8,6 +8,9 @@ use serde::{Deserialize, Serialize};
 
 use super::{KnotClipCitation, NEXT_TEMPORARY, write_new};
 
+mod passages;
+pub use passages::Passage;
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct KnotClipCitationRecordV1 {
     pub document_address: String,
@@ -19,6 +22,7 @@ pub struct KnotClipCitationRecordV1 {
 
 #[derive(Clone, Debug)]
 pub struct ResolvedClipCitation {
+    pub part_id: String,
     pub record: KnotClipCitationRecordV1,
     pub citation: KnotClipCitation,
     pub range: Option<Range<usize>>,
@@ -41,21 +45,27 @@ impl KnotClipCitationIndex {
             .join(blake3::hash(address.as_bytes()).to_hex().as_str())
     }
 
+    /// # Errors
+    /// Refuse an unreadable store or a conflicting content-addressed record.
     pub fn record(&self, record: &KnotClipCitationRecordV1) -> Result<(), String> {
         let bytes = serde_json::to_vec(record).map_err(|error| error.to_string())?;
         let directory = self.directory(&record.document_address);
-        fs::create_dir_all(&directory).map_err(|error| error.to_string())?;
-        let id = blake3::hash(&bytes).to_hex();
+        Self::store(&directory, &bytes)
+    }
+
+    fn store(directory: &Path, bytes: &[u8]) -> Result<(), String> {
+        fs::create_dir_all(directory).map_err(|error| error.to_string())?;
+        let id = blake3::hash(bytes).to_hex();
         let path = directory.join(format!("{id}.json"));
         if path.exists() {
-            return verify_record(&path, &bytes);
+            return verify_record(&path, bytes);
         }
         let temporary = directory.join(format!(
             ".{id}.{}.{}.tmp",
             std::process::id(),
             NEXT_TEMPORARY.fetch_add(1, Ordering::Relaxed)
         ));
-        if let Err(error) = write_new(&temporary, &bytes) {
+        if let Err(error) = write_new(&temporary, bytes) {
             let _ = fs::remove_file(&temporary);
             return Err(error.to_string());
         }
@@ -64,7 +74,7 @@ impl KnotClipCitationIndex {
             Err(error) => {
                 let _ = fs::remove_file(&temporary);
                 if path.exists() {
-                    verify_record(&path, &bytes)
+                    verify_record(&path, bytes)
                 } else {
                     Err(error.to_string())
                 }
@@ -72,6 +82,8 @@ impl KnotClipCitationIndex {
         }
     }
 
+    /// # Errors
+    /// Refuse unreadable, malformed or mismatched citation evidence.
     pub fn citations(
         &self,
         address: &str,
@@ -83,6 +95,7 @@ impl KnotClipCitationIndex {
             Err(error) => return Err(error.to_string()),
         };
         let actual_revision = blake3::hash(source.as_bytes()).to_hex();
+        let tracked = self.locations(address, actual_revision.as_str(), source)?;
         let mut resolved = Vec::new();
         for entry in files {
             let entry = entry.map_err(|error| error.to_string())?;
@@ -101,10 +114,17 @@ impl KnotClipCitationIndex {
             if record.document_address != address {
                 return Err("Citation record belongs to another document".into());
             }
-            let range = locate(&record, actual_revision.as_str(), source);
+            let id = blake3::hash(&bytes).to_hex().to_string();
+            let range = if record.revision == actual_revision.as_str() {
+                Some(record.authored_range.clone())
+            } else {
+                tracked.get(&id).map(|entry| entry.range.clone())
+            }
+            .filter(|range| source.get(range.clone()) == Some(record.authored_passage.as_str()));
             let citation = serde_json::from_value(record.provenance.clone())
                 .map_err(|error| error.to_string())?;
             resolved.push(ResolvedClipCitation {
+                part_id: id,
                 record,
                 citation,
                 range,
@@ -136,26 +156,6 @@ fn verify_record(path: &Path, expected: &[u8]) -> Result<(), String> {
     }
 }
 
-fn locate(record: &KnotClipCitationRecordV1, revision: &str, source: &str) -> Option<Range<usize>> {
-    if record.revision == revision {
-        return (source.get(record.authored_range.clone())? == record.authored_passage)
-            .then(|| record.authored_range.clone());
-    }
-    if record.authored_passage.is_empty() {
-        return None;
-    }
-    let mut matches = source
-        .match_indices(&record.authored_passage)
-        .filter_map(|(start, text)| {
-            let end = start + text.len();
-            (source[..start].ends_with('\n') || start == 0)
-                .then_some(start..end)
-                .filter(|_| source[end..].starts_with('\n') || end == source.len())
-        });
-    let found = matches.next()?;
-    matches.next().is_none().then_some(found)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -181,10 +181,8 @@ mod tests {
         );
         let moved = "# Moved field\n\nEarlier prose\n\nA preserved passage.\n";
         let resolved = reopened.citations(address, moved).unwrap();
-        assert_eq!(
-            &moved[resolved[0].range.clone().unwrap()],
-            "A preserved passage."
-        );
+        // A unique surviving quote might be a copy, not the original.
+        assert_eq!(resolved[0].range, None);
         let duplicate = format!("{moved}\nA preserved passage.\n");
         assert_eq!(
             reopened.citations(address, &duplicate).unwrap()[0].range,

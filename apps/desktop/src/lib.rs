@@ -1,4 +1,5 @@
 pub mod appearance;
+pub mod authoring;
 pub mod changes;
 pub mod collapse;
 mod command_packs;

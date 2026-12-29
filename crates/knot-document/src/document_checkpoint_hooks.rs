@@ -11,6 +11,11 @@ pub struct EarlierHistory {
 }
 
 pub trait DocumentCheckpointHooks: Send + Sync {
+    /// Called only after an exact proposal is installed. Older hosts can
+    /// leave passages detached instead of guessing a new location.
+    fn committed_edit(&self, _edit: &crate::CommittedEdit) -> Result<(), String> {
+        Ok(())
+    }
     /// Histories to choose from when a file has none of its own yet, or was replaced.
     fn histories_to_continue(&self, _path: &Path) -> Result<Vec<EarlierHistory>, String> {
         Ok(Vec::new())

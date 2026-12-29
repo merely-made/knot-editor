@@ -286,6 +286,15 @@ impl Versions {
 }
 
 impl DocumentCheckpointHooks for Versions {
+    #[cfg(feature = "citations")]
+    fn committed_edit(&self, edit: &knot_document::CommittedEdit) -> Result<(), String> {
+        let root = self.2.lock().map_err(err)?.clone();
+        if let Some(root) = root {
+            self.0.lock().map_err(err)?.keys.as_ref().filter(|k| k.live()).ok_or(LOCKED)?;
+            knot_editor::KnotClipCitationIndex::new(root).record_change(edit)?;
+        }
+        Ok(())
+    }
     fn preview_export(&self, id: &str, kind: &str) -> Result<(String, String), String> {
         self.preview_disclosure(id, kind)
     }

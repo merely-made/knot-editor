@@ -46,7 +46,7 @@ pub use endpoint::{CompositionGrant, KnotCompositionPort, KnotResidentCompositio
 #[cfg(feature = "peers")]
 pub use clip_evidence::{BlobClipEvidenceStore, KnotContentRetentionPort};
 pub use clip_evidence::{
-    FileClipEvidenceStore, KnotClipCitation, KnotClipCitationIndex, KnotClipCitationRecordV1,
+    FileClipEvidenceStore, KnotClipCitation, KnotClipCitationIndex, KnotClipCitationRecordV1, Passage,
     KnotClipEvidenceRef, KnotClipEvidenceStore, ResolvedClipCitation,
     clip_citations, clip_evidence_references,
 };

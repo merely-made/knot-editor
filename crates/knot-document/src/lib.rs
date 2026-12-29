@@ -10,7 +10,9 @@ mod hard_wrap;
 mod readout;
 pub mod retained;
 mod source_edit;
+pub use source_edit::TextReview;
 pub use mere_source_edit::{EditReceipt, Proposal, SourceSnapshot, SourceStamp, TextEdit};
+pub use mere_source_edit::{CommittedEdit, RefreshError, authoring, grant, parts};
 mod writer;
 
 pub use document_checkpoint_hooks::{DocumentCheckpointHooks, EarlierHistory};

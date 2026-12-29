@@ -10,6 +10,10 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 static NEXT_INSTANCE: AtomicU64 = AtomicU64::new(1);
 
+mod owner;
+mod review;
+pub use review::TextReview;
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) struct SourceVersion {
     instance: u64,
@@ -56,7 +60,7 @@ impl KnotDocumentSurfaceState {
         }
         let receipt = self.session_mut().commit_source_batch(batch);
         if changed {
-            self.note_accepted_edit();
+            self.note_source_batch(proposal);
         }
         Ok(receipt)
     }

@@ -6,6 +6,7 @@ use command_packs::{
     CommandContext, Level, PackHost, PackLimits, RunOutcome, RunRecord, ScriptValue,
 };
 use knot_document::{KnotDocumentWritePostureV1, TextEdit};
+use knot_document::authoring::{Outcome, Owner, TextRequest};
 
 use crate::workspace::DesktopState;
 
@@ -193,7 +194,18 @@ impl DesktopState {
         }
         let count = edits.len();
         let proposal = base.propose(edits).map_err(|error| error.to_string())?;
-        let receipt = self.document_mut().apply_macro_batch(&proposal)?;
+        let request = TextRequest::text(
+            format!("{}:{}:{}", id, base.stamp().instance, base.stamp().revision),
+            run.digest(),
+            KNOT_TARGET,
+            proposal,
+        );
+        let receipt = match self.document_mut().submit(&request) {
+            Outcome::Applied(receipt) => receipt,
+            Outcome::Refused(reason) => return Err(reason),
+            Outcome::Stale => return Err("The source changed before the pack could apply.".into()),
+            _ => return Err("Knot did not confirm the source edit.".into()),
+        };
         let outcome = RunOutcome {
             target: Some(document.clone()),
             changed: vec![document],

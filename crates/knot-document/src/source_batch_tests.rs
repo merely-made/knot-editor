@@ -46,6 +46,38 @@ fn session_at(selection: CaretSelection) -> KnotDocumentSession {
     session
 }
 
+#[test]
+fn grant_reveals_only_the_live_selection_and_returns_absolute_owner_edits() {
+    use crate::grant::{Limits, Operation, Span};
+    let surface = KnotDocumentSurfaceState::new(session_at(span(7, 4)));
+    let limits = Limits {
+        windows: 1,
+        read_bytes: 3,
+        operations: 1,
+        write_bytes: 3,
+    };
+    assert!(surface.selected_text_grant(span(0, 3), limits).is_err());
+    let grant = surface.selected_text_grant(span(7, 4), limits).unwrap();
+    assert_eq!(grant.windows().collect::<Vec<_>>(), ["two"]);
+    let id = grant.invocation();
+    let proposal = grant
+        .propose(
+            id,
+            vec![Operation::Replace(
+                Span {
+                    window: 0,
+                    start: 0,
+                    end: 3,
+                },
+                "2".into(),
+            )],
+        )
+        .unwrap();
+    assert_eq!(proposal.edits(), &[edit(4, 7, "2")]);
+    assert_eq!(proposal.preview(), "one 2 three four five");
+    assert_eq!(surface.session().input().text(), SOURCE);
+}
+
 fn undo(session: &mut KnotDocumentSession) {
     session
         .apply(KnotDocumentIntentV1::Edit(TextCommand::Undo))

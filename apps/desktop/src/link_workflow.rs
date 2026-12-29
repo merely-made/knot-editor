@@ -167,8 +167,7 @@ pub(crate) fn insert(state: &mut DesktopState) {
     let result = result.and_then(|proposal| {
         let document = state.surface_mut_for(source);
         document
-            .session_mut()
-            .apply_source_proposal(&proposal, selection)
+            .apply_selected_text(&proposal, selection)
             .map_err(|error| format!("Link insertion refused: {error:?}"))?;
         Ok(())
     });

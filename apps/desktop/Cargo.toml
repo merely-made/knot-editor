@@ -54,6 +54,8 @@ tinct = { version = ">=0.2.0", git = "https://github.com/merely-made/graphshell.
 knot-catalog.workspace = true
 knot-readings = { workspace = true, features = ["portable-scenes"] }
 command-packs.workspace = true
+authoring-host.workspace = true
+proofs.workspace = true
 knot-composition.workspace = true
 reference-data.workspace = true
 blake3.workspace = true

@@ -27,7 +27,7 @@ cambium = { version = ">=0.4.0", git = "https://github.com/merely-made/cambium.g
 surface-api = { version = ">=0.3.0", git = "https://github.com/merely-made/cambium.git", branch = "main" }
 illume = { version = ">=0.0.3", git = "https://github.com/merely-made/inker.git", branch = "main", features = ["markdown"] }
 inker = { git = "https://github.com/merely-made/inker.git", branch = "main", optional = true }
-nematic = { git = "https://github.com/merely-made/inker.git", branch = "main", default-features = false, optional = true }
+nematic = { git = "https://github.com/merely-made/inker.git", branch = "main", features = ["readers"], default-features = false, optional = true }
 serde_json = { version = "1", optional = true }
 
 [target.'cfg(windows)'.dependencies]

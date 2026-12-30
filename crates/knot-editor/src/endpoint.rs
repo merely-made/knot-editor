@@ -1974,19 +1974,10 @@ impl KnotEndpoint {
         provenance: serde_json::Value,
         current: EditableTextV1,
     ) -> Result<IntentResult, String> {
-        let mut source = current.source;
-        if !source.is_empty() && !source.ends_with("\n\n") && !source.ends_with("\r\n\r\n") {
-            if !source.ends_with('\n') {
-                source.push('\n');
-            }
-            source.push('\n');
-        }
-        let authored_passage = knot_body.trim().to_owned();
-        let start = source.len();
-        source.push_str(&authored_passage);
-        let end = source.len();
-        source.push('\n');
-        let revision = blake3::hash(source.as_bytes()).to_hex().to_string();
+        let append = crate::KnotClipAppend::new(current.source, &knot_body);
+        let revision = append.revision();
+        let authored_passage = append.source[append.range.clone()].to_owned();
+        let crate::KnotClipAppend { source, range } = append;
 
         let result = self.save_text(id, SaveTextV1 { base_token, source })?;
         if matches!(result, IntentResult::Accepted)
@@ -1996,10 +1987,10 @@ impl KnotEndpoint {
             store.record_citation(&crate::KnotClipCitationRecordV1 {
                 document_address: current.address,
                 revision,
-                authored_range: start..end,
+                authored_range: range,
                 authored_passage,
                 provenance,
-            }).map_err(|error| format!("Saved the native clip, but citation context was not retained: {error}"))?;
+            }).map_err(|error| format!("{}{error}", crate::KnotClipAppend::CITATION_FAILURE))?;
         }
         Ok(result)
     }
@@ -3239,6 +3230,50 @@ mod tests {
                 .unwrap(),
             IntentResult::Accepted
         );
+    }
+
+    #[test]
+    fn notebook_citation_failure_leaves_one_saved_passage_and_a_stale_base() {
+        let notes = tempdir().unwrap();
+        let evidence = tempdir().unwrap();
+        // Artifact retention still works. Only the final citation index
+        // will fail, even with elevated privileges.
+        fs::write(evidence.path().join("citation-context-v1"), b"not a directory").unwrap();
+        let path = notes.path().join("field.djot");
+        fs::write(&path, "# Field\n").unwrap();
+        let mut endpoint = KnotEndpoint::open_writable(notes.path(), KnotWriteGrant::new(4096)).unwrap();
+        endpoint.grant_clip_evidence(crate::FileClipEvidenceStore::new(evidence.path(), 4096));
+        let request = endpoint.describe().projections.remove(0).request;
+        let snapshot = endpoint.snapshot(request).unwrap();
+        let (target, editable, _) = editable_resource(&mut endpoint, &snapshot, "field.djot");
+        let url = "https://example.test/report";
+        let body = "An exact passage.";
+        let command = clip_v2_invocation(&snapshot, target, &InsertKnotClipV2 {
+            base_token: editable.base_token,
+            source_url: url.into(),
+            title: None,
+            selectors: vec![KnotClipSelectorV1::TextQuote {
+                artifact_role: KnotClipArtifactRoleV1::SourceResponse,
+                exact: body.into(),
+                prefix: None,
+                suffix: None,
+            }],
+            knot_body: body.into(),
+            artifacts: vec![KnotClipArtifactV1 {
+                role: KnotClipArtifactRoleV1::SourceResponse,
+                media_type: "text/plain".into(),
+                canonical_uri: url.into(),
+                bytes: body.as_bytes().to_vec(),
+            }],
+            fidelity: vec![],
+            discovered_edges: vec![],
+        });
+        let result = endpoint.invoke(command.clone());
+        assert!(result.unwrap_err().starts_with(crate::KnotClipAppend::CITATION_FAILURE));
+        let expected = crate::KnotClipAppend::new(editable.source, body);
+        assert_eq!(fs::read_to_string(&path).unwrap(), expected.source);
+        assert!(matches!(endpoint.invoke(command), Ok(IntentResult::Stale { .. })));
+        assert_eq!(fs::read_to_string(&path).unwrap(), expected.source);
     }
 
     #[test]

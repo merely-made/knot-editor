@@ -47,7 +47,7 @@ pub use endpoint::{CompositionGrant, KnotCompositionPort, KnotResidentCompositio
 pub use clip_evidence::{BlobClipEvidenceStore, KnotContentRetentionPort};
 pub use clip_evidence::{
     FileClipEvidenceStore, KnotClipCitation, KnotClipCitationIndex, KnotClipCitationRecordV1, Passage,
-    KnotClipEvidenceRef, KnotClipEvidenceStore, ResolvedClipCitation,
+    KnotClipAppend, KnotClipEvidenceRef, KnotClipEvidenceStore, ResolvedClipCitation,
     clip_citations, clip_evidence_references,
 };
 pub use content_classes::{

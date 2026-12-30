@@ -1,6 +1,6 @@
 # Common authoring in Knot
 
-**Status: in progress, 2026-12-29.** Native owner, component handoff,
+**Status: in progress, 2026-12-30.** Native owner, named review and apply,
 verified refresh and passage records implemented. The product policies
 below remain open.
 
@@ -26,12 +26,27 @@ request, preview and outcomes outside the granted text windows.
 - **Portable access.** A selected-text grant exposes only granted material.
   Bind a reply to the captured source. Recheck access and composition at
   application. Refresh is separate and leaves the original preview intact.
+- **Command handoff.** Bind the tool and exact target to a private offer.
+  Exercise the compiled guest through a named command, carry its call
+  identity through review and check cancellation, stale context, revoked
+  access and owner receipts. Retain the original comparison on refresh.
+- **Clip completion.** Force citation storage to fail after a successful
+  note write. Preserve the saved revision and distinguish the failed
+  citation from a refused edit. Verify against Turnstone's receiver in
+  `repos/turnstone/design_docs/2026-12-30_authoring_commands_plan.md`.
 - **Retained passages.** An exact citation can reopen offline. Its original
   edition and span stay fixed. Verified continuations are distinct from
   possible matches after external edits. Copying and rewriting cannot
   silently transfer an existing citation. Keep the source free of IDs.
 
 ## Findings
+
+- 2026-12-30. In `crates/knot-editor/src/endpoint.rs`,
+  `append_clip_to_current` saves the text before calling the citation
+  index. A failed index update does not undo the save. On the existing V2
+  endpoint the diagnostic is only a signal to re-read the original note.
+  Compare the exact post-edit revision and changed base before reporting
+  partial completion. A lost reply is not a refusal or a reason to resend.
 
 - 2026-12-29. `apps/desktop/src/command_packs.rs` decodes a complete run
   before `KnotDocumentSurfaceState::apply_macro_batch`. This is the
@@ -68,6 +83,16 @@ request, preview and outcomes outside the granted text windows.
 - 2026-12-29. Verified the desktop handoff using Graphshell's compiled
   line-ending component. Denial prevents disclosure; the bounded reply
   leaves adjacent line endings untouched and review precedes application.
+
+- 2026-12-30. [Desktop authoring commands](../apps/desktop/src/authoring/commands.rs)
+  bind the admitted component and source to a single Hest offer. Incipit
+  returns a ticket for review and another for applying the private
+  comparison. A refreshed proposal has a fresh identity and requires
+  reauthorization. Applying to the live document does not imply saving.
+- 2026-12-30. [Clip append](../crates/knot-editor/src/clip_evidence/append.rs)
+  gives the owner and its caller the same expected note bytes and range.
+  The endpoint test blocks just the citation index and replays the old
+  base to verify a single write.
 
 ## Open product decisions
 

@@ -3,6 +3,7 @@
 use std::ops::Range;
 
 pub use authoring_host::{Budget, Host};
+pub mod commands;
 use cambium::CaretSelection;
 use knot_document::{
     KnotDocumentSurfaceState, SourceStamp, TextReview,

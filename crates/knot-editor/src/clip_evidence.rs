@@ -314,6 +314,8 @@ pub trait KnotClipEvidenceStore: Send {
 }
 
 mod citations;
+mod append;
+pub use append::KnotClipAppend;
 pub use citations::{KnotClipCitationIndex, KnotClipCitationRecordV1, Passage, ResolvedClipCitation};
 
 pub struct FileClipEvidenceStore {

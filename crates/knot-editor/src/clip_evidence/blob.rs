@@ -280,6 +280,10 @@ impl KnotClipEvidenceStore for KnotContentRetentionPort {
         self.citation_index.is_some()
     }
 
+    fn record_append(&self, address: &str, before: &str, after: &str) -> Result<(), String> {
+        self.citation_index.as_ref().ok_or("Missing citation index")?.record_append(address, before, after)
+    }
+
     fn record_citation(&mut self, record: &KnotClipCitationRecordV1) -> Result<(), String> {
         self.citation_index
             .as_ref()

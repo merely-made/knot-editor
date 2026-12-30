@@ -1,0 +1,22 @@
+log knot authoring component
+disk-baseline
+tool-install
+click role:menuitem @data-key=group.view
+click role:menuitem @data-key=view.command-packs
+settle 4
+assert snap command_packs_open == true
+capture tools
+click role:button Review whole document with authoring_line_endings.wasm
+settle 4
+assert snap dirty == false
+capture review
+click role:button Apply reviewed edits
+settle 4
+assert snap dirty == true
+assert-disk-unchanged
+capture applied
+click role:menuitem @data-key=group.edit
+click role:menuitem @data-key=edit.undo
+settle 4
+assert-source-baseline
+assert-disk-unchanged

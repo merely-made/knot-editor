@@ -5,15 +5,7 @@ use mere_source_edit::grant::{Access, Grant, Limits};
 impl KnotDocumentSurfaceState {
     pub(super) fn note_source_batch(&mut self, proposal: &Proposal) {
         self.note_accepted_edit();
-        if let Some(hooks) = &self.checkpoints {
-            let tracked = proposal
-                .committed(self.session().source_snapshot())
-                .map_err(|error| error.to_string())
-                .and_then(|edit| hooks.committed_edit(&edit));
-            if let Err(error) = tracked {
-                self.checkpoint_status = Some(error);
-            }
-        }
+        self.remember_edit(proposal);
     }
 
     /// # Errors

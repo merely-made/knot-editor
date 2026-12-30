@@ -335,6 +335,7 @@ pub struct DesktopState {
     pub(crate) graph: GraphState,
     appearance_open: bool,
     pub(crate) packs: crate::command_packs::PackState,
+    pub(crate) editing: crate::authoring::desktop::Editing,
     font_licenses_open: bool,
     preferences: Option<PreferencesStore>,
     recovery: Option<RecoveryRuntime>,
@@ -454,6 +455,7 @@ impl DesktopState {
             graph: GraphState::default(),
             appearance_open: false,
             packs: crate::command_packs::PackState::default(),
+            editing: Default::default(),
             font_licenses_open: false,
             preferences: None,
             recovery: None,
@@ -610,6 +612,8 @@ impl DesktopState {
     }
 
     fn open_entry(&mut self, mut entry: DocumentEntry) -> DocKey {
+        #[cfg(feature = "mere-retention")]
+        self.editing.passages.attach(&mut entry.document);
         if let Some(kept) = &self.kept_versions {
             kept.admit(&mut entry.document);
         }
@@ -3527,6 +3531,11 @@ impl DesktopState {
     }
 
     pub fn set_command_packs_root(&mut self, data_root: Option<PathBuf>) {
+        self.editing = crate::authoring::desktop::Editing::open(data_root.as_deref());
+        #[cfg(feature = "mere-retention")]
+        for (_, entry) in self.docs.docs_mut() {
+            self.editing.passages.attach(&mut entry.document);
+        }
         self.packs = match data_root {
             Some(root) => crate::command_packs::PackState::open(&root),
             None => crate::command_packs::PackState::default(),
@@ -7196,6 +7205,7 @@ pub const DESKTOP_CSS: &str = concat!(
     ".knot-command-palette .command-item[aria-disabled=true] { opacity:0.55; }",
     ".knot-command-palette .command-item.selected { outline:2px solid currentColor; outline-offset:-2px; }",
     ".knot-appearance-panel { display:flex; flex-direction:column; gap:8px; padding:10px; border:1px solid; max-height:30vh; min-width:0; flex-shrink:0; overflow:auto; box-sizing:border-box; }",
+    ".knot-appearance-panel.knot-command-packs { max-height:65vh; } #knot-editing-tools { display:flex; flex-direction:column; gap:6px; } #knot-editing-tools .knot-pack-line { overflow-wrap:anywhere; } .knot-tool-comparison pre { white-space:pre-wrap; overflow-wrap:anywhere; max-height:22vh; overflow:auto; } .knot-tool-comparison .knot-comparison-versions > div { flex:1; min-width:0; }",
     ".knot-pack-row { display:flex; flex-direction:column; gap:4px; } .knot-pack-line { display:block; } .knot-pack-actions { display:flex; gap:4px; }",
     ".knot-appearance-row { display:flex; align-items:center; flex-wrap:wrap; gap:6px; }",
     ".knot-font-licenses { max-height:240px; overflow:auto; }",

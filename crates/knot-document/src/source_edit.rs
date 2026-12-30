@@ -11,6 +11,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 static NEXT_INSTANCE: AtomicU64 = AtomicU64::new(1);
 
 mod owner;
+mod history;
+pub(crate) use history::PassageWriter;
 mod review;
 pub use review::TextReview;
 

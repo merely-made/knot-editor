@@ -28,6 +28,8 @@ pub const KNOT_DOCUMENT_CSS: &str = r#"
 "#;
 
 pub struct KnotDocumentSurfaceState {
+    pub(crate) changes: Vec<crate::CommittedEdit>,
+    pub(crate) passage_writer: Option<crate::source_edit::PassageWriter>,
     session: KnotDocumentSession,
     pub(crate) checkpoints: Option<Arc<dyn DocumentCheckpointHooks>>,
     pub(crate) checkpoint_status: Option<String>,
@@ -55,6 +57,8 @@ impl KnotDocumentSurfaceState {
         Self {
             session,
             checkpoints: None,
+            changes: Vec::new(),
+            passage_writer: None,
             checkpoint_status: None,
             history: Default::default(),
             copy_path: None,
@@ -109,6 +113,10 @@ impl KnotDocumentSurfaceState {
             let _ = self.keep_version("pre-destructive");
         }
         let edit = matches!(intent, KnotDocumentIntentV1::Edit(_));
+        let observed = match &intent {
+            KnotDocumentIntentV1::Edit(command) => Some((self.capture_edit(), command.clone())),
+            _ => None,
+        };
         let reload = matches!(intent, KnotDocumentIntentV1::Reload);
         let navigation = matches!(
             intent,
@@ -150,6 +158,7 @@ impl KnotDocumentSurfaceState {
             self.checkpoint_status = Some(finished.unwrap_or_else(|error| error));
         }
         if navigation && result.is_ok() && before != self.session.source_version {
+            self.changes.clear();
             self.history = Default::default();
             self.pending_facets.clear();
             if reload {
@@ -157,8 +166,10 @@ impl KnotDocumentSurfaceState {
                 return Ok(self.session.snapshot());
             }
         }
-        if edit && before != self.session.source_version {
-            self.note_accepted_edit();
+        if edit && before != self.session.source_version
+            && let Some((old, command)) = observed
+        {
+            self.observe_edit(old, &[command]);
         }
         if self.poll_saved_draft_facets() {
             return result.map(|_| self.session.snapshot());
@@ -402,19 +413,22 @@ pub fn knot_document_view_with_status(
                                 .attr("aria-label", "Document text")
                         },
                         move |state: &mut KnotDocumentSurfaceState| {
-                            let input = state.session.input();
-                            *capture.borrow_mut() =
-                                Some((input.text().to_owned(), input.draft_facets().cloned()));
-                            state.input_mut_for_editable_view()
+                            *capture.borrow_mut() = Some((state.capture_edit(),
+                                state.session.input().draft_facets().cloned()));
+                            let input = state.input_mut_for_editable_view();
+                            input.record_commands(true);
+                            input
                         },
                     ),
                     move |state: &mut KnotDocumentSurfaceState, result| {
-                        if before.borrow_mut().take().is_some_and(|(text, facets)| {
-                            let live = state.session.input();
-                            text != live.text() || facets.as_ref() != live.draft_facets()
-                        }) {
-                            state.session.source_version.advance();
-                            state.note_accepted_edit();
+                        if let Some((old, facets)) = before.borrow_mut().take() {
+                            let live = state.input_mut_for_editable_view();
+                            let commands = live.take_commands();
+                            live.record_commands(false);
+                            if old.0.source() != live.text() || facets.as_ref() != live.draft_facets() {
+                                state.session.source_version.advance();
+                                state.observe_edit(old, &commands);
+                            }
                         }
                         result
                     },

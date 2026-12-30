@@ -308,6 +308,11 @@ pub trait KnotClipEvidenceStore: Send {
         false
     }
 
+    /// Advance only a known append committed under the old base token.
+    fn record_append(&self, _address: &str, _before: &str, _after: &str) -> Result<(), String> {
+        Err("This evidence store cannot advance passages".into())
+    }
+
     fn record_citation(&mut self, _record: &KnotClipCitationRecordV1) -> Result<(), String> {
         Err("This Knot evidence store does not expose citation custody".into())
     }
@@ -343,6 +348,10 @@ impl FileClipEvidenceStore {
 impl KnotClipEvidenceStore for FileClipEvidenceStore {
     fn supports_citation_context(&self) -> bool {
         true
+    }
+
+    fn record_append(&self, address: &str, before: &str, after: &str) -> Result<(), String> {
+        KnotClipCitationIndex::new(&self.root).record_append(address, before, after)
     }
 
     fn record_citation(&mut self, record: &KnotClipCitationRecordV1) -> Result<(), String> {

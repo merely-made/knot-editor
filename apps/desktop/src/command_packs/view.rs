@@ -310,6 +310,7 @@ pub(crate) fn panel(state: &DesktopState) -> DesktopView {
         el(
             "section",
             (
+                crate::authoring::desktop::panel(state),
                 el("h3", "Command packs"),
                 install,
                 policy_row(listing.policy),

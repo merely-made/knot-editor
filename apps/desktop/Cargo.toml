@@ -66,11 +66,12 @@ serde.workspace = true
 serde_json.workspace = true
 uuid.workspace = true
 tokio = { version = "1", features = ["rt", "time"] }
+tempfile = "3"
+wasmparser = "0.264"
 
 [dev-dependencies]
 pollster = "1"
 sha2.workspace = true
-tempfile = "3"
 knot-versions = { workspace = true, features = ["fixture"] }
 
 [lints]

@@ -17,8 +17,10 @@ impl KnotLane {
     fn pack_folder(&self, folder: &str) -> PathBuf {
         match &self.pack_dirs {
             Some((_, base)) => base.join(folder),
-            None => std::env::var_os("KNOT_SRC")
-                .map_or_else(|| PathBuf::from(folder), |root| PathBuf::from(root).join(folder)),
+            None => std::env::var_os("KNOT_SRC").map_or_else(
+                || PathBuf::from(folder),
+                |root| PathBuf::from(root).join(folder),
+            ),
         }
     }
 }
@@ -49,6 +51,16 @@ impl KnotLane {
         parts: &[&str],
     ) -> Option<Result<(), String>> {
         Some(match parts {
+            ["tool-install"] => (|| {
+                let path = std::env::var_os("AUTHORING_COMPONENT")
+                    .map(PathBuf::from)
+                    .ok_or("Missing AUTHORING_COMPONENT")?;
+                let mut result = Err("Tool install did not run".to_owned());
+                ctx.runner.update(|s| {
+                    result = s.editing.install(&path).map(drop);
+                });
+                result
+            })(),
             ["pack-install", folder, rest @ ..] => (|| {
                 let level = match rest {
                     [] => Level::Conformant,

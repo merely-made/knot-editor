@@ -166,6 +166,33 @@ impl KnotClipCitationIndex {
         Ok(entry)
     }
 
+    /// Only the append owner can supply this proof. Never use a common
+    /// prefix to infer the operation from two independently read editions.
+    pub(crate) fn record_append(
+        &self,
+        address: &str,
+        old: &str,
+        installed: &str,
+    ) -> Result<(), String> {
+        if !installed.starts_with(old) || old.len() >= installed.len() {
+            return Err("The published note does not match the append".into());
+        }
+        let revision = revision(installed);
+        for entry in self.passages(address, old)? {
+            self.store_passage(
+                address,
+                &Passage {
+                    previous: Some(entry.location()),
+                    revision: revision.clone(),
+                    moved: false,
+                    continuity_evidence: None,
+                    ..entry
+                },
+            )?;
+        }
+        Ok(())
+    }
+
     /// Record only after the editor commits. A rewrite leaves the old
     /// record intact, with no current location. Never relocate by quote.
     ///
@@ -197,6 +224,52 @@ impl KnotClipCitationIndex {
             }
         }
         Ok(())
+    }
+
+    /// Reattach an exact, user-chosen occurrence. The caller rechecks
+    /// the live document stamp before forwarding this explicit decision.
+    ///
+    /// # Errors
+    /// Refuse empty, foreign, moved or no longer detached selections.
+    pub fn reattach(
+        &self,
+        address: &str,
+        source: &str,
+        id: &str,
+        chosen: Range<usize>,
+        evidence: &str,
+    ) -> Result<(), String> {
+        let row = self
+            .citations(address, source)?
+            .into_iter()
+            .find(|r| r.part_id == id && r.range.is_none())
+            .ok_or("The citation is not detached from this document")?;
+        if evidence.trim().is_empty()
+            || chosen.is_empty()
+            || source.get(chosen.clone()) != Some(row.record.authored_passage.as_str())
+        {
+            return Err("Select an exact occurrence and confirm it".into());
+        }
+        let original = Pin {
+            edition: (address.to_owned(), row.record.revision),
+            selector: row.record.authored_range,
+        };
+        self.store_passage(
+            address,
+            &Passage {
+                part: Part {
+                    id: row.part_id,
+                    reason: Retention::Reference,
+                    original: original.clone(),
+                    derived_from: None,
+                },
+                revision: revision(source),
+                range: chosen,
+                previous: Some(original),
+                moved: false,
+                continuity_evidence: Some(evidence.to_owned()),
+            },
+        )
     }
 
     /// The owner explicitly attests a complete replacement after publication.

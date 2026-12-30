@@ -188,6 +188,19 @@ mod tests {
             reopened.citations(address, &duplicate).unwrap()[0].range,
             None
         );
+        let id = &resolved[0].part_id;
+        let end = duplicate.len() - 1;
+        let chosen = end - record.authored_passage.len()..end;
+        assert!(reopened.reattach(address, &duplicate, id, 0..4, "manual:1").is_err());
+        assert!(reopened.reattach(address, &duplicate, id, chosen.clone(), "").is_err());
+        reopened.reattach(address, &duplicate, id, chosen.clone(), "manual:1").unwrap();
+        let current = index.citations(address, &duplicate).unwrap();
+        assert_eq!(current[0].range, Some(chosen.clone()));
+        assert_eq!(current[0].record.authored_range, 9..29);
+        assert_eq!(current[0].record.revision, record.revision);
+        assert!(index.reattach(address, &duplicate, id, chosen, "manual:2").is_err());
+        assert_eq!(index.passages(address, &duplicate).unwrap()[0].continuity_evidence.as_deref(), Some("manual:1"));
+
         assert!(
             reopened
                 .citations("file:///notes/copy.djot", source)

@@ -4,6 +4,9 @@ use std::ops::Range;
 
 pub use authoring_host::{Budget, Host};
 pub mod commands;
+pub(crate) mod desktop;
+#[cfg(feature = "mere-retention")]
+pub(crate) mod passages;
 use cambium::CaretSelection;
 use knot_document::{
     KnotDocumentSurfaceState, SourceStamp, TextReview,

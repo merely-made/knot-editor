@@ -1,8 +1,6 @@
 # Common authoring in Knot
 
-**Status: in progress, 2026-12-30.** Native owner, named review and apply,
-verified refresh and passage records implemented. The product policies
-below remain open.
+**Status: implemented in Knot, 2026-12-30.** Desktop and endpoint verified. Turnstone owns the receiving command.
 
 ## Decisions
 
@@ -17,8 +15,27 @@ The portable contract is in
 The host binds the grant to a specific tool and source, and keeps the
 request, preview and outcomes outside the granted text windows.
 
+- **D1. Scoped immediate application (Mark, 2026-12-30).** Refines eidetic:authoring D4. “Also let users grant immediate apply to a specific tool version, command and scope. Revoke on update.”
+
+  Links: area Authoring · draws on eidetic:authoring D4 · plans common-authoring · summary Review by default and bind any exception to exact bytes, operation and scope.
+
+- **D2. Reattachment (Mark, 2026-12-30).** Refines eidetic:authoring D3. “Offer matching passages for manual reattachment. Record the user’s choice as new evidence and preserve the historical citation. (Recommended)”
+
+  Links: area Authoring · draws on eidetic:authoring D3, eidetic:authoring D6 · plans common-authoring · summary A match is only a candidate until the user attests a location.
+
+- **D3. Evidence home (Mark, 2026-12-30).** Applies eidetic:authoring D3. “Use one shared local evidence store per user for the same notes, respect explicit profile overrides, retain existing evidence. (Recommended)”
+
+  Links: area Authoring · draws on eidetic:authoring D3 · plans common-authoring · summary Share the default private index while respecting profile boundaries.
+
 ## Phases and done-conditions
 
+- **Desktop.** Admit local components by content, explicitly scope each run,
+  compare, cancel, apply, revoke and refresh against the recorded history.
+  A changed component must not inherit immediate application.
+- **Continuity.** Two appends to one note retain two current locations after reopening.
+  Recheck a manual choice against the current document. Never infer an edit
+  from matching text after a gap. Track ordinary editor operations and
+  verified batches with the same committed-edit evidence.
 - **Owner.** Desktop pack runs retain their explicit whole-source context and
   run provenance. Lower their commands to one typed request. A stale or
   invalid submission leaves input, undo and checkpoints alone. Apply
@@ -93,11 +110,29 @@ request, preview and outcomes outside the granted text windows.
   gives the owner and its caller the same expected note bytes and range.
   The endpoint test blocks just the citation index and replays the old
   base to verify a single write.
-
-## Open product decisions
-
-- Whether every new component requires interactive review or the host can
-  grant immediate apply for a particular tool and command. The component
-  entry point returns a comparison. It has no authority to commit it.
-- Whether to offer unverified quote matches for manual recovery after a
-  history gap. The historical pin remains intact in either case.
+- 2026-12-30. [Editing tools](../apps/desktop/src/authoring/desktop.rs)
+  in View > Command packs checks the local text component, installs an
+  immutable copy, and separates selection and whole-document grants.
+  The immediate-apply exception is for one installed version, command and
+  scope. Reinstallation removes it. A changed file or revoked installation
+  cannot authorize an outstanding comparison. The [desktop scenario](../scenarios/portable_tools.scn)
+  ran with a compiled tool: review, apply, disk unchanged, undo.
+- 2026-12-30. [Editor history](../crates/knot-document/src/source_edit/history.rs)
+  uses recorded commands, the original selection and a checked after-image.
+  An opaque edit breaks the refresh chain. The desktop now writes file
+  evidence independently of the version vault. The default home is the
+  per-user data directory under `turnstone/knot-evidence`, the existing
+  Turnstone store. An explicit `KNOT_EVIDENCE_ROOT` or isolated profile
+  stays separate. [Reattachment](../apps/desktop/src/authoring/passages.rs)
+  displays candidate occurrences; the user selects the exact range. A
+  changed note invalidates the choice. Preserve the original citation.
+- 2026-12-30. The [endpoint](../crates/knot-editor/src/endpoint.rs) now
+  records an append against its known before-image for file and blob
+  evidence. Even two identical clips retain separate locations. Chirograph
+  V3 reports both post-save effects against the call and note revision.
+  V2 clients retain their original action and diagnostic.
+- 2026-12-30. With the compiled line-ending component and the peer endpoint,
+  21 desktop and 14 editor checks passed. These included installation
+  replacement, stale review and explicit refresh, typing in a file,
+  overlapping quote choices, stale manual recovery, repeated appends and
+  the previous clip action. Opaque history still requires manual recovery.

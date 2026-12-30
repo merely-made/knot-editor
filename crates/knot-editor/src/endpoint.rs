@@ -470,7 +470,10 @@ enum StoredDerivedCache {
 
 const DERIVED_CACHE_RECORD_VERSION: u64 = 1;
 
+use chirograph::{InsertKnotClipV3, KnotClipReceiptV3, KNOT_CLIP_INSERT_SCHEMA_V3, KNOT_CLIP_RECEIPT_INTENT};
+
 pub struct KnotEndpoint {
+    clip_receipt: Option<(String, KnotClipReceiptV3)>,
     clip_evidence: Option<Box<dyn KnotClipEvidenceStore>>,
     source: Source,
     session: ProjectionSession,
@@ -547,6 +550,7 @@ impl KnotEndpoint {
             scene_revision: Revision(0),
             effects: None,
             effect_checkpoints: None,
+            clip_receipt: None,
             clip_evidence: None,
             derived: BTreeMap::new(),
             rosette_config: KnotRosetteConfig::default(),
@@ -610,6 +614,7 @@ impl KnotEndpoint {
             scene_revision: Revision(0),
             effects: None,
             effect_checkpoints: None,
+            clip_receipt: None,
             clip_evidence: None,
             derived: BTreeMap::new(),
             rosette_config: KnotRosetteConfig::default(),
@@ -648,6 +653,7 @@ impl KnotEndpoint {
             scene_revision: Revision(0),
             effects: None,
             effect_checkpoints: None,
+            clip_receipt: None,
             clip_evidence,
             derived: BTreeMap::new(),
             rosette_config: KnotRosetteConfig::default(),
@@ -1060,6 +1066,12 @@ impl KnotEndpoint {
         source.state().refresh_projection()
     }
 
+    fn receipt_for(&self, address: &str, source: &str) -> Option<KnotClipReceiptV3> {
+        let (target, receipt) = self.clip_receipt.as_ref()?;
+        (target == address && receipt.revision == *blake3::hash(source.as_bytes()).as_bytes())
+            .then(|| receipt.clone())
+    }
+
     fn editable_text(&self, document: &PresentedDocument) -> Option<EditableTextV1> {
         let grant = self.write_grant?;
         let address = document.container.primary_address()?.0;
@@ -1078,6 +1090,7 @@ impl KnotEndpoint {
                 let source = String::from_utf8(bytes.clone()).ok()?;
                 let base_token = file_base_token(&document.id, &bytes);
                 Some(EditableTextV1 {
+                    clip_receipt: self.receipt_for(&address, &source),
                     address,
                     media_type,
                     encoding: TextEncoding::Utf8,
@@ -1109,6 +1122,7 @@ impl KnotEndpoint {
                     (text, vault_base_token(id, head), Some(*head))
                 };
                 Some(EditableTextV1 {
+                    clip_receipt: self.receipt_for(&address, &text),
                     address,
                     media_type,
                     encoding: TextEncoding::Utf8,
@@ -1313,6 +1327,17 @@ impl KnotEndpoint {
                 icon: None,
             },
         ];
+        if self.clip_insert_schema() == KNOT_CLIP_INSERT_SCHEMA_V2 {
+            actions.push(AdvertisedAction {
+                intent: IntentReference(KNOT_CLIP_RECEIPT_INTENT.into()),
+                label: "Insert clip with receipt".into(),
+                explanation: "Append once and disclose call-specific evidence status.".into(),
+                payload_schema: KNOT_CLIP_INSERT_SCHEMA_V3.into(),
+                input_form: None,
+                effect: IntentEffect::DomainTruth,
+                icon: None,
+            });
+        }
         if self.resolve_effect_admitted() {
             actions.push(AdvertisedAction {
                 intent: IntentReference(KNOT_TRANSCLUSION_RESOLVE_INTENT.into()),
@@ -1816,6 +1841,7 @@ impl KnotEndpoint {
         &mut self,
         id: &str,
         payload: InsertKnotClipV2,
+        call: Option<[u8; 16]>,
     ) -> Result<IntentResult, String> {
         if let Some(rejected) = validate_clip_header(
             &payload.source_url,
@@ -1928,6 +1954,7 @@ impl KnotEndpoint {
             payload.knot_body,
             provenance,
             current,
+            call,
         )
     }
 
@@ -1942,7 +1969,7 @@ impl KnotEndpoint {
             Ok(current) => current,
             Err(result) => return Ok(result),
         };
-        self.append_clip_to_current(id, base_token, knot_body, provenance, current)
+        self.append_clip_to_current(id, base_token, knot_body, provenance, current, None)
     }
 
     fn current_clip_target(
@@ -1973,24 +2000,41 @@ impl KnotEndpoint {
         knot_body: String,
         provenance: serde_json::Value,
         current: EditableTextV1,
+        call: Option<[u8; 16]>,
     ) -> Result<IntentResult, String> {
-        let append = crate::KnotClipAppend::new(current.source, &knot_body);
-        let revision = append.revision();
-        let authored_passage = append.source[append.range.clone()].to_owned();
-        let crate::KnotClipAppend { source, range } = append;
-
-        let result = self.save_text(id, SaveTextV1 { base_token, source })?;
+        let append = crate::KnotClipAppend::new(current.source.clone(), &knot_body);
+        let revision = *blake3::hash(append.source.as_bytes()).as_bytes();
+        let record = crate::KnotClipCitationRecordV1 {
+            document_address: current.address,
+            revision: append.revision(),
+            authored_passage: append.source[append.range.clone()].to_owned(),
+            authored_range: append.range,
+            provenance,
+        };
+        self.clip_receipt = None;
+        let result = self.save_text(id, SaveTextV1 { base_token, source: append.source.clone() })?;
         if matches!(result, IntentResult::Accepted)
-            && provenance.get("schema").and_then(|value| value.as_str()) == Some(KNOT_CLIP_INSERT_SCHEMA_V2)
+            && record.provenance.get("schema").and_then(|v| v.as_str()) == Some(KNOT_CLIP_INSERT_SCHEMA_V2)
             && let Some(store) = self.clip_evidence.as_mut()
         {
-            store.record_citation(&crate::KnotClipCitationRecordV1 {
-                document_address: current.address,
-                revision,
-                authored_range: range,
-                authored_passage,
-                provenance,
-            }).map_err(|error| format!("{}{error}", crate::KnotClipAppend::CITATION_FAILURE))?;
+            // These are independent post-write effects. A failed history
+            // advance must not prevent the new citation from being recorded.
+            let carried = store.record_append(&record.document_address, &current.source, &append.source);
+            let cited = store.record_citation(&record);
+            if let Some(call) = call {
+                self.clip_receipt = Some((record.document_address, KnotClipReceiptV3 {
+                    call,
+                    revision,
+                    citation_recorded: cited.is_ok(),
+                    continuity_recorded: carried.is_ok(),
+                }));
+                let announced = self.last_announced;
+                self.build_snapshot()?;
+                self.last_announced = announced;
+            } else {
+                cited.map_err(|e| format!("{}{e}", crate::KnotClipAppend::CITATION_FAILURE))?;
+                carried.map_err(|e| format!("Note saved; previous passage tracking failed: {e}"))?;
+            }
         }
         Ok(result)
     }
@@ -2650,6 +2694,7 @@ impl IntentSink for KnotEndpoint {
         let expected_schema = match intent.intent.as_str() {
             EDITABLE_TEXT_SAVE_INTENT => EDITABLE_TEXT_SAVE_SCHEMA,
             KNOT_CLIP_INSERT_INTENT => self.clip_insert_schema(),
+            KNOT_CLIP_RECEIPT_INTENT => KNOT_CLIP_INSERT_SCHEMA_V3,
             KNOT_TRANSCLUSION_RESOLVE_INTENT => KNOT_TRANSCLUSION_RESOLVE_SCHEMA,
             KNOT_BLOCK_RUN_INTENT => KNOT_BLOCK_RUN_SCHEMA,
             _ => {
@@ -2690,6 +2735,15 @@ impl IntentSink for KnotEndpoint {
                 };
                 self.save_text(&document_id, payload)
             },
+            KNOT_CLIP_RECEIPT_INTENT => {
+                let Ok(InsertKnotClipV3 { call, clip }) = chirograph::wire::decode(&intent.payload) else {
+                    return Ok(IntentResult::Rejected { reason: "invalid knot.clip.insert/v3".into() });
+                };
+                if call == [0; 16] || self.clip_receipt.as_ref().is_some_and(|(_, r)| r.call == call) {
+                    return Ok(IntentResult::Rejected { reason: "missing or repeated clip call".into() });
+                }
+                self.insert_clip_v2(&document_id, clip, Some(call))
+            },
             KNOT_CLIP_INSERT_INTENT => {
                 if self.clip_evidence.as_ref().is_some_and(|store| store.supports_citation_context()) {
                     let payload: InsertKnotClipV2 = match chirograph::wire::decode(&intent.payload) {
@@ -2700,7 +2754,7 @@ impl IntentSink for KnotEndpoint {
                             });
                         },
                     };
-                    self.insert_clip_v2(&document_id, payload)
+                    self.insert_clip_v2(&document_id, payload, None)
                 } else {
                     let payload: InsertKnotClipV1 = match chirograph::wire::decode(&intent.payload) {
                         Ok(payload) => payload,
@@ -3231,6 +3285,8 @@ mod tests {
             IntentResult::Accepted
         );
     }
+
+    include!("endpoint/receipt_tests.rs");
 
     #[test]
     fn notebook_citation_failure_leaves_one_saved_passage_and_a_stale_base() {

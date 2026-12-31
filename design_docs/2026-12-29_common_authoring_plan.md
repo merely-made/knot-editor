@@ -118,7 +118,7 @@ request, preview and outcomes outside the granted text windows.
   cannot authorize an outstanding comparison. The [desktop scenario](../scenarios/portable_tools.scn)
   ran with a compiled tool: review, apply, disk unchanged, undo.
 - 2026-12-30. [Editor history](../crates/knot-document/src/source_edit/history.rs)
-  uses recorded commands, the original selection and a checked after-image.
+  uses the observed field intent, the selection and a checked after-image.
   An opaque edit breaks the refresh chain. The desktop now writes file
   evidence independently of the version vault. The default home is the
   per-user data directory under `turnstone/knot-evidence`, the existing
@@ -136,3 +136,17 @@ request, preview and outcomes outside the granted text windows.
   replacement, stale review and explicit refresh, typing in a file,
   overlapping quote choices, stale manual recovery, repeated appends and
   the previous clip action. Opaque history still requires manual recovery.
+- 2026-12-30. The embedded restore check exposed an ownership conflict:
+  Cambium's command log delegates undo to a host. The document view must
+  observe key intent without turning on that log or consuming the edit or
+  clipboard. The mounted history test now checks restore, undo, redo,
+  ordinary typing, verified refresh history and undo of that typing.
+- 2026-12-30. Rootstock's focused field moves the caret via a mutable
+  slot. Using the general mutation escape hatch advanced the source
+  revision on a click, breaking refresh. Use the layout-selection access
+  for this slot and for restoring navigation selection. Retain the general
+  mutation guard. After both fixes the 87 document tests and 35 focused
+  editor/desktop checks passed. The native scenario verified undo and
+  refresh across typed input. A separate headed run confirmed a detached
+  citation and preserved its identity through typing and the reviewed edit.
+  Read the scenario result, not the process exit code.

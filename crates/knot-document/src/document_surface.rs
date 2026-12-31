@@ -274,6 +274,20 @@ impl KnotDocumentSession {
         Ok(self.editor.input_mut())
     }
 
+    /// Rootstock's focused-field slot uses mutable access solely for
+    /// SetSelection and Move. These layout operations do not change the
+    /// source version. Text mutations must go through the document owner.
+    ///
+    /// # Errors
+    /// A read-only document cannot register an editable field.
+    pub fn input_for_layout_selection(&mut self) -> Result<&mut TextInput, KnotDocumentRefusalV1> {
+        if self.write_posture == KnotDocumentWritePostureV1::ReadOnly {
+            self.refuse_read_only_edit();
+            return Err(KnotDocumentRefusalV1::ReadOnly);
+        }
+        Ok(self.editor.input_mut())
+    }
+
     pub(crate) fn input_mut_for_editable_view(&mut self) -> &mut TextInput {
         debug_assert_ne!(self.write_posture, KnotDocumentWritePostureV1::ReadOnly);
         self.editor.input_mut()

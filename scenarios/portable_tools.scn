@@ -20,3 +20,21 @@ click role:menuitem @data-key=edit.undo
 settle 4
 assert-source-baseline
 assert-disk-unchanged
+click role:button Review whole document with authoring_line_endings.wasm
+settle 4
+click role:textbox Document text
+key Ctrl+End
+key x
+settle 3
+assert-source-contains x
+click role:button Apply reviewed edits
+settle 3
+assert snap message ~ Document changed
+click role:button Refresh comparison
+settle 3
+assert snap message ~ Refreshed against the open document
+capture refreshed
+click role:button Apply reviewed edits
+settle 3
+assert-source-contains x
+assert-disk-unchanged

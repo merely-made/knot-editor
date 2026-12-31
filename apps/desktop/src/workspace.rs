@@ -2224,7 +2224,7 @@ impl DesktopState {
                 .byte
                 .max(anchor.selection.focus.byte);
             let _ = session.select_source_span(&snapshot.source.address, &snapshot.text, start, end);
-        } else if let Ok(input) = session.input_mut() {
+        } else if let Ok(input) = session.input_for_layout_selection() {
             input.set_caret_selection(anchor.selection.into());
         }
     }
@@ -6183,7 +6183,7 @@ pub fn focused_text(runner: &DesktopRunner) -> Option<FocusedTextSlot<DesktopSta
                 state
                     .surface_mut_for(key)
                     .session_mut()
-                    .input_mut()
+                    .input_for_layout_selection()
                     .expect("editable document focus")
             }),
         });

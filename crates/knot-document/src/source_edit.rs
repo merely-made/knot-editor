@@ -469,6 +469,8 @@ mod tests {
             .unwrap();
         assert_eq!(session.source_stamp(), stamp);
         let selection = session.input().caret_selection();
+        session.input_for_layout_selection().unwrap().set_caret_selection(selection);
+        assert_eq!(session.source_stamp(), stamp);
         let proposal = session
             .propose_selection_edit(
                 &session.source_snapshot(),

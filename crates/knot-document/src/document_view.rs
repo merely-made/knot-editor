@@ -5,10 +5,9 @@ use crate::{
 };
 use cambium::{
     AnyView, DomHandle, GenetAppRunner, GenetCtx, GenetElement, RunnerSurfaceSession, StyleRange,
-    TextInput, button, div, el, lens, map_message_result, span, textarea_typed,
+    TextInput, button, div, el, span,
 };
-#[cfg(feature = "highlight")]
-use cambium::{Highlight, highlighted_textarea};
+mod field;
 use std::{path::PathBuf, sync::Arc};
 use surface_api::{
     ProviderId, SourceKindId, SurfaceAvailability, SurfaceDescriptor, SurfaceId, SurfaceSourceShape,
@@ -166,7 +165,8 @@ impl KnotDocumentSurfaceState {
                 return Ok(self.session.snapshot());
             }
         }
-        if edit && before != self.session.source_version
+        if edit
+            && before != self.session.source_version
             && let Some((old, command)) = observed
         {
             self.observe_edit(old, &[command]);
@@ -402,40 +402,7 @@ pub fn knot_document_view_with_status(
                 .attr("aria-readonly", "true"),
         )
     } else {
-        Box::new(
-            el("div", {
-                let before = std::rc::Rc::new(std::cell::RefCell::new(None));
-                let capture = before.clone();
-                map_message_result(
-                    lens(
-                        move |input: &mut TextInput| {
-                            editable_document_textarea(input, highlight_note, &markdown)
-                                .attr("aria-label", "Document text")
-                        },
-                        move |state: &mut KnotDocumentSurfaceState| {
-                            *capture.borrow_mut() = Some((state.capture_edit(),
-                                state.session.input().draft_facets().cloned()));
-                            let input = state.input_mut_for_editable_view();
-                            input.record_commands(true);
-                            input
-                        },
-                    ),
-                    move |state: &mut KnotDocumentSurfaceState, result| {
-                        if let Some((old, facets)) = before.borrow_mut().take() {
-                            let live = state.input_mut_for_editable_view();
-                            let commands = live.take_commands();
-                            live.record_commands(false);
-                            if old.0.source() != live.text() || facets.as_ref() != live.draft_facets() {
-                                state.session.source_version.advance();
-                                state.observe_edit(old, &commands);
-                            }
-                        }
-                        result
-                    },
-                )
-            })
-            .attr("class", "knot-document-body"),
-        )
+        field::editable(highlight_note, markdown)
     };
     let section = match status {
         KnotDocumentStatus::Embedded => el(
@@ -526,30 +493,6 @@ fn markdown_styles(state: &KnotDocumentSurfaceState, enabled: bool) -> Vec<Style
 #[cfg(not(feature = "highlight"))]
 fn markdown_styles(_state: &KnotDocumentSurfaceState, _enabled: bool) -> Vec<StyleRange> {
     Vec::new()
-}
-
-#[cfg(feature = "highlight")]
-fn editable_document_textarea(
-    input: &TextInput,
-    highlight_note: bool,
-    markdown: &[StyleRange],
-) -> cambium::TextField {
-    if highlight_note {
-        highlighted_textarea(input, Highlight::Note)
-    } else if !markdown.is_empty() {
-        cambium::styled_textarea(input, markdown)
-    } else {
-        textarea_typed(input)
-    }
-}
-
-#[cfg(not(feature = "highlight"))]
-fn editable_document_textarea(
-    input: &TextInput,
-    _highlight_note: bool,
-    _markdown: &[StyleRange],
-) -> cambium::TextField {
-    textarea_typed(input)
 }
 
 pub fn knot_document_descriptor() -> SurfaceDescriptor {

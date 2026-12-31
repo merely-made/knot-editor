@@ -212,6 +212,19 @@ fn embedded_history_buttons_restore_then_keyboard_undo_and_redo_without_writing(
     assert_eq!(runner.state().session().input().text(), KEPT);
     assert_eq!(runner.state().session().draft_facets(), Some(vec![42]));
     assert_eq!(fs::read_to_string(path).unwrap(), LIVE);
+
+    let before = runner.state().session().source_stamp();
+    runner.dispatch_key(KeyEvent::new(Key::Character("additional".into())));
+    assert_eq!(runner.state().changes_since(&before).len(), 1);
+    runner.dispatch_key(KeyEvent::with_mods(
+        Key::Character("z".into()),
+        Modifiers {
+            ctrl: true,
+            ..Modifiers::default()
+        },
+    ));
+    assert_eq!(runner.state().session().input().text(), KEPT);
+    assert_eq!(runner.state().session().draft_facets(), Some(vec![42]));
 }
 
 fn opened(state: &mut KnotDocumentSurfaceState, generation: u64) {

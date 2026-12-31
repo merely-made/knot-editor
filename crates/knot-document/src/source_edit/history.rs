@@ -27,6 +27,31 @@ impl KnotDocumentSurfaceState {
         )
     }
 
+    pub(crate) fn observe_key(
+        &mut self,
+        old: (SourceSnapshot, (usize, usize)),
+        key: Option<cambium::KeyEvent>,
+    ) {
+        use cambium::{
+            ClipboardCommand, TextFieldMode, clipboard_command_from_key, text_command_from_key,
+        };
+        let command = key.and_then(|event| match clipboard_command_from_key(&event) {
+            Some(ClipboardCommand::Cut) if old.1.0 != old.1.1 => Some(TextCommand::Delete),
+            Some(ClipboardCommand::Paste) => {
+                // The actual selected interval fixes both outside lengths.
+                // observe_splice verifies their bytes against the installed edit.
+                let (start, end) = old.1;
+                let source = self.session().input().text();
+                let tail = old.0.source().len().checked_sub(end)?;
+                Some(TextCommand::Paste(
+                    source.get(start..source.len().checked_sub(tail)?)?.into(),
+                ))
+            },
+            _ => text_command_from_key(&event, TextFieldMode::Multiline),
+        });
+        self.observe_edit(old, command.as_slice());
+    }
+
     pub(crate) fn observe_edit(
         &mut self,
         (base, (start, end)): (SourceSnapshot, (usize, usize)),

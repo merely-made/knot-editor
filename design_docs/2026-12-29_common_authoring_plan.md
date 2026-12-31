@@ -150,3 +150,10 @@ request, preview and outcomes outside the granted text windows.
   refresh across typed input. A separate headed run confirmed a detached
   citation and preserved its identity through typing and the reviewed edit.
   Read the scenario result, not the process exit code.
+  The [native regression](../apps/desktop/tests/reattach_clip.rs) runs
+  [reattach_clip.scn](../scenarios/reattach_clip.scn) in an isolated profile.
+  Set `AUTHORING_COMPONENT` to the compiled `authoring_line_endings.wasm`
+  and run `cargo test -p knot-desktop --test reattach_clip -- --ignored`.
+  It checks the historical range, the chosen location and the location
+  in the refreshed text against the same passage ID. The file on disk
+  must still be the outside edit.

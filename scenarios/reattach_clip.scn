@@ -1,0 +1,40 @@
+log manual reattachment and refreshed component edit
+disk-baseline
+tool-install
+click role:menuitem @data-key=group.view
+click role:menuitem @data-key=view.command-packs
+settle 4
+assert snap command_packs_open == true
+click role:button Check detached citations
+settle 3
+assert snap message ~ Detached citations: 1. Possible matches: 1.
+capture detached
+click role:button Confirm this occurrence
+settle 3
+assert snap message ~ Location confirmed
+click role:button Check detached citations
+settle 3
+assert snap message ~ Detached citations: 0. Possible matches: 0.
+click role:button Review whole document with authoring_line_endings.wasm
+settle 4
+click role:textbox Document text
+key Ctrl+End
+key a
+key d
+key d
+key e
+key d
+settle 4
+assert-source-contains added
+click role:button Apply reviewed edits
+settle 4
+assert snap message ~ Document changed
+click role:button Refresh comparison
+settle 4
+assert snap message ~ Refreshed against the open document
+capture refreshed
+click role:button Apply reviewed edits
+settle 4
+assert-source-contains added
+assert-disk-unchanged
+capture installed

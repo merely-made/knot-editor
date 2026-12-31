@@ -125,7 +125,7 @@ impl DesktopState {
             }
         }
         Ok(format!(
-            "{detached} detached citations, {seen} possible matches."
+            "Detached citations: {detached}. Possible matches: {seen}."
         ))
     }
 

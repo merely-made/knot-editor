@@ -4,6 +4,8 @@ pub mod block_editor;
 mod clip_evidence;
 mod content_classes;
 pub mod declaration;
+#[cfg(feature = "live-drafts")]
+pub mod live_drafts;
 pub mod edition_frame;
 mod directory;
 mod embedding;

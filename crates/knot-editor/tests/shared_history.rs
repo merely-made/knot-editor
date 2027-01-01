@@ -148,3 +148,49 @@ async fn existing_documents_move_into_djinn_and_two_knots_share_them() {
     .await
     .unwrap();
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn additional_notebook_reopens_on_its_own_history() {
+    use mere_resident::resident_reservoir::client::Client;
+    let persona = PersonaId::new();
+    let resident = tempfile::tempdir().unwrap();
+    let endpoint = djinn(resident.path(), persona).await;
+    let mut client = Client::connect(
+        &endpoint,
+        AppId::new(KNOT_APP_ID),
+        knot_editor::declaration::app_declaration(),
+    )
+    .await
+    .unwrap();
+    let home = client.create_local("Other notebook".into()).await.unwrap();
+    tokio::task::spawn_blocking(move || {
+        let data = tempfile::tempdir().unwrap();
+        let root = data.path();
+        let other = || {
+            SharedHistory::open_at_in(endpoint.clone(), persona, home)
+                .map(|history| keys().with_history(history))
+        };
+        let personal = || {
+            SharedHistory::open_at(endpoint.clone(), persona)
+                .map(|history| keys().with_history(history))
+        };
+        let a = StartupUnlockedPersonalVault::open(root, persona, personal().unwrap(), []).unwrap();
+        let b = StartupUnlockedPersonalVault::open(root, persona, other().unwrap(), []).unwrap();
+        a.author_document(note("personal")).unwrap();
+        b.author_document(note("private")).unwrap();
+        assert_eq!(titles(&a), ["personal"]);
+        assert_eq!(titles(&b), ["private"]);
+        assert_ne!(a.store().space_id(), b.store().space_id());
+        drop((a, b));
+        assert!(
+            StartupUnlockedPersonalVault::open_existing_in(root, persona, home, personal).is_err()
+        );
+        let reopened =
+            StartupUnlockedPersonalVault::open_existing_in(root, persona, home, other).unwrap();
+        assert_eq!(titles(&reopened), ["private"]);
+        let default = StartupUnlockedPersonalVault::open_existing(root, persona, personal).unwrap();
+        assert_eq!(titles(&default), ["personal"]);
+    })
+    .await
+    .unwrap();
+}

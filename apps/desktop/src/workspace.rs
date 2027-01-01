@@ -336,6 +336,8 @@ pub struct DesktopState {
     appearance_open: bool,
     pub(crate) packs: crate::command_packs::PackState,
     pub(crate) editing: crate::authoring::desktop::Editing,
+    #[cfg(feature="mere-retention")]
+    pub(crate) meres:crate::meres::Meres,
     font_licenses_open: bool,
     preferences: Option<PreferencesStore>,
     recovery: Option<RecoveryRuntime>,
@@ -456,6 +458,8 @@ impl DesktopState {
             appearance_open: false,
             packs: crate::command_packs::PackState::default(),
             editing: Default::default(),
+            #[cfg(feature="mere-retention")]
+            meres:Default::default(),
             font_licenses_open: false,
             preferences: None,
             recovery: None,
@@ -6258,6 +6262,8 @@ pub fn after_dispatch(
 ) {
     ctx.runner.update(DesktopState::admit_edited_documents);
     ctx.runner.update(DesktopState::sync_recovery);
+    #[cfg(feature="mere-retention")]
+    if ctx.runner.state().meres_active(){ctx.runner.update(DesktopState::poll_meres);}
     if ctx.runner.state().composition.busy() {
         ctx.runner.update(|state| state.composition.drain());
     }
@@ -6459,6 +6465,8 @@ pub fn after_wake(
             }
         });
     }
+    #[cfg(feature="mere-retention")]
+    if ctx.runner.state().meres_active(){ctx.runner.update(DesktopState::poll_meres);}
     if ctx.runner.state().composition.busy() {
         ctx.runner.update(|state| state.composition.drain());
     }

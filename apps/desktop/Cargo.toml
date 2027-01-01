@@ -17,6 +17,8 @@ name = "collection_acceptance"
 required-features = ["mere-retention"]
 
 [dependencies]
+domain-store = { git = "https://github.com/merely-made/graphshell.git", branch = "main", features = ["places"], optional = true }
+ostiary = { workspace = true, features = ["native"], optional = true }
 scenery = { git = "https://github.com/merely-made/scenograph.git", branch = "main", default-features = false }
 incipit.workspace = true
 backstep.workspace = true
@@ -79,6 +81,6 @@ workspace = true
 
 [features]
 default = ["mere-retention"]
-mere-retention = ["dep:knot-editor", "dep:knot-versions", "dep:personae", "knot-editor/mere-overlay"]
+mere-retention = ["dep:domain-store", "dep:ostiary", "knot-editor/live-drafts", "dep:knot-editor", "dep:knot-versions", "dep:personae", "knot-editor/mere-overlay"]
 resident-retention-tests = ["dep:knot-editor", "dep:personae"]
 retinue = ["site-host/retinue"]

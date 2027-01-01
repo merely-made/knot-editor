@@ -5,24 +5,24 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 mod release;
+mod scope;
+use graphshell_door::log_door::HomeId;
 
-use ostiary::app_admission::AppId;
 use castellan_client::custody::{EpochKeyRequest, ReleasedEpochKey};
-use castellan_client::custody_client::{
-    BlockingCustodyClient, CustodyClient, CustodyClientError,
-};
+use castellan_client::custody_client::{BlockingCustodyClient, CustodyClient, CustodyClientError};
+use ostiary::app_admission::AppId;
 use personae::PersonaId;
 use zeroize::Zeroizing;
 
 use crate::listed::KnotDevice;
 use crate::shared_history::SharedHistory;
 
+#[cfg(feature = "peers")]
+use crate::KnotPublishSource;
 use crate::{
     KnotCheckpointRepairReceipt, KnotEndpoint, KnotResidentSource, KnotSyncCipher, KnotSyncEvent,
     KnotSyncFileStore, KnotVault, KnotWriteGrant, VaultDocument,
 };
-#[cfg(feature = "peers")]
-use crate::KnotPublishSource;
 
 pub const VAULT_KEY_CONTEXT: &str = "mere.knot.persona-vault.root.v1";
 pub const KNOT_APP_ID: &str = "knot-editor";
@@ -59,9 +59,21 @@ impl PersonalVaultKeys {
     }
 
     pub fn from_djinn(persona: PersonaId, device_label: Option<&str>) -> Result<Self, String> {
-        let mut client =
-            BlockingCustodyClient::open_declared(AppId::new(KNOT_APP_ID), crate::declaration::app_declaration())
-                .map_err(custody_error)?;
+        Self::from_djinn_in(persona, device_label, HomeId::personal(persona))
+    }
+
+    /// # Errors
+    /// A refused unlock or unavailable Mere fails closed; never try another home.
+    pub fn from_djinn_in(
+        persona: PersonaId,
+        device_label: Option<&str>,
+        home: HomeId,
+    ) -> Result<Self, String> {
+        let mut client = BlockingCustodyClient::open_declared(
+            AppId::new(KNOT_APP_ID),
+            crate::declaration::app_declaration(),
+        )
+        .map_err(custody_error)?;
         let keys = client
             .release_epoch_keys(
                 *persona.as_uuid(),
@@ -70,16 +82,29 @@ impl PersonalVaultKeys {
             )
             .map_err(custody_error)?;
         let device = KnotDevice::from_djinn(persona, device_label.map(str::to_owned))?;
-        Self::live(&keys, device, persona, device_label, SharedHistory::open(persona)?)
+        Self::live(
+            &keys,
+            device,
+            persona,
+            device_label,
+            SharedHistory::open_at_in(
+                ostiary::app_admission::configured_app_endpoint(),
+                persona,
+                home,
+            )?,
+        )
     }
 
     pub async fn from_djinn_async(
         persona: PersonaId,
         device_label: Option<&str>,
     ) -> Result<Self, String> {
-        let mut client = CustodyClient::open_declared(AppId::new(KNOT_APP_ID), crate::declaration::app_declaration())
-            .await
-            .map_err(custody_error)?;
+        let mut client = CustodyClient::open_declared(
+            AppId::new(KNOT_APP_ID),
+            crate::declaration::app_declaration(),
+        )
+        .await
+        .map_err(custody_error)?;
         let keys = client
             .release_epoch_keys(
                 *persona.as_uuid(),
@@ -146,6 +171,7 @@ pub(crate) fn custody_error(error: CustodyClientError) -> String {
 }
 
 pub struct StartupUnlockedPersonalVault {
+    scope: scope::Scope,
     vault: KnotVault,
     store: KnotSyncFileStore,
     device: KnotDevice,
@@ -158,14 +184,29 @@ impl StartupUnlockedPersonalVault {
         persona: PersonaId,
         keys: impl FnOnce() -> Result<PersonalVaultKeys, String>,
     ) -> Result<Self, String> {
+        Self::open_existing_in(data_root, persona, HomeId::personal(persona), keys)
+    }
+
+    /// # Errors
+    /// Never bootstrap a missing vault during startup attachment.
+    pub fn open_existing_in(
+        data_root: impl AsRef<Path>,
+        persona: PersonaId,
+        home: HomeId,
+        keys: impl FnOnce() -> Result<PersonalVaultKeys, String>,
+    ) -> Result<Self, String> {
         let data_root = data_root.as_ref();
-        let vault_root = persona_vault_root(data_root, persona);
+        let scope = scope::Scope::new(persona, home);
+        let vault_root = scope.vault(data_root);
         let store_path = vault_root.join(KNOT_SYNC_FILE);
         let missing = "the selected persona has no existing Knot mere operation store";
         if !store_path.parent().is_some_and(Path::is_dir) {
             return Err(missing.into());
         }
         let keys = keys()?;
+        if scope != scope::Scope::read(persona, &keys)? {
+            return Err("Mere and history do not match".into());
+        }
         if keys.history.is_none() && !store_path.is_file() {
             return Err(missing.into());
         }
@@ -173,12 +214,13 @@ impl StartupUnlockedPersonalVault {
             .map_err(|error| error.to_string())?;
         let admitted = settings
             .sync
+            .filter(|_| !scope.extra())
             .map(|sync| sync.paired_writer_keys())
             .transpose()
             .map_err(|error| error.to_string())?
             .unwrap_or_default();
         let writers = keys.writers(admitted);
-        let space_id = blake3::derive_key(SPACE_ID_CONTEXT, persona.as_uuid().as_bytes());
+        let space_id = scope.space();
         let vault = keys.open_vault(&vault_root)?;
         let (store, checkpoint_repair) =
             open_store(&store_path, false, &keys, space_id, writers, &vault)?;
@@ -197,6 +239,7 @@ impl StartupUnlockedPersonalVault {
         Ok(Self {
             vault,
             store,
+            scope,
             device: keys.device,
             checkpoint_repair,
         })
@@ -210,11 +253,12 @@ impl StartupUnlockedPersonalVault {
     ) -> Result<Self, String> {
         let data_root = data_root.as_ref();
 
-        let vault_root = persona_vault_root(data_root, persona);
+        let scope = scope::Scope::read(persona, &keys)?;
+        let vault_root = scope.vault(data_root);
         fs::create_dir_all(vault_root.join("knot"))
             .map_err(|error| format!("could not create Knot persona vault: {error}"))?;
         let vault = keys.open_vault(&vault_root)?;
-        let space_id = blake3::derive_key(SPACE_ID_CONTEXT, persona.as_uuid().as_bytes());
+        let space_id = scope.space();
         let writers = keys.writers(admitted);
         let (store, checkpoint_repair) = open_store(
             &vault_root.join(KNOT_SYNC_FILE),
@@ -228,6 +272,7 @@ impl StartupUnlockedPersonalVault {
         let authority = Self {
             vault,
             store,
+            scope,
             device: keys.device,
             checkpoint_repair,
         };
@@ -278,7 +323,8 @@ impl StartupUnlockedPersonalVault {
         self,
     ) -> Result<(KnotResidentSource, KnotDevice), String> {
         let source =
-            KnotResidentSource::from_synced_vault(self.vault, self.store, self.device.writer())?;
+            KnotResidentSource::from_synced_vault(self.vault, self.store, self.device.writer())?
+                .with_home(self.scope.prefix());
         Ok((source, self.device))
     }
 
@@ -299,7 +345,8 @@ impl StartupUnlockedPersonalVault {
         let publish_store = self.store.clone();
         let publish_identity = self.device.carrier().keypair().clone();
         let source =
-            KnotResidentSource::from_synced_vault(self.vault, self.store, self.device.writer())?;
+            KnotResidentSource::from_synced_vault(self.vault, self.store, self.device.writer())?
+                .with_home(self.scope.prefix());
         Ok((
             source,
             KnotPublishSource::from_unlocked(publish_identity, publish_store, publish_vault),
@@ -367,197 +414,19 @@ pub(crate) fn fixture_keys(epoch: u8, device: u8) -> PersonalVaultKeys {
         .into_iter()
         .map(|request| {
             let key = blake3::derive_key(&request.context, &[epoch; 32]);
-            ReleasedEpochKey { request, key, generation: uuid::Uuid::from_bytes([epoch; 16]) }
+            ReleasedEpochKey {
+                request,
+                key,
+                generation: uuid::Uuid::from_bytes([epoch; 16]),
+            }
         })
         .collect::<Vec<_>>();
     PersonalVaultKeys::from_released(&keys, KnotDevice::fixture([device; 32])).unwrap()
 }
 
 #[cfg(test)]
-mod existing_attachment_tests {
-    use super::*;
-
-    #[test]
-    fn missing_mere_refuses_before_asking_djinn_or_creating_root() {
-        let temp = tempfile::tempdir().unwrap();
-        let root = temp.path().join("absent");
-        let error = StartupUnlockedPersonalVault::open_existing(&root, PersonaId::new(), || {
-            Err("djinn was asked".into())
-        })
-        .err()
-        .unwrap();
-        assert!(error.contains("no existing Knot mere"), "{error}");
-        assert!(!root.exists());
-    }
-
-    #[test]
-    fn a_pending_persona_opens_nothing() {
-        let temp = tempfile::tempdir().unwrap();
-        let persona = PersonaId::new();
-        let store = persona_vault_root(temp.path(), persona).join(KNOT_SYNC_FILE);
-        fs::create_dir_all(store.parent().unwrap()).unwrap();
-        fs::write(&store, b"not opened without released keys").unwrap();
-        let error = StartupUnlockedPersonalVault::open_existing(temp.path(), persona, || {
-            Err("the Knot persona is pending".into())
-        })
-        .err()
-        .unwrap();
-        assert!(error.contains("pending"), "{error}");
-        assert_eq!(
-            fs::read(store).unwrap(),
-            b"not opened without released keys"
-        );
-    }
-
-    #[test]
-    fn a_release_missing_a_key_is_refused() {
-        assert!(PersonalVaultKeys::from_released(&[], KnotDevice::fixture([3; 32])).is_err());
-    }
-}
-
+mod dr_c_receipts;
 #[cfg(test)]
-mod tests {
-    use graphshell_endpoint::{ProjectionCatalog, ProjectionSource};
-    use tempfile::tempdir;
-
-    use super::*;
-
-    #[test]
-    fn released_keys_open_signed_sealed_persona_truth() {
-        let root = tempdir().unwrap();
-        let persona = PersonaId::new();
-
-        let authority =
-            StartupUnlockedPersonalVault::open(root.path(), persona, fixture_keys(1, 2), [])
-                .unwrap();
-        let duplicate = match StartupUnlockedPersonalVault::open(
-            root.path(),
-            persona,
-            fixture_keys(1, 2),
-            [],
-        ) {
-            Ok(_) => panic!("a second persona owner must be refused promptly"),
-            Err(error) => error,
-        };
-        assert!(duplicate.contains("another resident may already own this persona"));
-        assert_eq!(
-            fixture_keys(1, 2).writer(),
-            authority.writer(),
-            "pairing facts derive beside the resident without reopening its stores",
-        );
-        assert_ne!(
-            fixture_keys(1, 3).writer(),
-            authority.writer(),
-            "each device of a persona is its own writer",
-        );
-        authority
-            .author_document(VaultDocument {
-                id: "field-note".into(),
-                title: "Field note".into(),
-                body: b"# Private\n".to_vec(),
-                media_type: "text/djot".into(),
-            })
-            .unwrap();
-        let mut endpoint = authority.into_endpoint(KnotWriteGrant::new(4096)).unwrap();
-        let request = endpoint.describe().projections.remove(0).request;
-        let snapshot = endpoint.snapshot(request).unwrap();
-        assert!(!snapshot.scene.tables.items.is_empty());
-
-        drop(endpoint);
-        let reopened =
-            StartupUnlockedPersonalVault::open(root.path(), persona, fixture_keys(1, 2), [])
-                .unwrap()
-                .into_endpoint(KnotWriteGrant::new(4096))
-                .unwrap();
-        drop(reopened);
-
-        let clear = b"# Private\n";
-        let mut found_cleartext = false;
-        for entry in walk_files(root.path()) {
-            let bytes = fs::read(entry).unwrap();
-            found_cleartext |= bytes.windows(clear.len()).any(|window| window == clear);
-        }
-        assert!(!found_cleartext, "persona truth must remain opaque at rest");
-    }
-
-    #[test]
-    fn vault_documents_without_signed_history_are_refused_by_name() {
-        let root = tempdir().unwrap();
-        let persona = PersonaId::new();
-        let keys = fixture_keys(1, 2);
-        let vault_root = persona_vault_root(root.path(), persona);
-        let mut vault = KnotVault::open(&vault_root, *keys.vault_key).unwrap();
-        vault
-            .put(VaultDocument {
-                id: "before-sync".into(),
-                title: "Before sync".into(),
-                body: b"written before the vault synced".to_vec(),
-                media_type: "text/djot".into(),
-            })
-            .unwrap();
-        drop(vault);
-        let index = vault_root.join(crate::vault::INDEX_PATH);
-        let before = fs::read(&index).unwrap();
-
-        let error = match StartupUnlockedPersonalVault::open(root.path(), persona, keys, []) {
-            Ok(_) => panic!("unsynced vault documents must be refused"),
-            Err(error) => error,
-        };
-        assert!(
-            error.starts_with(&format!(
-                "{} is in an old form this build does not read",
-                index.display()
-            )),
-            "{error}"
-        );
-        assert_eq!(fs::read(&index).unwrap(), before, "the vault is left as it is");
-    }
-
-    fn walk_files(root: &Path) -> Vec<PathBuf> {
-        let mut pending = vec![root.to_path_buf()];
-        let mut files = Vec::new();
-        while let Some(path) = pending.pop() {
-            for entry in fs::read_dir(path).unwrap() {
-                let path = entry.unwrap().path();
-                if path.is_dir() {
-                    pending.push(path);
-                } else {
-                    files.push(path);
-                }
-            }
-        }
-        files
-    }
-}
-
+mod existing_attachment_tests;
 #[cfg(test)]
-mod dr_c_receipts {
-    use super::*;
-    #[test]
-    #[ignore = "run mere/scripts/dr_c_receipts.py against the isolated receipt keeper"]
-    fn dr_c_knot_identity_stays_pending() {
-        let mode = std::env::var("DR_C_RECEIPT_MODE").expect("receipt mode");
-        assert!(mode == "absent" || mode == "locked");
-        if mode == "locked" {
-            let mut client = BlockingCustodyClient::open_declared(
-                AppId::new(KNOT_APP_ID),
-                crate::declaration::app_declaration(),
-            )
-            .unwrap();
-            let status = client.status().unwrap();
-            assert_eq!(status.lock, dramatis::view::VaultLockView::Locked);
-            assert!(status.persona_public_key.is_none());
-            assert!(!client.roster().unwrap().entries.is_empty());
-        }
-        let temp = tempfile::tempdir().unwrap();
-        let persona = PersonaId::new();
-        let root = temp.path().join("must-stay-absent");
-        let result = PersonalVaultKeys::from_djinn(persona, Some("dr-c-receipt"))
-            .and_then(|keys| StartupUnlockedPersonalVault::open(&root, persona, keys, []));
-        assert!(matches!(result, Err(ref error) if error.contains("pending")), "Knot must have no writer or sealing key");
-        assert!(!root.exists(), "Knot must create no vault or operation store while pending");
-        let result = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap()
-            .block_on(PersonalVaultKeys::from_djinn_async(persona, None));
-        assert!(matches!(result, Err(ref error) if error.contains("pending")), "async bins must also stay pending");
-    }
-}
+mod tests;

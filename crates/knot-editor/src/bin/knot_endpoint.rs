@@ -8,9 +8,22 @@ use std::time::Duration;
 use p2panda_core::SigningKey;
 use stickleback::DataKeyring;
 
+#[cfg(feature="projection-provider")]
+#[path="knot_endpoint/notebook.rs"]
+mod notebook;
+
 fn main() {
     knot_editor::declaration::claim_launch();
     let args = std::env::args_os().skip(1).collect::<Vec<_>>();
+    #[cfg(feature="projection-provider")]
+    if args.first().is_some_and(|mode|mode=="notebook-provider"){
+        if let Err(reason)=notebook::run(&args){
+            eprintln!("Knot notebook: {reason}");
+            std::process::exit(1)
+        }
+        return
+    }
+
     #[cfg(feature = "projection-provider")]
     if args
         .first()

@@ -27,6 +27,14 @@ request, preview and outcomes outside the granted text windows.
 
   Links: area Authoring · draws on eidetic:authoring D3 · plans common-authoring · summary Share the default private index while respecting profile boundaries.
 
+- **D4. Notebook owners (Mark, 2027-01-01).** Applies graphshell:personal-meres D2 and D19. “Keep each open draft and clip destination bound to its original Mere. Let people open another notebook alongside it through its owning provider.”
+
+  Links: area Authoring · draws on graphshell:personal-meres D2, graphshell:personal-meres D19 · plans common-authoring · summary Resolve composition and notebook operations against one home. Never retarget a file Save.
+
+- **D5. One use draft (Mark, 2027-01-01).** Applies graphshell:personal-meres D8 and D16. “Have the receiving app offer a bounded view of its current draft, confirm the exact proposed edits there and use normal undo. Save stays explicit.”
+
+  Links: area Authoring · draws on graphshell:personal-meres D8, graphshell:personal-meres D16 · plans common-authoring · summary A local owner confirms the comparison and may revoke an offer.
+
 ## Phases and done-conditions
 
 - **Desktop.** Admit local components by content, explicitly scope each run,
@@ -56,6 +64,28 @@ request, preview and outcomes outside the granted text windows.
   possible matches after external edits. Copying and rewriting cannot
   silently transfer an existing citation. Keep the source free of IDs.
 
+## Desktop and notebook provider
+
+Editing Tools → Browse Meres selects the composition notebook and its relation
+view. The original persona vault, space, writer configuration and note addresses
+still identify the default. Additional vault paths, spaces and resident logs
+include the chosen home. A remembered open must not create an empty substitute.
+The two explicit launch options `--mere-root` and `--mere-persona` still work.
+
+With the `door-custody` feature, run
+`knot_endpoint notebook-provider <root> <persona UUID> <additional Mere UUID> <source byte limit>`
+for each extra history to serve alongside the default provider. Djinn must
+admit that provider for `knot/<persona UUID>/<additional Mere UUID>`.
+The route and source address include both identifiers. Launching the provider
+does not widen policy, enable sync or import writers from the personal default.
+
+Offer selected text once shares only the chosen span after a read request.
+Review and Apply recheck the working revision and write posture. A changed
+selection, refusal or closed connection ends the offer. The owner retains
+the rest of the document, file path, evidence, undo history and Save.
+The cross-application contract lives in
+`repos/graphshell/design_docs/graphshell_docs/implementation_strategy/2027-01-01_personal_meres_plan.md`.
+
 ## Findings
 
 - 2026-12-30. In `crates/knot-editor/src/endpoint.rs`,
@@ -74,6 +104,10 @@ request, preview and outcomes outside the granted text windows.
   establish identity.
 
 ## Progress
+
+- 2027-01-01. Both Windows shared-history tests passed with a real resident:
+  the original vault still served two Knot clients and an additional notebook
+  reopened on its own history. Eight focused startup and draft checks passed.
 
 - 2026-12-29. Traced the two owner paths and the citation ambiguity.
 - 2026-12-29. Command packs submit a typed request carrying the pack

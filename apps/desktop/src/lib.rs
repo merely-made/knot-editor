@@ -13,6 +13,8 @@ pub mod font_roles;
 pub mod graph;
 pub mod kept_versions;
 pub mod knot_relations;
+#[cfg(feature="mere-retention")]
+pub mod meres;
 #[cfg(feature = "mere-retention")]
 mod mere_overlay;
 mod link_workflow;
@@ -154,6 +156,24 @@ pub fn run_desktop_with_targets_and_relations(
     titan_submission_error: Option<String>,
     knot_relations: Option<knot_relations::KnotRelationView>,
 ) -> Result<(), String> {
+    run_with_notebook(launch,catalog,capture_max_bytes,readings_root,preferences_path,targets,composition_targets,titan_submission_error,knot_relations,
+        #[cfg(feature="mere-retention")]
+        None)
+}
+
+pub fn run_with_notebook(
+    launch: DesktopLaunch,
+    catalog: Option<KnotFileCatalog>,
+    capture_max_bytes: usize,
+    readings_root: Option<PathBuf>,
+    preferences_path: Option<PathBuf>,
+    targets: Vec<Arc<dyn KnotRetainPort>>,
+    composition_targets: Vec<Arc<dyn knot_composition::retention::CompositionRetainPort>>,
+    titan_submission_error: Option<String>,
+    knot_relations: Option<knot_relations::KnotRelationView>,
+    #[cfg(feature="mere-retention")]
+    notebook: Option<meres::Context>,
+) -> Result<(), String> {
     let ontology_directory = std::env::var_os("KNOT_ONTOLOGY_DIR").map(PathBuf::from);
     let ontology = knot_readings::ontology::load(ontology_directory.as_deref())?;
     let mut hooks = host_hooks();
@@ -284,6 +304,8 @@ pub fn run_desktop_with_targets_and_relations(
                 }
             }
             state.set_retention_targets(targets, wake.clone());
+            #[cfg(feature="mere-retention")]
+            state.configure_meres(notebook,wake.clone());
             state.set_composition_targets(composition_targets, wake.clone());
             state.open_behind(behind, &failures);
             state.restore_persisted_context_navigation();

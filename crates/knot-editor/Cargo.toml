@@ -53,6 +53,7 @@ name = "knot_publish_peer"
 required-features = ["peers"]
 
 [features]
+live-drafts = ["dep:cambium", "dep:domain-store"]
 default = []
 embed-bert = ["esp/bert"]
 embed-bert-wgpu = ["embed-bert", "esp/bert-wgpu"]
@@ -64,6 +65,7 @@ block-editor = ["dep:cambium"]
 peers = ["dep:transport", "dep:quinn", "dep:rustls", "dep:fetch", "dep:murm-sync", "knot-sync/peers"]
 
 [dependencies]
+domain-store = { git = "https://github.com/merely-made/graphshell.git", branch = "main", optional = true }
 async-trait = "0.1"
 cambium = { workspace = true, optional = true }
 murm-sync = { workspace = true, optional = true }

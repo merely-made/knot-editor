@@ -177,6 +177,7 @@ enum Source {
 
 #[derive(Clone)]
 pub struct KnotResidentSource {
+    home: Option<String>,
     inner: Arc<ResidentVault>,
 }
 
@@ -209,9 +210,22 @@ enum VaultSyncAuthority {
 }
 
 impl KnotResidentSource {
+    pub(crate) fn with_home(mut self,home:Option<String>)->Self{
+        self.home=home;
+        self
+    }
+
+    fn vault_address(&self,id:&str)->String{
+        match &self.home{
+            Some(prefix)=>format!("knot://vault/{prefix}/{id}"),
+            None=>format!("knot://vault/{id}"),
+        }
+    }
+
     fn new(state: VaultSource) -> Self {
         let digest = blake3::hash(state.vault.root().to_string_lossy().as_bytes());
         Self {
+            home: None,
             inner: Arc::new(ResidentVault {
                 #[cfg(feature = "peers")]
                 retention: Mutex::new(None),
@@ -897,6 +911,7 @@ impl KnotEndpoint {
                 })
                 .collect(),
             Source::Vault(source) => {
+                let bound=source;
                 let source = source.state();
                 let mut documents = source
                     .vault
@@ -904,7 +919,7 @@ impl KnotEndpoint {
                     .map(|document| {
                         let mut container =
                             periplus::Container::new(format!("knot:vault:{}", document.id))
-                                .with_address(format!("knot://vault/{}", document.id))
+                                .with_address(bound.vault_address(&document.id))
                                 .with_title(document.title.clone());
                         container.media_type = Some(document.media_type.clone());
                         PresentedDocument {
@@ -916,7 +931,7 @@ impl KnotEndpoint {
                     .collect::<Vec<_>>();
                 documents.extend(source.conflicts.iter().map(|id| {
                     let mut container = periplus::Container::new(format!("knot:vault:{id}"))
-                        .with_address(format!("knot://vault/{id}"))
+                        .with_address(bound.vault_address(id))
                         .with_title(format!("Conflict: {id}"));
                     container.media_type = Some("text/djot".into());
                     PresentedDocument {

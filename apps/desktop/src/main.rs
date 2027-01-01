@@ -1,4 +1,4 @@
-use knot_desktop::{DesktopLaunch, run_desktop_with_targets_and_relations, workspace};
+use knot_desktop::{DesktopLaunch, run_with_notebook, workspace};
 
 use knot_document::KnotDocumentSession;
 use knot_file_catalog::KnotFileCatalog;
@@ -250,6 +250,8 @@ fn main() {
         eprintln!("knot: {error}");
         std::process::exit(1)
     });
+    #[cfg(feature="mere-retention")]
+    let notebook_root=options.mere.as_ref().map(|o|o.root.clone());
     let mere_attachment = attach_mere(options.mere).unwrap_or_else(|error| {
         eprintln!("knot: mere attachment refused: {error}");
         std::process::exit(1)
@@ -305,7 +307,7 @@ fn main() {
             eprintln!("knot: {error}");
             std::process::exit(1)
         });
-    if let Err(error) = run_desktop_with_targets_and_relations(
+    if let Err(error) = run_with_notebook(
         launch,
         catalog,
         options.capture_max_bytes,
@@ -315,6 +317,8 @@ fn main() {
         mere_attachment.composition_targets,
         titan_submission_error,
         mere_attachment.relation_view,
+        #[cfg(feature="mere-retention")]
+        Some((notebook_root.unwrap_or_else(||settings_root.join("notebooks")),mere_attachment.location)),
     ) {
         eprintln!("knot: host failed: {error}");
         std::process::exit(1);
@@ -325,6 +329,8 @@ type CompositionTargets =
     Vec<std::sync::Arc<dyn knot_composition::retention::CompositionRetainPort>>;
 
 struct MereAttachment {
+    #[cfg(feature="mere-retention")]
+    location:Option<domain_store::choices::Location>,
     composition_targets: CompositionTargets,
     relation_view: Option<knot_desktop::knot_relations::KnotRelationView>,
 }
@@ -333,38 +339,18 @@ struct MereAttachment {
 fn attach_mere(options: Option<MereOptions>) -> Result<MereAttachment, String> {
     let Some(options) = options else {
         return Ok(MereAttachment {
+            location:None,
             composition_targets: vec![],
             relation_view: None,
         });
     };
     let persona = personae::PersonaId::from_uuid(options.persona);
-    let authority =
-        knot_editor::StartupUnlockedPersonalVault::open_existing(&options.root, persona, || {
-            knot_editor::PersonalVaultKeys::from_djinn(persona, None)
-        })?;
-    let relation_projection = authority.relation_projection()?;
-    let relation_view = knot_desktop::knot_relations::KnotRelationView::from_projection(
-        &relation_projection,
-        authority.store().space_id(),
-    )?;
-    let resident = authority.into_resident_source()?;
-    let port = resident
-        .composition_retention(knot_editor::CompositionGrant::new(
-            2 * 1024 * 1024,
-            knot_composition::MAX_ITEMS,
-        ))
-        .map_err(|error| error.to_string())?;
-    let bound = knot_editor::KnotResidentCompositionPort::new(
-        knot_capture::KnotPersonaDisplayV1 {
-            stable_id: format!("persona:{}", options.persona),
-            label: format!("Knot mere · {}", options.persona),
-        },
-        port,
-    )
-    .map_err(|error| error.to_string())?;
-    Ok(MereAttachment {
-        composition_targets: vec![std::sync::Arc::new(bound)],
-        relation_view: Some(relation_view),
+    let at=knot_desktop::meres::saved(persona)?;
+    let book=knot_desktop::meres::open(&options.root,at,true)?;
+    Ok(MereAttachment{
+        composition_targets:vec![book.target],
+        relation_view:Some(book.relations),
+        location:Some(book.location),
     })
 }
 

@@ -137,6 +137,10 @@ fn review(pending: &Review) -> DesktopView {
 }
 
 pub(crate) fn panel(state: &DesktopState) -> DesktopView {
+    #[cfg(feature="mere-retention")]
+    let meres=Some(crate::meres::view(state));
+    #[cfg(not(feature="mere-retention"))]
+    let meres:Option<DesktopView>=None;
     let rows = state
         .editing
         .installs
@@ -148,7 +152,7 @@ pub(crate) fn panel(state: &DesktopState) -> DesktopView {
     #[cfg(not(feature = "mere-retention"))]
     let recovery: Option<DesktopView> = None;
     Box::new(el("section",(
-        el("h3","Editing tools"),
+        el("div",(el("h3","Editing tools"),meres)),
         state.editing.pending.as_ref().map(review),
         span("Install a local Wasm text component. Choose what to share each time. Installing a new version resets immediate editing.").attr("class","knot-pack-line"),
         state.editing.error.clone().map(span),

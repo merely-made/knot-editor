@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
+use graphshell_door::log_door::HomeId;
 use graphshell_door::log_door::{HeldLog, LogUse};
 use knot_sync::{KeptBackend, NOTES_DOMAIN, SharedTurns};
 use muniment::StoreError;
@@ -17,7 +18,7 @@ impl SharedTurns for Turns {
 }
 
 #[derive(Clone)]
-pub struct SharedHistory(HeldLog);
+pub struct SharedHistory(HeldLog, PersonaId, HomeId);
 
 impl SharedHistory {
     pub fn open(persona: PersonaId) -> Result<Self, String> {
@@ -25,14 +26,30 @@ impl SharedHistory {
     }
 
     pub fn open_at(endpoint: String, persona: PersonaId) -> Result<Self, String> {
-        HeldLog::open(LogUse {
-            endpoint,
-            app: AppId::new(crate::KNOT_APP_ID),
-            declaration: crate::declaration::app_declaration(),
-            domain: NOTES_DOMAIN.into(),
-            persona: persona.as_uuid().to_string(),
-        })
-        .map(Self)
+        Self::open_at_in(endpoint, persona, HomeId::personal(persona))
+    }
+
+    pub(crate) fn home_for(&self, persona: PersonaId) -> Result<HomeId, String> {
+        if persona != self.1 {
+            return Err("Knot history belongs to another persona".into());
+        }
+        Ok(self.2)
+    }
+
+    /// # Errors
+    /// Opening another Mere requires this persona and the exact owner route.
+    pub fn open_at_in(endpoint: String, persona: PersonaId, home: HomeId) -> Result<Self, String> {
+        HeldLog::open_in(
+            LogUse {
+                endpoint,
+                app: AppId::new(crate::KNOT_APP_ID),
+                declaration: crate::declaration::app_declaration(),
+                domain: NOTES_DOMAIN.into(),
+                persona: persona.as_uuid().to_string(),
+            },
+            home,
+        )
+        .map(|log| Self(log, persona, home))
         .map_err(|error| format!("djinn did not open this persona's Knot history: {error}"))
     }
 

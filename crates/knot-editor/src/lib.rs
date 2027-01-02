@@ -36,6 +36,8 @@ mod search;
 mod settings;
 mod shared_history;
 mod startup;
+#[cfg(any(feature = "projection-provider", feature = "live-drafts"))]
+pub mod imports;
 mod store_ext;
 mod vault;
 mod watcher;

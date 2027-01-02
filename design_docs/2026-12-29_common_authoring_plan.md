@@ -1,6 +1,6 @@
 # Common authoring in Knot
 
-**Status: implemented in Knot, 2026-12-30.** Desktop and endpoint verified. Turnstone owns the receiving command.
+**Status: 2027-01-01.** Desktop and endpoint verified. Turnstone owns the receiving command. Reviewed notebook imports are implemented by the sealed owner.
 
 ## Decisions
 
@@ -35,6 +35,10 @@ request, preview and outcomes outside the granted text windows.
 
   Links: area Authoring · draws on graphshell:personal-meres D8, graphshell:personal-meres D16 · plans common-authoring · summary A local owner confirms the comparison and may revoke an offer.
 
+- **D6. Import a saved note (Mark, 2027-01-01).** Applies graphshell:personal-meres D27–D29 and D33. “Copy the saved title and source exactly, including embedded addresses. Keep signed relations and evidence with the original. Offer verified common-graph links separately.”
+
+  Links: area Authoring · draws on graphshell:personal-meres D18, graphshell:personal-meres D27, graphshell:personal-meres D29, graphshell:personal-meres D33 · plans common-authoring · summary Ask the sealed owner for a fresh note at a reviewed source head.
+
 ## Phases and done-conditions
 
 - **Desktop.** Admit local components by content, explicitly scope each run,
@@ -63,6 +67,19 @@ request, preview and outcomes outside the granted text windows.
   edition and span stay fixed. Verified continuations are distinct from
   possible matches after external edits. Copying and rewriting cannot
   silently transfer an existing citation. Keep the source free of IDs.
+
+### Reviewed notebook import
+
+The trusted Mere window requests a catalog and review, with a separate
+approval for the destination audience. Knot reopens both requested
+histories with that persona’s custody, rechecks the saving head, paired
+devices, destination state and authority, then authors an independent
+note. Verify the new head, exact saved bytes, media type and title after
+reopening. Reject conflicting, incomplete or stale versions, an unknown
+destination audience, and attempts to substitute a different notebook.
+Keep the source, signed relation assertions, passage evidence and unsaved
+edits in place. Only separately confirmed graph endpoints can participate
+in link copying. A sealed note does not expose a graph endpoint by title.
 
 ## Desktop and notebook provider
 
@@ -191,3 +208,12 @@ The cross-application contract lives in
   It checks the historical range, the chosen location and the location
   in the refreshed text against the same passage ID. The file on disk
   must still be the outside edit.
+- 2027-01-01. [Knot’s import owner](../crates/knot-editor/src/imports.rs)
+  serves the trusted Mere window from the desktop notebook, additional
+  notebook provider and resident-backed sync host. It opens existing
+  histories only. The [shared-history tests](../crates/knot-editor/tests/shared_history.rs)
+  verify review through the admitted connection, a single confirmed
+  installation, withdrawal, a stale source and a changed destination.
+  Reopening preserves whitespace, line endings and an embedded address
+  under a fresh note ID. A listed personal destination with an unknown
+  device audience is refused, even if general access widening was approved.

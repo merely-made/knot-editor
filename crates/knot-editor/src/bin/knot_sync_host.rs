@@ -171,6 +171,16 @@ async fn run(args: Args) -> Result<(), Box<dyn std::error::Error>> {
     #[cfg(feature = "door-custody")]
     let mut provider: std::pin::Pin<Box<dyn std::future::Future<Output = ()>>> =
         Box::pin(std::future::pending());
+    #[cfg(feature = "door-custody")]
+    let _imports = if args.door_custody {
+        Some(knot_editor::imports::serve(
+            &args.data_root,
+            args.persona,
+            knot_editor::KnotRosetteConfig::default().max_source_bytes,
+        )?)
+    } else {
+        None
+    };
     let mut host = if args.door_custody {
         #[cfg(feature = "door-custody")]
         {

@@ -44,6 +44,7 @@ pub(super) fn run(args: &[OsString]) -> Result<(), String> {
             AppConnection::open_declared_route_at(&endpoint, app, provider, declaration)
                 .await
                 .map_err(|e| e.to_string())?;
+        let _imports = knot_editor::imports::serve(&root, persona, max)?;
         let source = tokio::task::spawn_blocking(move || {
             let keys = knot_editor::PersonalVaultKeys::from_djinn_in(persona, None, home)?;
             knot_editor::StartupUnlockedPersonalVault::open(root, persona, keys, [])?

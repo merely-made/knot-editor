@@ -31,13 +31,22 @@ fn address() -> String {
 }
 
 async fn djinn(root: &std::path::Path, persona: PersonaId) -> String {
+    with_window(root, persona).await.0
+}
+
+type Window = (
+    mere_resident::resident_reservoir::ResidentReservoir,
+    mere_resident::resident_mere::MereRoutes,
+);
+async fn with_window(root: &std::path::Path, persona: PersonaId) -> (String, Arc<Window>) {
     let catalog = AppEndpointCatalog::new(ResidentEndpointCatalog::new());
     let route = |name| ResidentEndpointRoute::new(name, Duration::from_millis(50)).unwrap();
     let grants = AppRouteGrants::new(AllowedAppRoutes::new([
         (AppId::new(KNOT_APP_ID), route("mere/notes")),
         (AppId::new(KNOT_APP_ID), route(RESERVOIR_ROUTE)),
     ]));
-    let kept = notes_door::keep_notes(root, persona, &catalog, &grants).await;
+    let window = Arc::new(notes_door::keep_notes(root, persona, &catalog, &grants).await);
+    let kept = window.clone();
     let host = Arc::new(PersonaeHost::new(
         IdentityVault::with_profile(
             InMemoryStorage::new(),
@@ -64,7 +73,7 @@ async fn djinn(root: &std::path::Path, persona: PersonaId) -> String {
             .await
             .is_ok()
         {
-            return endpoint;
+            return (endpoint, window);
         }
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
@@ -190,6 +199,187 @@ async fn additional_notebook_reopens_on_its_own_history() {
         assert_eq!(titles(&reopened), ["private"]);
         let default = StartupUnlockedPersonalVault::open_existing(root, persona, personal).unwrap();
         assert_eq!(titles(&default), ["personal"]);
+    })
+    .await
+    .unwrap();
+}
+
+#[cfg(any(feature = "projection-provider", feature = "live-drafts"))]
+#[tokio::test(flavor = "multi_thread")]
+async fn reviewed_import_reopens_fresh_and_rejects_stale_or_unbounded_writes() {
+    use domain_store::imports::{Location, Owner, Pair};
+    use knot_editor::{KnotSettings, KnotSyncSettings, imports, knot_settings_path};
+    use mere_resident::resident_reservoir::client::Client;
+    let persona = PersonaId::new();
+    let resident = tempfile::tempdir().unwrap();
+    let endpoint = djinn(resident.path(), persona).await;
+    let mut client = Client::connect(
+        &endpoint,
+        AppId::new(KNOT_APP_ID),
+        knot_editor::declaration::app_declaration(),
+    )
+    .await
+    .unwrap();
+    let home = client.create_local("Destination".into()).await.unwrap();
+    tokio::task::spawn_blocking(move || {
+        let data = tempfile::tempdir().unwrap();
+        let root = data.path();
+        let pair = Pair {
+            source: Location::personal(persona),
+            destination: Location { persona, home },
+            widening: false,
+        };
+        let issue = move |l: Location| {
+            SharedHistory::open_at_in(endpoint.clone(), l.persona, l.home)
+                .map(|history| keys().with_history(history))
+        };
+        let a = StartupUnlockedPersonalVault::open(root, persona, issue(pair.source).unwrap(), [])
+            .unwrap();
+        let b =
+            StartupUnlockedPersonalVault::open(root, persona, issue(pair.destination).unwrap(), [])
+                .unwrap();
+        let mut saved = note("saved");
+        saved.body = "original λ\n".as_bytes().to_vec();
+        a.author_document(saved.clone()).unwrap();
+        let mut owner = imports::owner(root, persona, 4096, issue.clone());
+        assert_eq!(owner.catalog(pair).unwrap().len(), 1);
+        let review = owner.plan(pair, &saved.id, &[]).unwrap();
+        assert!(
+            owner
+                .install(pair, &review, Arc::new(|| Err("withdrawn".into())))
+                .is_err()
+        );
+        saved.title = "  À  saved title  ".into();
+        saved.body = "changed λ:\nhttps://example.test/kept\r\n".as_bytes().to_vec();
+        a.author_document(saved.clone()).unwrap();
+        assert!(owner.install(pair, &review, Arc::new(|| Ok(()))).is_err());
+        assert!(titles(&b).is_empty());
+        let review = owner.plan(pair, &saved.id, &[]).unwrap();
+        let receipt = owner.install(pair, &review, Arc::new(|| Ok(()))).unwrap();
+        assert_ne!(receipt.key, saved.id);
+        assert!(owner.install(pair, &review, Arc::new(|| Ok(()))).is_err());
+        assert_eq!(
+            a.relation_projection().unwrap().documents,
+            vec![saved.clone()]
+        );
+        drop((a, b));
+        let again = StartupUnlockedPersonalVault::open_existing_in(root, persona, home, || {
+            issue(pair.destination)
+        })
+        .unwrap();
+        let view = again.relation_projection().unwrap();
+        saved.id = receipt.key;
+        assert_eq!(view.documents, vec![saved.clone()]);
+        assert_eq!(view.document_heads.len(), 1);
+        drop(again);
+        let settings = KnotSettings {
+            sync: Some(KnotSyncSettings {
+                listed: true,
+                ..Default::default()
+            }),
+        };
+        settings.save(&knot_settings_path(root, persona)).unwrap();
+        let reverse = Pair {
+            source: pair.destination,
+            destination: pair.source,
+            widening: true,
+        };
+        let reason = owner.plan(reverse, &saved.id, &[]).unwrap_err();
+        assert!(reason.contains("device list"), "{reason}");
+    })
+    .await
+    .unwrap();
+}
+
+#[cfg(any(feature = "projection-provider", feature = "live-drafts"))]
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn trusted_review_crosses_the_admitted_door_and_installs_exactly_once() {
+    use domain_store::imports::{Location, serve};
+    use mere_resident::resident_reservoir::{client::Client, copies::Desk};
+    let root = tempfile::tempdir().unwrap();
+    let data = tempfile::tempdir().unwrap();
+    let persona = PersonaId::new();
+    let (endpoint, window) = with_window(root.path(), persona).await;
+    let declaration = knot_editor::declaration::app_declaration();
+    let mut client = Client::connect(&endpoint, AppId::new(KNOT_APP_ID), declaration.clone())
+        .await
+        .unwrap();
+    let dest = client.create_local("Second notebook".into()).await.unwrap();
+    let source = Location::personal(persona);
+    let at = Location {
+        persona,
+        home: dest,
+    };
+    let addr = endpoint.clone();
+    let keys_for = move |l: Location| {
+        SharedHistory::open_at_in(addr.clone(), l.persona, l.home).map(|s| keys().with_history(s))
+    };
+    let setup = keys_for.clone();
+    let dir = data.path().to_path_buf();
+    tokio::task::spawn_blocking(move || {
+        let a =
+            StartupUnlockedPersonalVault::open(&dir, persona, setup(source).unwrap(), []).unwrap();
+        let b = StartupUnlockedPersonalVault::open(&dir, persona, setup(at).unwrap(), []).unwrap();
+        a.author_document(note("visible")).unwrap();
+        assert!(titles(&b).is_empty());
+    })
+    .await
+    .unwrap();
+    let owner = knot_editor::imports::owner(data.path(), persona, 4096, keys_for.clone());
+    let _service = serve(endpoint, KNOT_APP_ID, declaration, owner).unwrap();
+    let mut d = Desk::default();
+    let (r, routes) = &*window;
+    macro_rules! click {
+        ($menu:expr,$label:expr) => {{
+            let index = $menu
+                .actions
+                .iter()
+                .position(|l| l.contains($label))
+                .unwrap_or_else(|| panic!("{} in {:?}: {}", $label, $menu.actions, $menu.text));
+            d.respond(r, routes, Some(($menu.token, index)))
+                .await
+                .unwrap()
+        }};
+    }
+    tokio::time::timeout(Duration::from_secs(50), async {
+        for repeat in [false, true] {
+            let start = loop {
+                let menu = d.respond(r, routes, None).await.unwrap();
+                if menu
+                    .actions
+                    .iter()
+                    .any(|a| a.contains("knot-editor → Second notebook"))
+                {
+                    break menu;
+                }
+                tokio::time::sleep(Duration::from_millis(100)).await;
+            };
+            let items = click!(start, "knot-editor → Second notebook");
+            let review = click!(items, "visible");
+            assert_eq!(review.text.contains("Already copied"), repeat);
+            if !repeat {
+                let ok = click!(review, "Approve selected");
+                let result = click!(ok, "Make independent copy");
+                assert!(
+                    result.text.contains("Private receipt saved"),
+                    "{}",
+                    result.text
+                );
+            }
+        }
+    })
+    .await
+    .expect("the owner review stalled");
+    tokio::task::spawn_blocking(move || {
+        let saved =
+            StartupUnlockedPersonalVault::open_existing_in(data.path(), persona, dest, || {
+                keys_for(at)
+            })
+            .unwrap();
+        let view = saved.relation_projection().unwrap();
+        assert_eq!(view.documents.len(), 1);
+        assert_ne!(view.documents[0].id, "visible");
+        assert_eq!(view.documents[0].body, note("visible").body);
     })
     .await
     .unwrap();

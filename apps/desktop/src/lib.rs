@@ -174,6 +174,18 @@ pub fn run_with_notebook(
     #[cfg(feature="mere-retention")]
     notebook: Option<meres::Context>,
 ) -> Result<(), String> {
+    #[cfg(feature = "mere-retention")]
+    let _imports = notebook
+        .as_ref()
+        .and_then(|(root, at)| at.map(|location| (root, location)))
+        .map(|(root, location)| {
+            knot_editor::imports::serve(
+                root,
+                location.persona,
+                knot_editor::KnotRosetteConfig::default().max_source_bytes,
+            )
+        })
+        .transpose()?;
     let ontology_directory = std::env::var_os("KNOT_ONTOLOGY_DIR").map(PathBuf::from);
     let ontology = knot_readings::ontology::load(ontology_directory.as_deref())?;
     let mut hooks = host_hooks();

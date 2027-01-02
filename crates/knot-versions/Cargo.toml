@@ -2,7 +2,7 @@
 name = "knot-versions"
 version = "0.0.1"
 edition.workspace = true
-rust-version = "1.97.1"
+rust-version = "1.101"
 license.workspace = true
 repository.workspace = true
 description = "Kept versions of Knot documents: capture, history, comparison, restore and device exchange."
@@ -31,7 +31,7 @@ knot-editor = { path = "../knot-editor", default-features = false, optional = tr
 mere = { version = "0.1.0", git = "https://github.com/merely-made/mere.git", branch = "main", default-features = false }
 muniment = { workspace = true, features = ["directory"] }
 ostiary.workspace = true
-oxrdf = "0.3"
+oxrdf = { git = "https://github.com/mark-ik/oxigraph", branch = "mark-ik/0.6" }
 pandect.workspace = true
 percent-encoding.workspace = true
 periplus.workspace = true

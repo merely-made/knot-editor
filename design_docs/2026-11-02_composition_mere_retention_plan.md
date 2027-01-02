@@ -1,6 +1,10 @@
 # Composition in Knot's mere: open work
 
 **Date:** 2026-11-02
+**Status (2027-01-01):** Retained versions and Mere now use a single
+Oxigraph 0.6 development source. See S12, D40, D43, D75 and D77 in
+`repos/mere/design_docs/mere_docs/implementation_strategy/2026-12-22_standards_scale_plan.md`.
+
 **Status (2026-11-02):** cut from [the composition retention plan](archive_docs/2026-11-02/2026-09-30_composition_mere_retention.md), archived whole with its retention history, the October 5 to 11 continuations and their inline run evidence. The ownership decision is accepted and implemented; the bounded native, dynamics and organization qualifications are recorded in the archived plan. Open: personal-custody acceptance, the persona chooser, the codex handoff's tasks 2 and 3, the overmap qualification gaps, and the dynamics-adoption gates the archived plan leaves.
 
 ## Rulings in force
@@ -140,12 +144,20 @@ The archived plan records these as open: the original physics coordinator's inde
 
 ## Findings
 
+- 2026-12-31. [Disclosure](../crates/knot-versions/src/disclosure.rs)
+  accepts Mere's exact quad type. Done when the projection and
+  disclosure checks pass with one RDF supplier on the selected
+  minimum compiler and stable. This does not change retention authority.
+
 - 2026-11-02: the overmap fixtures and scenarios named in O3 were checked: `scenarios/` has three `overmap_*` scenarios and no merge scenario; `repos/mere/ports/mere-resident/examples/knot_overmap_live_host.rs` exists and has no `branch_at` or conflict seed.
 - 2026-11-02: the receipts this plan cites exist in `Code/testing/knot-editor/receipts/` (checked with the receipts file's existence column).
 - 2026-12-03: the desktop wrote `collection.json` only from 4c9dc98 to 0625ebb (2026-09-30, 16:51 to 17:38); after that `CollectionStore` has no production writer. The refusal is in `apps/desktop/src/composition.rs` (`request_operation`), tested by `an_old_collection_is_refused_by_name_and_left_alone`.
 - 2026-12-03: sealed checkpoint storage arrived at 16a4b48 (2026-10-22); the checkpoint writer wrote `Some(snapshot)` with `automatic_merges` from 5551421 (2026-07-27) at the latest, so a store that opens sealed cannot hold the older checkpoint. `ContextAnchor` gained `preview_present` at 9c34678, 92 minutes after it was born at 36bdcae (2026-10-24).
 
 ## Progress
+
+- 2027-01-01: [Retained versions with the published Mere](archive_docs/receipts/2026-11-02_composition_mere_retention_plan_receipts.md#2027-01-01-retained-versions-with-the-published-mere).
+  Default and all-feature checks passed with one quad type.
 
 - 2026-11-02: plan cut from the composition retention plan; decisions D1 to D4 recorded. The evidence index and old-to-main hash table are in `archive_docs/receipts/2026-09-30_composition_mere_retention_receipts.md`.
 - 2026-12-03: D5 landed: the old collection import is replaced by a refusal by name.

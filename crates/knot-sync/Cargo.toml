@@ -3,7 +3,7 @@ name = "knot-sync"
 version = "0.0.1"
 edition.workspace = true
 
-rust-version = "1.97.1"
+rust-version = "1.101"
 license.workspace = true
 repository.workspace = true
 description = "Knot's sync grammar, fold and operation store over Stickleback, with no graph or host crate."

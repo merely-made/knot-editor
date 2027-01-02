@@ -55,7 +55,7 @@ Working desktop and embeddable prototype.
 
 ## Build and run
 
-Builds on stable Rust (`rust-toolchain.toml`, MSRV 1.97.1), resolving family
+Builds on stable Rust (`rust-toolchain.toml`, MSRV 1.101), resolving family
 dependencies from git on `main`. `Cargo.lock` is untracked; restore a commit's
 recorded lockfiles (including nested workspaces) from git notes with
 `house resolved show HEAD --write`.
